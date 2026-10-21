@@ -1,0 +1,145 @@
+:host {
+    display: block;
+    font-family: "Salesforce Sans", Arial, sans-serif;
+}
+
+.ai-panel {
+    padding: 18px;
+    border-radius: 18px;
+    background: linear-gradient(135deg, rgba(21,137,238,0.2), rgba(0,0,0,0.1)), #050717;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.4);
+    color: #f7f7ff;
+}
+
+.ai-panel-header {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 14px;
+}
+
+.ai-engine-name {
+    font-size: 0.78rem;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: #a7b0d0;
+    margin-bottom: 4px;
+}
+
+.ai-lead-persona {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.persona-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    background: rgba(21,137,238,0.1);
+    color: #1589ee;
+    border: 1px solid rgba(21,137,238,0.3);
+}
+
+.ai-score-wrap {
+    position: relative;
+    width: 160px;
+    height: 160px;
+}
+
+.ai-score-label {
+    position: absolute;
+    inset: 26% 20%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+}
+
+.ai-score-value {
+    font-size: 1.6rem;
+    font-weight: 600;
+}
+
+.ai-score-text {
+    font-size: 0.7rem;
+    color: #a7b0d0;
+}
+
+.ai-panel-body {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.ai-narrative {
+    font-size: 0.84rem;
+    min-height: 40px;
+}
+
+.ai-pills {
+    display: flex;
+    gap: 6px;
+}
+
+.pill {
+    border-radius: 999px;
+    border: 1px solid rgba(255,255,255,0.1);
+    padding: 4px 10px;
+    background: rgba(5,10,25,0.75);
+    color: #a7b0d0;
+    cursor: pointer;
+    transition: 0.2s;
+}
+
+.pill:hover {
+    transform: translateY(-1px);
+    border-color: rgba(21,137,238,0.5);
+}
+
+.ai-block {
+    padding: 10px;
+    border-radius: 12px;
+    background: rgba(5,10,25,0.85);
+    border: 1px solid rgba(21,137,238,0.35);
+    color: #f7f7ff;
+}
+
+.ai-meta-row {
+    display: flex;
+    gap: 10px;
+    margin-top: 4px;
+}
+
+.ai-factors ul {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+}
+
+.progress-bar {
+    height: 7px;
+    background: linear-gradient(90deg,#1589ee,#52c41a);
+    border-radius: 999px;
+}
+
+.ai-confidence-bar {
+    display: flex;
+    gap: 4px;
+}
+
+.ai-confidence-fill {
+    flex: 1;
+    height: 7px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #52c41a,#1589ee,#ffb75d,#ff4d4f);
+    transition: all 0.5s ease;
+}
+
+.loading {
+    color: #a7b0d0;
+    font-size: 0.9rem;
+}

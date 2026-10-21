@@ -1,0 +1,25 @@
+<template>
+    <div class="spinner-container">
+        <template if:true={isLoading}>
+            <div class="loading-box">
+
+                <!-- Spinner -->
+                <!-- <lightning-spinner
+                    alternative-text="Processing"
+                    size="medium">
+                </lightning-spinner> -->
+
+                <!-- Step Message -->
+                <p class="loading-text">
+                    {currentStep}{animatedDots}
+                </p>
+
+                <!-- Progress Bar -->
+                <div class="progress-wrapper">
+                    <div class="progress-bar" style={progressStyle}></div>
+                </div>
+
+            </div>
+        </template>
+    </div>
+</template>

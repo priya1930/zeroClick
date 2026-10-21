@@ -1,0 +1,212 @@
+<template>
+    <div class="page">
+        <div class="filter-bar">
+            <h1 class="permission-heading">Permission Assignment</h1>
+            <div class="filter-inner">
+                <lightning-input type="search" placeholder="Search members..." value={searchTerm}
+                    onchange={handleSearch} class="filter-input">
+                </lightning-input>
+
+                <lightning-combobox placeholder="Filter by role" value={roleFilter} options={roleOptions}
+                    onchange={handleRoleFilter} class="filter-input">
+                </lightning-combobox>
+
+                <lightning-combobox placeholder="Filter by department" value={deptFilter} options={deptOptions}
+                    onchange={handleDeptFilter} class="filter-input">
+                </lightning-combobox>
+
+                <button class="btn-clear" onclick={clearFilters}>
+                    Clear
+                </button>
+            </div>
+        </div>
+
+        <div class="main">
+<!-- 
+            <div class="stats-bar">
+                <span class="stats-text">{selectedCount} of {totalCount} selected</span>
+                <div class="stats-actions">
+                    <button class="btn-text" onclick={selectAll}>Select All</button>
+                    <button class="btn-text" onclick={deselectAll}>Clear</button>
+                </div>
+            </div> -->
+
+            <div class="content-grid">
+                <div class="user-section">
+                    <div class="section-title">Team Members</div>
+
+                    <div class="stats-bar">
+                        <span class="stats-text">{selectedCount} of {totalCount} selected</span>
+                        <div class="stats-actions">
+                            <button class="btn-text" onclick={selectAll}>Select All</button>
+                            <button class="btn-text" onclick={deselectAll}>Clear</button>
+                        </div>
+                    </div>
+
+                     <!-- <div class="section-title">Team Members</div> -->
+
+                    <div class="user-list">
+                        <template if:true={hasUsers}>
+                            <template for:each={filteredUsers} for:item="user">
+                                <label key={user.id} class="user-item">
+                                    <input
+                                        type="checkbox"
+                                        class="user-checkbox"
+                                        data-user-id={user.id}
+                                        checked={user.selected}
+                                        onchange={handleUserSelect}
+                                    />
+                                    <span class="check-box">
+                                        <svg class="check-mark" viewBox="0 0 12 10" fill="none">
+                                            <path d="M1 5L4.5 8.5L11 1.5" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                                        </svg>
+                                    </span>
+                                    <div class="user-avatar">{user.initials}</div>
+                                    <div class="user-info">
+                                        <div class="user-name">{user.name}</div>
+                                        <div class="user-meta">{user.role}</div>
+                                    </div>
+                                </label>
+                            </template>
+                        </template>
+
+                        <template if:false={hasUsers}>
+                            <div class="empty-state">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                                    <circle cx="11" cy="11" r="8" />
+                                    <path d="m21 21-4.35-4.35" />
+                                </svg>
+                                <span>No users found</span>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+
+                <div class="permissions-section">
+                    <div class="section-title">Permissions</div>
+
+                    <template if:true={hasSelection}>
+                        <div class="perm-hint">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <circle cx="12" cy="12" r="10" />
+                                <line x1="12" y1="16" x2="12" y2="12" />
+                                <line x1="12" y1="8" x2="12.01" y2="8" />
+                            </svg>
+                            <span>Applying to {selectedCount} members</span>
+                        </div>
+
+                        <div class="perm-list">
+                            <label class="perm-item">
+                                <input type="checkbox" class="perm-checkbox" checked={permCreate} onchange={handlePermCreate} />
+                                <span class="perm-box">
+                                    <svg class="perm-tick" viewBox="0 0 12 10" fill="none">
+                                        <path d="M1 5L4.5 8.5L11 1.5" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                                    </svg>
+                                </span>
+                                <span class="perm-label">Create</span>
+                                
+                            </label>
+
+                            <label class="perm-item">
+                                <input type="checkbox" class="perm-checkbox" checked={permEdit} onchange={handlePermEdit} />
+                                <span class="perm-box">
+                                    <svg class="perm-tick" viewBox="0 0 12 10" fill="none">
+                                        <path d="M1 5L4.5 8.5L11 1.5" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                                    </svg>
+                                </span>
+                                <span class="perm-label">Edit</span>
+                                
+                            </label>
+
+                            <label class="perm-item">
+                                <input type="checkbox" class="perm-checkbox" checked={permDelete} onchange={handlePermDelete} />
+                                <span class="perm-box">
+                                    <svg class="perm-tick" viewBox="0 0 12 10" fill="none">
+                                        <path d="M1 5L4.5 8.5L11 1.5" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                                    </svg>
+                                </span>
+                                <span class="perm-label">Delete</span>
+                            </label>
+
+                            <label class="perm-item">
+                                <input type="checkbox" class="perm-checkbox" checked={permExportCsv} onchange={handlePermExportCsv} />
+                                <span class="perm-box">
+                                    <svg class="perm-tick" viewBox="0 0 12 10" fill="none">
+                                        <path d="M1 5L4.5 8.5L11 1.5" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                                    </svg>
+                                </span>
+                                <span class="perm-label">Export CSV</span>
+                            </label>
+
+                            <label class="perm-item">
+                                <input type="checkbox" class="perm-checkbox" checked={permConvertLead} onchange={handlePermConvertLead} />
+                                <span class="perm-box">
+                                    <svg class="perm-tick" viewBox="0 0 12 10" fill="none">
+                                        <path d="M1 5L4.5 8.5L11 1.5" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                                    </svg>
+                                </span>
+                                <span class="perm-label">Convert Lead</span>
+                            </label>
+
+                        </div>
+
+                        <div class="quick-actions">
+                            <button class="btn-action" onclick={grantAll}>
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <polyline points="20 6 9 17 4 12"/>
+                                </svg>
+                                Grant All
+                            </button>
+                            <button class="btn-action" onclick={revokeAll}>
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+                                </svg>
+                                Revoke All
+                            </button>
+                        </div>
+
+                    </template>
+
+                    <template if:false={hasSelection}>
+                        <div class="empty-permissions">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                                <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+                                <circle cx="8.5" cy="7" r="4" />
+                                <polyline points="17 11 19 13 23 9" />
+                            </svg>
+                            <span>Select members to assign permissions</span>
+                        </div>
+                    </template>
+
+                </div>
+
+            </div>
+        </div>
+
+        <div class="footer-bar">
+            <div class="footer-inner">
+                <!-- <span class="footer-hint">
+                    <template if:true={hasChanges}>Ready to save for {selectedCount} members</template>
+                    <template if:false={hasChanges}>No changes to save</template>
+                </span> -->
+
+                <div class="footer-actions">
+                    <!-- <button class="btn btn-ghost" onclick={resetAll}>Cancel</button>
+                    <button class={saveButtonClass} disabled={disableSave} onclick={saveBulkPermissions}>
+                        Save Changes
+                    </button> -->
+
+                     <lightning-button variant="brand" label="Save" disabled={disableSave} onclick={saveBulkPermissions}>
+                    </lightning-button>
+
+                    <lightning-button variant="neutral" label="Cancel" onclick={resetAll}>
+                    </lightning-button>
+
+                   
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+</template>

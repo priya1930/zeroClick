@@ -1,0 +1,199 @@
+<!-- writerProfile.html -->
+<template>
+    <div class="profile-container">
+        <!-- Header -->
+        <div class="header">
+            <h4 class="companyInfo">Company Information</h4>
+
+            <div class="action-icons"> <template if:true={hasWebsite}>
+                    <button class="icon-btn" onclick={handleGlobeClick} title="Visit Website">
+
+                        <a href={companyData.website}
+                         target="_blank"
+                         rel="noopener noreferrer"
+                         class="icon-btn"
+                         title="Visit Website">
+                         <lightning-icon icon-name="utility:world" size="x-small"></lightning-icon>
+                         </a>
+
+                        <!-- <a href={companyData.website} target="_blank" rel="noopener noreferrer" class="icon-btn" title="Visit Website">
+                         <lightning-icon icon-name="utility:world" size="x-small"></lightning-icon>
+                         </a> -->
+
+                </button>
+                </template>
+                <!-- <button class="icon-btn" onclick={handleMessageClick} title="Message">
+                 <lightning-icon icon-name="utility:comments" size="x-small"></lightning-icon>
+                            </button> -->
+
+                <button class="back-btn" onmouseenter={handleBackClick}>
+                               <lightning-icon
+                                 icon-name="utility:close"
+                                 size="x-small">
+                             </lightning-icon>
+            </button>
+            </div>
+        </div>
+
+        <!-- Loading Spinner -->
+        <template if:true={isLoading}>
+            <div class="spinner-container">
+                <lightning-spinner alternative-text="Loading" size="medium"></lightning-spinner>
+            </div>
+        </template>
+
+        <!-- Error State -->
+        <template if:true={error}>
+            <div class="error-message">
+                <lightning-icon icon-name="utility:error" size="small" variant="error"></lightning-icon>
+                <p>Error loading company profile. Please try again.</p>
+            </div>
+        </template>
+
+        <!-- Company Profile Content -->
+        <template if:true={companyData}>
+            <div class="container">
+                <!-- Company Header -->
+                <div class="company-header">
+                    <div class="company-info">
+                        <div class="company-main">
+                            <div class="logo">
+                                {companyData.logoInitial}
+                            </div>
+                            <div class="company-title">
+                                <h1>{companyData.name}</h1>
+                                <div class="location">{companyData.location}</div>
+                            </div>
+                        </div>
+                        <!-- <div class="action-icons">
+                            <button class="icon-btn" onclick={handleGlobeClick} title="Visit Website">
+                                    <a href={companyData.website} target="_blank" rel="noopener noreferrer" class="icon-btn" title="Visit Website">
+                                    <lightning-icon icon-name="utility:world" size="x-small"></lightning-icon>
+                                    </a>
+                                </button>
+                            <button class="icon-btn" onclick={handleMessageClick} title="Message">
+                                    <lightning-icon icon-name="utility:comments" size="x-small"></lightning-icon>
+                                </button>
+                        </div> -->
+                    </div>
+
+                    <!-- Description -->
+                    <div class="section-label">DESCRIPTION</div>
+                    <p class="description">{companyData.description}</p>
+
+                    <!-- Tags -->
+                    <div class="tags">
+                        <template for:each={tags} for:item="tag">
+                            <span key={tag} class="tag">{tag}</span>
+                        </template>
+                    </div>
+                    <!-- COMPANY DETAILS -->
+                    <div class="section-label">COMPANY INFORMATION</div>
+
+                    <div class="info-grid">
+                        <div class="info-item">
+                            <span class="info-label">Company</span>
+                            <span class="info-value">{companyData.name}</span>
+                        </div>
+
+                        <div class="info-item">
+                            <span class="info-label">Industry</span>
+                            <span class="info-value">{companyData.industry}</span>
+                        </div>
+
+
+                        <div class="info-item">
+                            <span class="info-label">Address</span>
+                            <span class="info-value">{companyData.country}</span>
+                        </div>
+
+
+                        <div class="info-item">
+                            <span class="info-label">Employees</span>
+                            <span class="info-value">{companyData.employees}</span>
+                        </div>
+
+                        <div class="info-item">
+                            <span class="info-label">Product Interest</span>
+                            <span class="info-value">{companyData.productInterest}</span>
+                        </div>
+
+                        <div class="info-item">
+                            <span class="info-label">Technology</span>
+                            <span class="info-value">{companyData.technology}</span>
+                        </div>
+
+                        <div class="info-item">
+                            <span class="info-label">Website</span>
+                            <a href={companyData.website} target="_blank" class="info-link">
+                                {companyData.website}
+                            </a>
+                        </div>
+                    </div>
+
+                    <!-- Stats Grid -->
+                    <div class="stats">
+                        <template for:each={stats} for:item="stat">
+                            <div key={stat.label} class="stat">
+                                <div class="stat-label">{stat.label}</div>
+                                <div class="stat-value">{stat.value}</div>
+                            </div>
+                        </template>
+                    </div>
+
+                    <!-- <div class="section-label">WEBSITE</div> -->
+                </div>
+
+                <!-- Website Section -->
+                <!-- <div class="website-section">
+                        
+                        <template if:true={companyData.notification}>
+                            <div class="notification-bar">
+                                <div class="notification-left">
+                                    <lightning-icon icon-name="utility:notification" size="x-small"></lightning-icon>
+                                    <span>{companyData.notification}</span>
+                                </div>
+                                <button class="close-btn" onclick={handleCloseNotification}>
+                                    <lightning-icon icon-name="utility:close" size="x-small"></lightning-icon>
+                                </button>
+                            </div>
+                        </template>
+
+                    
+                        <div class="nav-bar">
+                            <div class="logo-text">{companyData.brandName}</div>
+                            <div class="nav-links">
+                                <template for:each={websiteNavItems} for:item="navItem">
+                                    <span key={navItem} class="nav-item">{navItem}</span>
+                                </template>
+                            </div>
+                            <div class="nav-buttons">
+                                <button class="btn-primary">{companyData.ctaPrimary}</button>
+                                <button class="btn-secondary">{companyData.ctaSecondary}</button>
+                            </div>
+                        </div>
+
+                        <div class="hero-section">
+                            <div class="hero-content">
+                                <div class="hero-label">
+                                    <lightning-icon icon-name="utility:flash" size="x-small"></lightning-icon>
+                                    <span>{companyData.heroLabel}</span>
+                                </div>
+                                <h2 class="hero-title">{companyData.heroTitle}</h2>
+                                <p class="hero-description">{companyData.heroDescription}</p>
+                            </div>
+                            <div class="hero-image">
+                                <div class="hero-promo">
+                                    <div class="promo-title">
+                                        <lightning-formatted-rich-text value={companyData.promoTitle}></lightning-formatted-rich-text>
+                                    </div>
+                                    <div class="promo-subtitle">{companyData.promoSubtitle}</div>
+                                    <div class="promo-brand">{companyData.promoBrand}</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div> -->
+            </div>
+        </template>
+    </div>
+</template>

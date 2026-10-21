@@ -1,0 +1,89 @@
+<template>
+    <template if:true={showApps}>
+        <div class="connected-apps">
+            <h1 class="title">Connected Apps</h1>
+            <p class="subtitle">
+                Connect your favorite tools and streamline your workflow — all in one place.
+            </p>
+
+            <div class="apps-grid">
+                <template for:each={integrations} for:item="integration">
+                    <div key={integration.id} class="app-card" data-provider={integration.id} onclick={handleCardClick} data-connected={integration.connected}>
+                        <div class="logo-container">
+                            <img src={integration.logo} alt={integration.name} />
+                        </div>
+
+                        <h3 class="app-name">{integration.name}</h3>
+                        <p class="app-description">{integration.description}</p>
+
+                        <div class="divider"></div>
+
+                        <template if:true={integration.connected}>
+                            <div class="connected-status slds-text-color_success">
+                                <lightning-icon icon-name="utility:success" size="small" class="connected-icon">
+                                </lightning-icon>
+                                <span class="connected-text">Connected</span>
+                            </div>
+                        </template>
+
+                        <template if:false={integration.connected}>
+                            <button
+                            class="connect-btn"
+                            data-provider={integration.id}
+                            onclick={handleConnect}>
+                            + Connect App
+                        </button>
+                        </template>
+
+                    </div>
+                </template>
+            </div>
+
+            <!-- Empty state — shown when no integrations are visible via CMT -->
+            <template if:true={hasNoIntegrations}>
+                <div class="empty-state">
+                    <div class="empty-icon-wrap">
+                        <lightning-icon icon-name="utility:lightning_extension" size="medium" class="empty-icon"></lightning-icon>
+                    </div>
+                    <h2 class="empty-title">No integrations available</h2>
+                    <p class="empty-subtitle">
+                        No active integrations are configured right now.<br/>
+                        Contact your administrator to enable them.
+                    </p>
+                    <div class="empty-badge">
+                        <lightning-icon icon-name="utility:info" size="x-small" class="empty-icon"></lightning-icon>
+                        Admin access required
+                    </div>
+                </div>
+            </template>
+        </div>
+    </template>
+
+    <template if:true={isLoading}>
+        <div class="spinner-backdrop">
+            <div class="spinner-container">
+                <lightning-spinner alternative-text="Connecting" size="medium">
+                </lightning-spinner>
+                <p class="spinner-text">
+                    Setting up integration…
+                </p>
+            </div>
+        </div>
+    </template>
+
+    <template if:true={showCrmConfigurations}>
+        <c-zero-click-crm-integration crm-type={selectedCrm} onsave={handleSaveConfiguration}
+            onreconnect={handleReconnect} ondisconnect={handleDisconnect} onback={handleBackToApps}>
+        </c-zero-click-crm-integration>
+    </template>
+
+    <!-- Initial Loader spinner -->
+    <template if:true={isInitialLoading}>
+        <div class="spinner-container">
+            <lightning-spinner
+                alternative-text="Loading"
+                size="large">
+            </lightning-spinner>
+        </div>
+    </template>
+</template>

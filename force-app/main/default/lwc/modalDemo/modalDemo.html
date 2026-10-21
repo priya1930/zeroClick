@@ -1,0 +1,26 @@
+<template>
+    <lightning-modal-header label={header}></lightning-modal-header>
+
+    <lightning-modal-body>
+        <p>{body}</p>
+
+        <lightning-input type="text" label="Title" onchange={handleTitleChange}>
+        </lightning-input>
+
+        <lightning-input type="text" label="Description" onchange={handleDescriptionChange}>
+        </lightning-input>
+
+    </lightning-modal-body>
+
+    <lightning-modal-footer>
+         <lightning-button class="savenote" label="Save Note" onclick={saveNote} variant="brand">
+        </lightning-button> 
+        <lightning-button label="Cancel" onclick={handleCancel}>
+        </lightning-button>
+    </lightning-modal-footer>
+</template>
+<!-- 
+<template>
+<lightning-input type="text" variant="standard" name="name" label="label" placeholder="type here..."></lightning-input>
+
+</template>     -->

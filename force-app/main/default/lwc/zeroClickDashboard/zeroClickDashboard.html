@@ -1,0 +1,34 @@
+<template>
+    <div class={themeClass}>
+        <c-zero-click-sidebar onmenuchange={handleMenuChange}></c-zero-click-sidebar>
+        <main class="main">
+        
+            
+            <template if:true={isProfileActive}>
+                <c-sales-agent-profile></c-sales-agent-profile>
+            </template>
+            <template if:true={isLeadsActive}>
+                <c-data-table field-set-name="zeroClickDashboardFields" filters-data={filtersData}></c-data-table>
+            </template>
+            <template if:true={isShowKanban}>
+                <c-lead-kanban-board onmessagefromchild={handleMessageFromChild}></c-lead-kanban-board>
+            </template>
+
+            <template if:true={isCSVActive}>
+                <c-import-c-s-vfile></c-import-c-s-vfile>
+            </template>
+            <template if:true={isNotes}>
+                <c-sticky-notes></c-sticky-notes>    
+            </template>
+
+            <template if:true={isIntegrationsActive}>
+                <c-zero-click-integrations></c-zero-click-integrations>
+            </template>
+
+            <template if:true={isSettingsActive}>
+                <c-lead-fieldset-builder></c-lead-fieldset-builder>
+            </template>
+        </main>
+
+    </div>
+</template>

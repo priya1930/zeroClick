@@ -1,0 +1,284 @@
+<template>
+    <section class="slider open slide-in">
+
+        <div class="header header-upgraded">
+            <div class="header-left">
+                <div class="title-row">
+                    <h3>Lead Score</h3>
+                    <span class="ai-badge">
+                        <lightning-icon icon-name="utility:einstein" size="xx-small"></lightning-icon>
+                        AI Intelligence
+                    </span>
+                </div>
+                <div class="subtitle">Predictive scoring &amp; conversion insights</div>
+            </div>
+
+            <div class="header-actions">
+                <!-- <button class="header-icon" title="Open Website">
+                    <lightning-icon icon-name="utility:world" size="x-small"></lightning-icon>
+                </button> -->
+                <!-- <button class="header-icon" title="Chat">
+                    <lightning-icon icon-name="utility:chat" size="x-small"></lightning-icon>
+                </button> -->
+                <!-- <div class="divider"></div> -->
+                <button class="header-icon close" title="Close" onclick={close}>
+                    <lightning-icon icon-name="utility:close" size="x-small"></lightning-icon>
+                </button>
+            </div>
+        </div>
+
+        <div class="profile-card">
+            <div class="avatar">{initial}</div>
+            <div class="profile-info">
+                <h4 class="lead-name">{lead.Name}</h4>
+                <div class="meta">
+                    <span class="owner">
+                        <lightning-icon icon-name="utility:user" size="xx-small"></lightning-icon>
+                        {lead.OwnerName}
+                    </span>
+                    <span class={statusClass}>{lead.Status}</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- <div class="section-divider"></div> -->
+
+        <template if:true={hasScore}>
+            <div class="score-section">
+
+                <!-- Doughnut chart -->
+                <div class="chart-card">
+                    <div class="ring-wrapper">
+                        <canvas lwc:dom="manual" class="chart"></canvas>
+                        <div class="ring-center">
+                            <div class="score-num" style={scoreNumStyle}>{scoreValue}</div>
+                            <div class="score-label">Score / 100</div>
+                        </div>
+                    </div>
+                    <!-- <span class={statusClass}>{lead.Status}</span> -->
+                </div>
+
+                <!-- Dynamic Score Breakdown -->
+                <div class="legend-card">
+                    <div class="legend-title">Score Breakdown</div>
+                    <div class="legend-items">
+                        <div class="legend-item">
+                            <div class="legend-dot" style={legendDotStyle}></div>
+                            <div class="legend-text">
+                                <div class="legend-label">{legendHighLabel}</div>
+                                <div class="legend-desc">{legendHighDesc}</div>
+                            </div>
+                        </div>
+                        <div class="legend-item">
+                            <div class="legend-dot dark"></div>
+                            <div class="legend-text">
+                                <div class="legend-label">Growth Potential (Dark) — {remainingScore}</div>
+                                <div class="legend-desc">Room for improvement. More signals needed.</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </template>
+
+        <!-- ── AI Insights ── -->
+        <template if:true={hasScore}>
+             <template if:true={hasAnyInsight}>
+            <div class="ai-card">
+
+               
+                    <div class="ai-header">
+                        <lightning-icon icon-name="utility:einstein" size="small"></lightning-icon>
+                        <h4 class="ai-title">AI Insights Engine</h4>
+                    </div>
+                <!-- </template> -->
+
+                <template if:true={nextActionsList.length}>
+                    <div class="ai-block action">
+                        <div class="ai-block-title">🚀 Next Best Actions</div>
+                        <ul class="ai-list">
+                            <template for:each={nextActionsList} for:item="item">
+                                <li key={item}>{item}</li>
+                            </template>
+                        </ul>
+                    </div>
+                </template>
+
+                <template if:true={missingParamsList.length}>
+                    <div class="ai-block warning">
+                        <div class="ai-block-title">⚠️ Missing Signals</div>
+                        <ul class="ai-list">
+                            <template for:each={missingParamsList} for:item="param">
+                                <li key={param}>{param}</li>
+                            </template>
+                        </ul>
+                    </div>
+                </template>
+
+                <template if:true={conversionStrategyList.length}>
+                    <div class="ai-block success">
+                        <div class="ai-block-title">🎯 Conversion Strategy</div>
+                        <ul class="ai-list">
+                            <template for:each={conversionStrategyList} for:item="step">
+                                <li key={step}>{step}</li>
+                            </template>
+                        </ul>
+                    </div>
+                </template>
+
+            </div>
+             </template>
+        </template>
+
+        <!-- ── No Score State ── -->
+        <template if:false={hasScore}>
+            <div class="no-score-state">
+                <lightning-icon icon-name="utility:info" size="small"></lightning-icon>
+                <div class="no-score-title">No AI Score Available</div>
+                <div class="no-score-sub">Update lead details to generate AI confidence</div>
+            </div>
+        </template>
+
+    </section>
+</template>
+
+
+<!-- ==========
+ -->
+
+<!-- <template>
+    <section class="slider open slide-in">
+        <div class="header header-upgraded">
+            <div class="header-left">
+                <div class="title-row">
+                    <h3>Lead Score</h3>
+                    <span class="ai-badge">
+                        <lightning-icon
+                            icon-name="utility:einstein"
+                            size="xx-small">
+                        </lightning-icon>
+                        AI Intelligence
+                    </span>
+                </div>
+                <div class="subtitle">
+                    Predictive scoring & conversion insights
+                </div>
+            </div>
+
+            <div class="header-actions">
+                <button class="header-icon" title="Open Website">
+                    <lightning-icon
+                        icon-name="utility:world"
+                        size="x-small">
+                    </lightning-icon>
+                </button>
+
+                <button class="header-icon" title="Chat">
+                    <lightning-icon
+                        icon-name="utility:chat"
+                        size="x-small">
+                    </lightning-icon>
+                </button>
+
+                <div class="divider"></div>
+
+                <button class="header-icon close" title="Close" onclick={close}>
+                    <lightning-icon
+                        icon-name="utility:close"
+                        size="x-small">
+                    </lightning-icon>
+                </button>
+            </div>
+        </div>
+      
+        <div class="profile-card glass fade-in profile-upgraded">
+            <div class="avatar neon">{initial}</div>
+
+            <div class="profile-info">
+                <h4 class="lead-name">{lead.Name}</h4>
+
+                <div class="meta"> 
+                    <span class="owner">
+                        <lightning-icon icon-name="utility:user" size="xx-small"></lightning-icon>
+                        {lead.OwnerName}
+                    </span>
+
+                    <span class={statusClass}>{lead.Status}</span>
+                </div>
+            </div>
+        </div>
+
+        <template if:true={hasScore}>
+            <div class="score-card glass glow fade-in score-upgraded">
+                <div class="score-header">
+                    <span class="score-title">AI Lead Confidence</span>
+                    <span class="score-pill">{lead.Status}</span>
+                </div>
+
+                <div class="ring-wrapper">
+                    <canvas lwc:dom="manual" class="chart"></canvas>
+
+                    <div class="ring-center">
+                        <div class="score neon-text">{scoreValue}</div>
+                        <div class="score-label">Score / 100</div>
+                    </div>
+                </div>
+
+            </div>
+
+            <div class="ai-card glass fade-in ai-upgraded">
+                <div class="ai-header">
+                    <lightning-icon icon-name="utility:einstein" size="small"></lightning-icon>
+                    <h4 class="ai-title">AI Insights Engine</h4>
+                </div>
+
+                <template if:true={nextActionsList.length}>
+                    <div class="ai-block action">
+                        <div class="ai-block-title">🚀 Next Best Actions</div>
+                        <ul class="ai-list">
+                            <template for:each={nextActionsList} for:item="item">
+                                <li key={item}>{item}</li>
+                            </template>
+                        </ul>
+                    </div>
+                </template>
+
+                <template if:true={missingParamsList.length}>
+                    <div class="ai-block warning">
+                        <div class="ai-block-title">⚠️ Missing Signals</div>
+                        <ul class="ai-list">
+                            <template for:each={missingParamsList} for:item="param">
+                                <li key={param}>{param}</li>
+                            </template>
+                        </ul>
+                    </div>
+                </template>
+
+                <template if:true={conversionStrategyList.length}>
+                    <div class="ai-block success">
+                        <div class="ai-block-title">🎯 Conversion Strategy</div>
+                        <ul class="ai-list">
+                            <template for:each={conversionStrategyList} for:item="step">
+                                <li key={step}>{step}</li>
+                            </template>
+                        </ul>
+                    </div>
+                </template>
+            </div>
+        </template>
+
+
+        <template if:false={hasScore}>
+            <div class="no-score-state">
+                <lightning-icon icon-name="utility:info" size="small">
+                </lightning-icon>
+
+                <div class="no-score-title">No AI Score Available</div>
+                <div class="no-score-sub">
+                    Update lead details to generate AI confidence
+                </div>
+            </div>
+        </template>
+    </section>
+</template>    -->

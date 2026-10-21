@@ -1,0 +1,80 @@
+<!-- <template>
+  <lightning-card title="Team Members">
+    <table class="slds-table slds-table_cell-buffer slds-table_bordered">
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Role</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        <template for:each={members} for:item="member">
+          <tr key={member.id}>
+            <td>{member.name}</td>
+            <td>{member.role}</td>
+            <td class={member.statusClass}>{member.status}</td>
+          </tr>
+        </template>
+      </tbody>
+    </table>
+  </lightning-card>
+</template> -->
+<template>
+  <div class="organisation-container">
+    <h2 class="section-title">Organisation</h2>
+
+    <div class="organisation-content">
+      <!-- Manager Section -->
+      <div class="manager-section">
+        <h3 class="subsection-title">Manager</h3>
+        
+        <div class="manager-card" onclick={handleManagerClick}>
+          <!-- <img src={manager.avatar} alt={manager.name} class="manager-avatar" /> -->
+          <template if:true={manager}>
+          <template if:true={manager.avatar}>
+                <img src={manager.avatar} alt={manager.name} class="manager-avatar" />
+              </template>
+              <template if:false={manager.avatar}>
+                <div class="member-initials" style={manager.initialsStyle}>
+                  {manager.initials}
+                </div>
+              </template>
+          </template>
+          <div class="manager-info">
+            <h4 class="member-name">{manager.name}</h4>
+            <p class="member-role">{manager.role}</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Team Members Section -->
+      <div class="team-section">
+        <h3 class="subsection-title">You work with</h3>
+        
+        <div class="team-grid">
+          <template for:each={teamMembers} for:item="member">
+            <div key={member.id} class="team-member-card" onclick={handleMemberClick} data-id={member.id}>
+              <template if:true={member.avatar}>
+                <img src={member.avatar} alt={member.name} class="member-avatar" />
+              </template>
+              <template if:false={member.avatar}>
+                <div class="member-initials" style={member.initialsStyle}>
+                  {member.initials}
+                </div>
+              </template>
+              <div class="member-info">
+                <h4 class="member-name">{member.name}</h4>
+                <p class="member-role">{member.role}</p>
+              </div>
+            </div>
+          </template>
+        </div>
+      </div>
+    </div>
+
+    <button class="show-organisation-btn" onclick={handleShowOrganisation}>
+      Show organisation
+    </button>
+  </div>
+</template>

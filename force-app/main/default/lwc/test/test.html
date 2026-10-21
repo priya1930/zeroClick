@@ -1,0 +1,18 @@
+<template>
+    <div class="slds-file-selector_container">
+        <lightning-card title="Upload Files" icon-name="utility:upload">
+            <div class="slds-p-around_medium">
+
+                <lightning-file-upload
+                    label="Attach Files"
+                    name="fileUploader"
+                    accept={acceptedFormats}
+                    record-id={recordId}
+                    multiple
+                    onuploadfinished={handleUploadFinished}>
+                </lightning-file-upload>
+
+            </div>
+        </lightning-card>
+    </div>
+</template>

@@ -1,0 +1,190 @@
+<template>
+    <template if:true={showPopup}>
+        <section class="modal"> 
+            <div class="wizard">
+
+                <!-- SPINNER -->
+                <template if:true={isLoading}>
+                    <lightning-spinner></lightning-spinner>
+                </template>
+                <!-- HEADER -->
+                <div class="header-left">
+                    <h2>Lead Conversion</h2>
+                    <span>
+                        Step {currentStepNumber} of {totalSteps}: {currentStepTitle}
+                    </span>
+                </div>
+                <!-- CLOSE -->
+                <button class="close-btn" onclick={closePopup} title="Close">
+                    ✕
+                </button>
+
+                <!-- BODY (SCROLLABLE – VERY IMPORTANT) -->
+                <div class="wizard-body">
+
+                    <!-- STEP 1 -->
+                    <template if:true={isStep1}>
+                        <template if:true={lead}>
+                            <div class="card">
+                                <p><b>Name:</b> {lead.Name}</p>
+                                <p><b>Email:</b> {lead.Email}</p>
+                                <p><b>Company:</b> {lead.Company}</p>
+                            </div>
+                        </template>
+                    </template>
+
+                    <!-- STEP 2 -->
+                    <template if:true={isStep2}>
+
+                        <div class="card">
+                            <h4>Account</h4>
+                            <label>
+                                <input type="radio" name="account" value="new"
+                                       onchange={handleAccountChange}/>
+                                Create New Account
+                            </label>
+                            <label>
+                                <input type="radio" name="account" value="existing"
+                                       onchange={handleAccountChange}/>
+                                Use Existing Account
+                            </label>
+
+                            <template if:true={isNewAccount}>
+                                <lightning-input label="Account Name" value={newAccountName}
+                                    onchange={handleNewAccountNameChange}>
+                                </lightning-input>
+                            </template>
+                            <template if:true={isExistingAccount}>
+                                <lightning-record-picker key={accountPickerKey} label="Select Account"
+                                    object-api-name="Account" placeholder="Search Accounts" value={selectedAccountId}
+                                    onchange={handleAccountLookup}>
+                                </lightning-record-picker>
+                            </template>
+                        </div>
+                        <div class="card">
+                            <h4>Contact</h4>
+                            <label>
+                                <input type="radio" name="contact" value="new"
+                                       onchange={handleContactChange}/>
+                                Create New Contact
+                            </label>
+                            <label>
+                                <input type="radio" name="contact" value="existing"
+                                       onchange={handleContactChange}/>
+                                Use Existing Contact
+                            </label>
+                            <template if:true={isNewContact}>
+                                <lightning-input label="Contact Name" value={newContactName}
+                                    onchange={handleNewContactNameChange}>
+                                </lightning-input>
+                            </template>
+                            <template if:true={isExistingContact}>
+                                <lightning-combobox key={contactPickerKey} label="Select Contact"
+                                    placeholder="Select Contact" options={contactOptions} value={selectedContactId}
+                                    onchange={handleContactSelection}>
+                                </lightning-combobox>
+                            </template>
+                        </div>
+                        <div class="card">
+                            <h4>Opportunity</h4>
+                            <lightning-input type="checkbox" label="Create Opportunity" checked={createOpportunity}
+                                onchange={handleOpportunityToggle}>
+                            </lightning-input>
+                            <template if:true={createOpportunity}>
+                                <label>
+                                    <input
+                                        type="radio"
+                                        name="opportunity"
+                                        value="new"
+                                        checked
+                                        onchange={handleOpportunityOptionChange}/>
+                                    Create New Opportunity
+                                </label>
+                                <lightning-input label="Opportunity Name" value={newOpportunityName}
+                                    onchange={handleOpportunityNameChange}>
+                                </lightning-input>
+                            </template>
+                        </div>
+                    </template>
+
+                    <!-- STEP 3 -->
+                    <template if:true={isStep3}>
+                        <div class="card">
+                            <h4>Lead Qualification</h4>
+                            <div class="field-row">
+                                <span class="field-label">Lead Status</span>
+                                <span class="field-value">{leadStatus}</span>
+                            </div>
+                            <div class="field-row">
+                                <span class="field-label">Lead Owner</span>
+                                <span class="field-value">{leadOwner}</span>
+                            </div>
+                            <div class="field-row">
+                                <span class="field-label">Conversion Reason</span>
+                                <span class="field-value">{conversionReason}</span>
+                            </div>
+                        </div>
+                        <div class="card">
+                            <h4>Technology Interest</h4>
+                            <div class="field-row">
+                                <span class="field-label">Product Interest</span>
+                                <span class="field-value">{productInterest}</span>
+                            </div>
+                            <div class="field-row">
+                                <span class="field-label">Technology</span>
+                                <span class="field-value">{technology}</span>
+                            </div>
+                            <div class="field-row">
+                                <span class="field-label">Annual Revenue</span>
+                                <!-- <span class="field-value">{annualRevenue}</span> -->
+                                <span class="field-value">
+                                    <lightning-formatted-number
+                                        value={annualRevenue}
+                                        format-style="currency"
+                                        currency-code={orgCurrency}
+                                        maximum-fraction-digits="0">
+                                    </lightning-formatted-number>
+                                </span>
+                            </div>
+                        </div>
+                    </template>
+
+                    <!-- STEP 4 -->
+                    <template if:true={isStep4}>
+                        <div class="card">
+                            <h4>Review & Confirm</h4>
+                            <p><b>Account:</b> {reviewAccountName}</p>
+                            <p><b>Contact:</b> {reviewContactName}</p>
+                            <template if:true={reviewOpportunityName}>
+                                <p><b>Opportunity:</b> {reviewOpportunityName}</p>
+                            </template>
+                        </div>
+                    </template>
+
+                    <!-- STEP 5 -->
+                    <template if:true={isStep5}>
+                        <div class="card">
+                            <h3>🎉 Lead Converted Successfully!</h3>
+                        </div>
+                    </template>
+                </div>
+
+                <!-- FOOTER -->
+                <footer>
+                    <template if:true={showBackButton}>
+                        <button onclick={prevStep} disabled={isFirstStep}>
+                            Back
+                        </button>
+                    </template>
+                    <template if:true={showNextButton}>
+                        <button
+                            class="slds-button slds-button_brand"
+                            onclick={nextStep}>
+                            {nextButtonLabel}
+                        </button>
+                    </template>
+                </footer>
+            </div>
+        </section>
+    </template>
+</template>

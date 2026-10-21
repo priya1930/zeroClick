@@ -1,0 +1,116 @@
+<template>
+     <lightning-card>
+      <template if:true={isInitialLoading}>
+        <div class="spinner-container">
+            <lightning-spinner
+                alternative-text="Loading"
+                size="large">
+            </lightning-spinner>
+        </div>
+    </template>
+    <template if:false={isInitialLoading}>  
+    <c-sales-rep-permission-control></c-sales-rep-permission-control>
+
+    <div class="fieldset-builder">
+        <h1>Lead Fieldset Builder</h1>
+
+        <div class="container">
+
+            <div class="panel">
+                <div class="panel-head">
+                    <svg class="panel-icon" viewBox="0 0 24 24">
+                        <path d="M12 3 3 8l9 5 9-5-9-5Z"/>
+                        <path d="M3 12l9 5 9-5"/>
+                        <path d="M3 16l9 5 9-5"/>
+                    </svg>
+                    <span>Available Fields</span>
+                </div>
+
+                <ul class="field-list"
+                    ondragover={handleDragOver}>
+                    <template for:each={availableFields} for:item="field">
+                        <li key={field.apiName}
+                            class="field-card"
+                            draggable="true"
+                            data-name={field.apiName}
+                            ondragstart={handleDragStart}>
+
+                            <svg class="grip" viewBox="0 0 24 24">
+                                <circle cx="8" cy="6" r="1.5"/>
+                                <circle cx="16" cy="6" r="1.5"/>
+                                <circle cx="8" cy="12" r="1.5"/>
+                                <circle cx="16" cy="12" r="1.5"/>
+                                <circle cx="8" cy="18" r="1.5"/>
+                                <circle cx="16" cy="18" r="1.5"/>
+                            </svg>
+
+                            <span class="label">{field.label}</span>
+                        </li>
+                    </template>
+                </ul>
+            </div>
+
+            <div class="panel selected-panel">
+                <div class="panel-head">
+                    <svg class="panel-icon selected" viewBox="0 0 24 24">
+                        <circle cx="12" cy="12" r="9"/>
+                        <path d="m8 12 3 3 5-6"/>
+                    </svg>
+                    <span>Selected Fields</span>
+                </div>
+
+                <ul class="field-list"
+                    ondrop={handleDropToSelected}
+                    ondragover={handleDragOver}>
+
+                    <template for:each={displaySelectedFields} for:item="field">
+                        <li key={field.apiName}
+                            class={field.className}
+                            draggable={field.draggable}
+                            data-name={field.apiName}
+                            ondragstart={handleDragStart}
+                            ondrop={handleReorderDrop}>
+
+                            <svg class="grip" viewBox="0 0 24 24">
+                                <circle cx="8" cy="6" r="1.5"/>
+                                <circle cx="16" cy="6" r="1.5"/>
+                                <circle cx="8" cy="12" r="1.5"/>
+                                <circle cx="16" cy="12" r="1.5"/>
+                                <circle cx="8" cy="18" r="1.5"/>
+                                <circle cx="16" cy="18" r="1.5"/>
+                            </svg>
+
+                            <span class="label">{field.label}</span>
+
+                            <template if:false={field.fixed}>
+                                <button class="icon-btn"
+                                        data-name={field.apiName}
+                                        onclick={removeField}
+                                        title="Remove">
+                                    <svg viewBox="0 0 24 24">
+                                        <path d="M18 6 6 18"/>
+                                        <path d="M6 6l12 12"/>
+                                    </svg>
+                                </button>
+                            </template>
+                        </li>
+                    </template>
+                </ul>
+            </div>
+        </div>
+
+        <div class="button-row">
+            <lightning-button variant="brand"
+                              label="Save" disabled={disabled}
+                              onclick={handleSave}>
+            </lightning-button>
+
+            <lightning-button variant="neutral"
+                              label="Cancel">
+            </lightning-button>
+        </div>
+    </div>
+    </template>
+
+     </lightning-card>
+</template>

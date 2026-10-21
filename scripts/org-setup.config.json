@@ -1,0 +1,9 @@
+{
+  "permsetAssignments": {
+    "assignments": {
+      "ZeroClickInternal_Access": {
+        "assignee": "currentUser"
+      }
+    }
+  }
+}

@@ -1,0 +1,174 @@
+/* .slds-p-around_medium {
+    padding: 1rem;
+}
+
+
+.section-header {
+    font-weight: bold;
+    font-size: 1rem;
+    margin-bottom: 0.5rem;
+    color: #16325c; 
+}
+
+lightning-input,
+lightning-combobox,
+lightning-radio-group {
+    margin-bottom: 1rem;
+    display: block;
+}
+
+lightning-button {
+    margin-top: 1rem;
+}
+
+
+@media screen and (max-width: 768px) {
+    .slds-p-around_medium {
+        padding: 0.5rem;
+    }
+    lightning-input,
+    lightning-combobox,
+    lightning-radio-group {
+        margin-bottom: 0.75rem;
+    }
+}  */
+
+
+
+
+
+
+.container {
+    display: block;
+    gap: 1rem;
+    font-family: Arial, sans-serif;
+}
+
+.region-top {
+    display: flex;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    margin-bottom: 1rem;
+}
+
+.region-card {
+    padding: 0.5rem 0.75rem;
+    background-color: #fff;
+    border: 1px solid #ddd;
+    border-radius: 20px;
+    cursor: pointer;
+    font-size: 0.9rem;
+    transition: all 0.2s;
+}
+
+.region-card:hover {
+    background-color: #eef;
+}
+
+.region-card.selected {
+    background-color: #0070d2;
+    color: white;
+    border-color: #0070d2;
+}
+
+.main {
+    padding: 1rem;
+}
+
+
+.grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+    gap: 0.75rem;
+    margin-top: 1rem;
+}
+
+.card {
+    padding: 0.5rem;
+    border: 1px solid #ddd;
+    border-radius: 0.25rem;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.2s;
+    background-color: #fff;
+}
+
+.card:hover {
+    background-color: #f0f8ff;
+}
+
+.card.selected {
+    border-color: #3399ff;
+    background-color: #cce5ff;
+}
+
+.pill-container {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+}
+
+.pill {
+    padding: 0.25rem 0.5rem;
+    background-color: #eee;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: all 0.2s;
+    user-select: none;
+}
+
+.pill:hover {
+    background-color: #ddd;
+}
+
+.pill.selected-pill {
+    background-color: #3399ff;
+    color: white;
+    font-weight: bold;
+    border: 1px solid #0070d2;
+}
+
+h3 {
+    margin-top: 1rem;
+    margin-bottom: 0.5rem;
+    font-size: 1.1rem;
+    color: #333;
+}
+
+
+lightning-input {
+    width: 100%;
+    margin-bottom: 1rem;
+}
+
+.flag {
+    width: 28px;
+    height: 20px;
+    margin-right: 10px;
+    border-radius: 3px;
+}
+
+.region {
+    padding: 8px;
+    cursor: pointer;
+}
+
+.region:hover {
+    background-color: #ddd;
+}
+.card.hidden {
+    display: none;
+}
+.card.selected {
+    border: 2px solid #0070d2;
+}
+.pill.selected-pill {
+    background-color: #0070d2;
+    color: white;
+}
+.top-actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: 0.75rem;
+}

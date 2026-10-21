@@ -1,0 +1,184 @@
+<template>
+    <div class="main-container"
+     onmouseenter={handleContainerEnter}
+     onmouseleave={handleContainerLeave}>
+
+    <template if:true={showExportButton}>
+        <div class="export-header">
+
+            <!-- LEFT SIDE -->
+            <div class="left-section">
+                <c-search-filters 
+                    onfilterchange={handleFiltersUpdate}>
+                </c-search-filters>
+            </div>
+
+            <!-- RIGHT SIDE -->
+            <div class="right-section">
+                <c-lead-search-bar 
+                    value={searchValue} 
+                    placeholder="Search for leads"
+                    suggestions={searchSuggestions}
+                    recent-searches={recentSearches}
+                    onsearchinput={handleSearchInput}
+                    onclear={handleClear}
+                    onsave={handleSaveSearch}
+                    onselect={handleSelectSearch}>
+                </c-lead-search-bar>
+                <c-export-csv
+                    columns={columns}
+                    field-set-name={fieldSetName}
+                    rows={allRows}
+                    filters-data={filtersData}
+                    all-selected-ids={allSelectedIds}
+                    onrefresh={handleRefresh}
+                    onclearselection={handleClearSelection}>
+                </c-export-csv>
+            </div>
+
+        </div>
+    </template>
+
+    <!-- <div>
+        <p> Total leads {totalLazyLoadRecord} out {totalExportRecords}  | Selected: {selectedLeadsCount}</p>
+    </div> -->
+    <div>
+        <p>{displayText}</p>
+    </div>
+    
+    <div class="lightning-card">
+        
+    <div class="table-wrapper" onscroll={handleScroll}>
+        <table class="slds-table slds-table_bordered slds-table_fixed-layout aligned-table">
+            <thead class="slds_head">
+                <tr>
+                    <th class="checkbox-col">
+                        <lightning-input type="checkbox" checked={isAllSelected} onchange={handleSelectAll}>
+                        </lightning-input>
+                    </th>
+                    <template for:each={columns} for:item="col">
+                        <th key={col.apiName} class={col.align} data-column={col.apiName} onclick={handleSort}>
+                            <span class="sortable-header">
+                                            {col.label}
+                                            <span class="sort-icons">
+                                                <lightning-icon icon-name="utility:arrowup" size="x-small" class={col.ascClass}></lightning-icon>
+                                                <lightning-icon icon-name="utility:arrowdown" size="x-small" class={col.descClass}></lightning-icon>
+                                            </span>
+                            </span>
+                        </th>
+                    </template>
+                </tr>
+            </thead>
+
+            <tbody>
+                <template for:each={displayedRows} for:item="row">
+                    <tr key={row.Id} class={row.rowClass} data-id={row.Id}>
+                        <td class="checkbox-col">
+                            <lightning-input type="checkbox" data-id={row.Id} checked={row.isSelected}
+                                onchange={handleRowSelect}>
+                            </lightning-input>
+                        </td>
+                        <template for:each={row.cells} for:item="cell" for:index="cidx">
+                            <td key={cell.key} class={cell.align} data-id={row.Id} data-field={cell.label}>
+
+
+                                <template if:true={cell.isName}>
+                                    <span class="name-cell-wrapper"
+                                                      data-id={row.Id}
+                                                      data-field="Name"
+                                                      onmouseover={handleNameMouseOver}
+                                                      onmouseout={handleNameMouseOut}
+                                                      onclick={handleNameClick}>
+                                                    <a href="javascript:void(0)" class="lead-link" title="Open lead">{cell.value}</a>
+                                                </span>
+                                </template>
+
+
+                                <template if:true={cell.isCountry}>
+                                    <span class="country-cell">
+                                         <template if:true={cell.flag}>
+                                                    <img src={cell.flag} alt="flag" class="flag" />
+                                                     </template>
+                                                    <span class="country-text">{cell.value}</span>
+                                    </span>
+                                </template>
+
+
+                                <template if:true={cell.isOwner}>
+                                    <div class="owner-cell">
+                                        <img src={cell.ownerPhoto} alt="Owner" class="owner-photo" />
+                                        <span class="owner-name">{cell.value}</span>
+                                    </div>
+                                </template>
+
+                                <template if:true={cell.isStatus}>
+                                    <span class={cell.statusClass}>{cell.value}</span>
+                                </template>
+
+                                <template if:true={cell.isCompany}>
+                                    <span class="company-cell"
+                                                    data-id={row.Id}
+                                                    data-field="Company"
+                                                    onmouseover={handleCompanyHoverIn}
+                                                    onmouseout={handleCompanyHoverOut}>
+                                                    <a href="javascript:void(0)" class="lead-link" title="Company Link">{cell.value}</a>
+                                                </span>
+                                </template>
+
+                                <template if:true={cell.isLeadScore}>
+                                    <span class={cell.scoreClass}
+                                        data-id={row.Id}
+                                         onmouseover={handleLeadScoreHoverIn}
+                                        >
+                                        {cell.value}
+                                    </span>
+                                </template>
+
+                                <template if:true={cell.isEmail}>
+                                    <a href={cell.link}>{cell.value}</a>
+                                </template>
+                                <template if:true={cell.isPhone}>
+                                    <a href={cell.link}>{cell.value}</a>
+                                </template>
+                                <template if:true={cell.isUrl}>
+                                    <a href={cell.link} target={cell.target}>{cell.value}</a>
+                                </template>
+
+                                <template if:true={cell.isPlain}>
+                                    {cell.value}
+                                </template>
+                            </td>
+                        </template>
+                    </tr>
+                </template>
+
+            </tbody>
+        </table>
+        <template if:true={showSpinner}>
+            <div class="spinner-overlay">
+                <lightning-spinner alternative-text="Loading..." size="medium"></lightning-spinner>
+            </div>
+        </template>
+        <template if:true={noData}>
+            <p class="no-data-text">No leads found for selected filters</p>
+        </template>
+    </div>
+    <template if:true={openSlider}>
+        <!-- Slider itself -->
+        <div class="slider-wrap" onmouseenter={handleSliderMouseEnter} onmouseleave={handleSliderMouseLeave}>
+            <c-company-information company={sendLeadDataToChild} open-slider={openSlider} onclose={handleSliderClose}>
+            </c-company-information>
+            
+        </div>
+    </template>
+
+    <template if:true={openLeadScoreSlider}>
+        <div class="slider-wrap" onmouseenter={handleSliderMouseEnter} onmouseleave={handleSliderMouseLeave}>
+            <c-zero-click-lead-score-slider data-field="LeadScore" lead={leadScoreData} onclose={handleLeadScoreSliderClose}>
+            </c-zero-click-lead-score-slider>
+        </div>
+    </template>
+    </div>
+
+    </div>
+</template>

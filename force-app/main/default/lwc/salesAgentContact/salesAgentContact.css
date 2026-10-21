@@ -1,0 +1,176 @@
+/* Contact Tab Container */
+.contact-tab-container {
+  background: #f5f5f5;
+  min-height: 400px;
+  padding: 0;
+}
+
+/* Availability Card */
+.availability-card {
+  background: #ffffff;
+  border: 1px solid #e0e0e0;
+  border-radius: 8px;
+  padding: 24px;
+  margin-bottom: 24px;
+}
+
+.availability-status {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.status-icon {
+  flex-shrink: 0;
+}
+
+.status-text {
+  font-size: 18px;
+  font-weight: 600;
+  color: #000000;
+}
+
+.local-time {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.clock-icon {
+  color: #666666;
+  flex-shrink: 0;
+}
+
+.time-text {
+  font-size: 14px;
+  color: #666666;
+}
+
+/* Contact Information Card */
+.contact-info-card {
+  background: #ffffff;
+  border: 1px solid #e0e0e0;
+  border-radius: 8px;
+  padding: 32px;
+}
+
+.section-title {
+  font-size: 20px;
+  font-weight: 600;
+  color: #000000;
+  margin: 0 0 32px 0;
+}
+
+/* Contact Grid */
+.contact-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 32px;
+  row-gap: 36px;
+}
+
+.contact-item {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.contact-icon {
+  color: #666666;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.contact-content {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+
+.contact-label {
+  font-size: 12px;
+  color: #666666;
+  font-weight: 500;
+  text-transform: capitalize;
+}
+
+.contact-value {
+  font-size: 15px;
+  color: #000000;
+  word-break: break-word;
+  line-height: 1.4;
+}
+
+.contact-link {
+  color: #5e5ce6;
+  text-decoration: none;
+  cursor: pointer;
+  transition: color 0.2s ease;
+}
+
+.contact-link:hover {
+  color: #4a4ad1;
+  text-decoration: underline;
+}
+
+/* Responsive Design */
+@media (max-width: 1200px) {
+  .contact-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 768px) {
+  .contact-tab-container {
+    padding: 0;
+  }
+
+  .availability-card {
+    padding: 20px;
+    margin-bottom: 20px;
+  }
+
+  .contact-info-card {
+    padding: 24px 20px;
+  }
+
+  .contact-grid {
+    grid-template-columns: 1fr;
+    gap: 28px;
+  }
+
+  .section-title {
+    font-size: 18px;
+    margin-bottom: 24px;
+  }
+
+  .status-text {
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 480px) {
+  .availability-card {
+    padding: 16px;
+  }
+
+  .contact-info-card {
+    padding: 20px 16px;
+  }
+
+  .contact-item {
+    gap: 12px;
+  }
+
+  .contact-icon {
+    width: 20px;
+    height: 20px;
+  }
+
+  .contact-value {
+    font-size: 14px;
+  }
+}

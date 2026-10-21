@@ -1,0 +1,32 @@
+/* 🟡 New job highlight */
+.row-new {
+    background-color: #fff7d1;
+    animation: fadeHighlight 3s ease forwards;
+}
+
+/* Progress bar colors */
+.row-success .slds-progress-bar__value {
+    background: linear-gradient(90deg, #2e844a, #4bca81);
+}
+
+.row-error .slds-progress-bar__value {
+    background: linear-gradient(90deg, #ba0517, #ff6b6b);
+}
+
+.row-warning .slds-progress-bar__value {
+    background: linear-gradient(90deg, #f9c642, #fbe27a);
+}
+
+.row-info .slds-progress-bar__value {
+    background: linear-gradient(90deg, #1b96ff, #5eb4ff);
+}
+
+/* fade effect for new rows */
+@keyframes fadeHighlight {
+    from {
+        background-color: #fff7d1;
+    }
+    to {
+        background-color: transparent;
+    }
+}

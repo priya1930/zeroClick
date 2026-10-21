@@ -1,0 +1,18 @@
+<template>
+    <lightning-card title="CSV Lead Batch Jobs" icon-name="utility:sync">
+        <template if:true={data}>
+            <lightning-datatable
+                key-field="Id"
+                data={data}
+                columns={columns}
+                hide-checkbox-column>
+            </lightning-datatable>
+        </template>
+
+        <template if:true={error}>
+            <div class="slds-text-color_error slds-p-around_small">
+                Unable to load batch job data
+            </div>
+        </template>
+    </lightning-card>
+</template>

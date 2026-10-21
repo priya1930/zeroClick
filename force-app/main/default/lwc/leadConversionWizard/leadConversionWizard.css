@@ -1,0 +1,322 @@
+/* =========================================================
+   MODAL OVERLAY
+========================================================= */
+.modal {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.6);
+    z-index: 10000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    animation: fadeIn 0.3s ease-in-out;
+}
+
+@keyframes fadeIn {
+    from { opacity: 0; transform: scale(0.95); }
+    to { opacity: 1; transform: scale(1); }
+}
+
+/* =========================================================
+   WIZARD CONTAINER
+========================================================= */
+.wizard {
+    position: relative;
+    background-color: #ffffff;
+    width: 720px;
+    max-width: 95%;
+    max-height: 90vh;
+    border-radius: 16px;
+    padding: 32px 36px;
+    box-shadow: 0 24px 80px rgba(0, 0, 0, 0.25);
+    font-family: 'Salesforce Sans', Arial, sans-serif;
+    color: #1f2a44;
+    overflow-y: auto;
+    animation: slideIn 0.4s ease-out;
+}
+
+@keyframes slideIn {
+    from { transform: translateY(-20px); opacity: 0; }
+    to { transform: translateY(0); opacity: 1; }
+}
+
+/* =========================================================
+   HEADER
+========================================================= */
+.header-left {
+    margin-bottom: 24px;
+    padding-right: 40px;
+}
+
+.header-left h2 {
+    font-size: 2rem;
+    font-weight: 800;
+    margin: 0 0 8px 0;
+    color: #032d60;
+}
+
+.header-left span {
+    font-size: 1rem;
+    color: #5b6b87;
+    display: block;
+    margin-top: 4px;
+    letter-spacing: 0.5px;
+}
+
+/* Close button */
+.close-btn {
+    position: absolute;
+    top: 24px;
+    right: 24px;
+    background: none;
+    border: none;
+    font-size: 1.5rem;
+    cursor: pointer;
+    color: #5b6b87;
+    transition: transform 0.2s, color 0.2s;
+    width: 32px;
+    height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+}
+
+.close-btn:hover { 
+    color: #0176d3; 
+    transform: rotate(90deg);
+}
+
+/* =========================================================
+   STEP 1 CONTENT
+========================================================= */
+.wizard p {
+    margin: 12px 0;
+    font-size: 1rem;
+    line-height: 1.5;
+}
+
+.wizard p b {
+    color: #032d60;
+    margin-right: 8px;
+}
+
+/* =========================================================
+   CARDS
+========================================================= */
+.card {
+    background: #f9fafb;
+    border: 1px solid #e5e7eb;
+    border-radius: 12px;
+    padding: 20px;
+    margin-bottom: 20px;
+    transition: transform 0.2s, box-shadow 0.2s;
+}
+
+.card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+}
+
+.card h4 {
+    font-size: 1.15rem;
+    font-weight: 700;
+    margin: 0 0 16px 0;
+    color: #032d60;
+    letter-spacing: 0.3px;
+}
+
+.card .section-title {
+    margin: 0 0 16px 0;
+}
+
+/* =========================================================
+   FIELD ROWS (Step 3)
+========================================================= */
+.field-row {
+    display: flex;
+    align-items: flex-start;
+    padding: 10px 0;
+    border-bottom: 1px solid #e5e7eb;
+}
+
+.field-row:last-child {
+    border-bottom: none;
+}
+
+.field-row:hover {
+    background: #f1f5f9;
+    border-radius: 6px;
+    padding-left: 8px;
+    padding-right: 8px;
+}
+
+.field-label {
+    font-weight: 600;
+    color: #2e3a59;
+    min-width: 180px;
+    flex-shrink: 0;
+}
+
+.field-value {
+    font-weight: 400;
+    color: #1f2a44;
+    flex: 1;
+    word-wrap: break-word;
+}
+
+/* =========================================================
+   RADIO BUTTONS & LABELS
+========================================================= */
+label {
+    display: flex;
+    align-items: center;
+    margin-bottom: 12px;
+    cursor: pointer;
+    font-size: 0.95rem;
+    color: #1f2a44;
+    padding: 8px;
+    border-radius: 6px;
+    transition: background 0.2s;
+}
+
+label:hover {
+    background: #f1f5f9;
+}
+
+input[type="radio"], input[type="checkbox"] {
+    accent-color: #0176d3;
+    margin-right: 10px;
+    cursor: pointer;
+    width: 18px;
+    height: 18px;
+}
+
+input[type="radio"]:hover, input[type="checkbox"]:hover {
+    transform: scale(1.1);
+}
+
+/* =========================================================
+   INPUTS
+========================================================= */
+lightning-input, lightning-combobox, lightning-record-picker {
+    margin-top: 12px;
+    margin-bottom: 8px;
+    width: 100%;
+}
+
+/* =========================================================
+   FOOTER
+========================================================= */
+footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 32px;
+    padding-top: 20px;
+    border-top: 2px solid #e5e7eb;
+    gap: 12px;
+}
+
+footer button {
+    min-width: 120px;
+    padding: 12px 24px;
+    border-radius: 8px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease-in-out;
+    border: 1px solid #d1d5db;
+    background: #ffffff;
+    color: #1f2a44;
+    font-size: 0.95rem;
+}
+
+footer button:hover:not(:disabled) {
+    background: #0176d3;
+    color: #fff;
+    border-color: #0176d3;
+    transform: translateY(-2px);
+    box-shadow: 0 4px 8px rgba(1, 118, 211, 0.3);
+}
+
+footer button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+footer .slds-button_brand {
+    background: #0176d3;
+    color: #ffffff;
+    border-color: #0176d3;
+}
+
+footer .slds-button_brand:hover:not(:disabled) {
+    background: #014486;
+    border-color: #014486;
+}
+
+/* =========================================================
+   SPINNER
+========================================================= */
+lightning-spinner {
+    position: absolute;
+    inset: 0;
+    background: rgba(255, 255, 255, 0.95);
+    z-index: 10001;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 16px;
+}
+
+/* =========================================================
+   SUCCESS MESSAGE
+========================================================= */
+h3 {
+    text-align: center;
+    color: #2e844a;
+    font-size: 1.8rem;
+    font-weight: 800;
+    margin: 40px 0;
+    letter-spacing: 0.5px;
+}
+
+/* =========================================================
+   RESPONSIVE
+========================================================= */
+@media screen and (max-width: 768px) {
+    .wizard {
+        width: 95%;
+        padding: 24px 20px;
+        max-height: 95vh;
+    }
+    
+    .header-left h2 {
+        font-size: 1.5rem;
+    }
+    
+    .field-row {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 4px;
+    }
+    
+    .field-label {
+        min-width: auto;
+        width: 100%;
+    }
+    
+    .field-value {
+        width: 100%;
+        padding-left: 0;
+    }
+    
+    footer {
+        flex-direction: column;
+        gap: 12px;
+    }
+    
+    footer button {
+        width: 100%;
+    }
+}

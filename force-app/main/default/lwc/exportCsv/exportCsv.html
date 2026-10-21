@@ -1,0 +1,198 @@
+<template>
+    <div class="slds-m-bottom_medium slds-button-group">
+
+        <template if:true={canShowAnyButton}>
+            <div class="slds-m-bottom__small slds-button-group">
+
+                <template if:true={canShowAnyButton}>
+                    <div class="dropdown-container">
+                        <button class="custom-btn" onclick={toggleDropdown}>
+                    Actions
+                    <span class="arrow">▼</span>
+                </button>
+
+                        <template if:true={isOpen}>
+                            <div class="dropdown-menu">
+                                <template if:true={buttonAccess.canCreate}>
+                                    <div class="dropdown-item" data-value="new" onclick={handleDropdownClick}>
+                                        <span class="item-icon">
+                                <!-- Plus Icon -->
+                                <svg width="16" height="16" viewBox="0 0 24 24">
+                                    <path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                                </svg>
+                            </span>
+                                        Create New Lead
+                                    </div>
+                                </template>
+
+                                <template if:true={buttonAccess.canEdit}>
+                                    <div class="dropdown-item" data-value="edit" onclick={handleDropdownClick}>
+                                        <span class="item-icon">
+                                <!-- Edit Icon -->
+                                <svg width="16" height="16" viewBox="0 0 24 24">
+                                    <path d="M4 20h4l10-10-4-4L4 16v4zM14 6l4 4" stroke="currentColor" stroke-width="2" fill="none"/>
+                                </svg>
+                            </span>
+                                        Edit
+                                    </div>
+                                </template>
+
+                                <template if:true={buttonAccess.canDelete}>
+                                    <div class="dropdown-item danger" data-value="delete" onclick={handleDropdownClick}>
+                                        <span class="item-icon">
+                                <!-- Trash Icon -->
+                                <svg width="16" height="16" viewBox="0 0 24 24">
+                                    <path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14" stroke="currentColor" stroke-width="2" fill="none"/>
+                                </svg>
+                            </span>
+                                        Delete
+                                    </div>
+                                </template>
+
+                                <div class="dropdown-divider"></div>
+
+                                <div class="dropdown-item" data-value="export" onclick={handleDropdownClick}>
+                                    <span class="item-icon">
+                            <!-- Download Icon -->
+                            <svg width="16" height="16" viewBox="0 0 24 24">
+                                <path d="M12 3v12M7 10l5 5 5-5M5 21h14" stroke="currentColor" stroke-width="2" fill="none"/>
+                            </svg>
+                        </span>
+                                    Export CSV
+                                </div>
+
+                                <div class="dropdown-item" data-value="convert" onclick={handleDropdownClick}>
+                                    <span class="item-icon">
+                            <!-- Convert Icon -->
+                            <svg width="16" height="16" viewBox="0 0 24 24">
+                                <path d="M7 7h10v10M17 7l-10 10" stroke="currentColor" stroke-width="2" fill="none"/>
+                            </svg>
+                        </span>
+                                    Convert Lead
+                                </div>
+
+                            </div>
+                        </template>
+                    </div>
+                </template>
+            </div>
+        </template>
+    </div>
+
+
+    <c-lead-conversion-wizard columns={columns} field-set-name={fieldSetName} filters-data={filtersData}
+        onclose={handleCloseConvert} onrefresh={handleRefreshAfterConvert}>
+    </c-lead-conversion-wizard>
+
+    <template if:true={showConfirmModal}>
+        <section role="dialog" class="slds-modal slds-fade-in-open">
+            <div class="slds-modal__container custom-modal">
+
+                <header class="slds-modal__header">
+                    <h2 class="slds-text-heading_medium">
+                        Confirm Delete
+                    </h2>
+                </header>
+
+                <div class="slds-modal__content slds-p-around_medium">
+                    <p>
+                        Are you sure you want to delete the selected
+                        <strong> {selectedCount} </strong> record(s)?
+                    </p>
+                </div>
+
+                <footer class="slds-modal__footer">
+                    <lightning-button label="No" onclick={handleCancel}>
+                    </lightning-button>
+
+                    <lightning-button label="Yes" variant="destructive" class="slds-m-left_small"
+                        onclick={handleConfirmDelete}>
+                    </lightning-button>
+                </footer>
+
+            </div>
+        </section>
+        <div class="slds-backdrop slds-backdrop_open"></div>
+    </template>
+
+
+    <template if:true={showConsent}>
+        <section role="dialog" class="slds-modal slds-fade-in-open">
+            <div class="slds-modal__container custom-modal">
+
+                <header class="slds-modal__header">
+                    <h2 class="slds-text-heading_medium">
+                        Export Confirmation
+                    </h2>
+                </header>
+
+                <div class="slds-modal__content slds-p-around_medium">
+                    <p>
+                        <template if:true={hasSelection}>
+                            Do you want to export the selected records?
+                        </template>
+                        <template if:false={hasSelection}>
+                            Do you want to export all records?
+                        </template>
+                    </p>
+                </div>
+
+                <footer class="slds-modal__footer">
+
+                    <lightning-button label="Cancel" onclick={closeConsentModal}>
+                    </lightning-button>
+
+                    <template if:true={hasSelection}>
+                        <lightning-button label="Export Selected" variant="brand" class="slds-m-left_small"
+                            onclick={exportSelectedRecords}>
+                        </lightning-button>
+                    </template>
+
+                    <template if:false={hasSelection}>
+                        <lightning-button label="Export All" variant="brand" class="slds-m-left_small"
+                            onclick={confirmExport}>
+                        </lightning-button>
+                    </template>
+
+                </footer>
+
+            </div>
+        </section>
+        <div class="slds-backdrop slds-backdrop_open"></div>
+    </template>
+
+
+    <template if:true={showExportAllConfirm}>
+        <section role="dialog" class="slds-modal slds-fade-in-open">
+            <div class="slds-modal__container custom-modal">
+
+                <header class="slds-modal__header">
+                    <h2 class="slds-text-heading_medium">
+                        Confirm Export All
+                    </h2>
+                </header>
+
+                <div class="slds-modal__content slds-p-around_medium">
+                    <p class="slds-text-center">
+                        Are you sure you want to export
+                        <strong>{totalRecordCount}</strong>
+                        records?
+                    </p>
+                </div>
+
+                <footer class="slds-modal__footer">
+
+                    <lightning-button label="Cancel" onclick={cancelExportAll}>
+                    </lightning-button>
+
+                    <lightning-button label="Yes, Export" variant="brand" class="slds-m-left_small"
+                        onclick={confirmExportAll}>
+                    </lightning-button>
+
+                </footer>
+
+            </div>
+        </section>
+        <div class="slds-backdrop slds-backdrop_open"></div>
+    </template>
+</template>

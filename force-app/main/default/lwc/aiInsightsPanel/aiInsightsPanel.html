@@ -1,0 +1,224 @@
+<!-- <template>
+    <div class="card">
+        
+        <h2 class="header">
+            AI Insights for Lead
+        </h2>    
+        <template if:true={isLoading}>
+            <lightning-spinner size="medium"></lightning-spinner>
+        </template>
+
+        <template if:true={leadData}>
+
+            <div class="section">
+                <div class="label">Lead Score</div>
+                <div class="score">{leadData.leadScore}</div>
+            </div>
+
+            <div class="section">
+                <div class="label">Lead Description</div>
+                <p class="text">{leadData.categoryDescription}</p>
+            </div>
+
+            <div class="section">
+                <div class="label">Conversion Stratergy</div>
+                <p class="text">{leadData.conversionStratergy}</p>
+            </div>
+
+            <div class="section">
+                <div class="label">Next Best Actions</div>
+                <div class="actions-box">
+                    {leadData.nextBestAction}
+                </div>
+            </div>
+            <template if:true={hasMissingParams}>
+                <div class="section warning">
+                    <div class="label">Missing Parameters to Improve Conversion</div>
+                    <p class="warning-text">{leadData.missingParams}</p>
+                </div>
+            </template>
+
+        </template>
+
+    </div>
+</template> -->
+<!-- below and above both code looks good  -->
+<!-- <template>
+    <div class="card">
+
+        <h2 class="header">
+            <lightning-icon icon-name="utility:lightbulb" size="small"></lightning-icon>
+            AI Insights for Lead
+        </h2>
+
+        <template if:true={isLoading}>
+            <lightning-spinner size="medium"></lightning-spinner>
+        </template>
+
+        <template if:true={leadData}>
+
+            <div class="gauge-container">
+                <div class="gauge">
+                    <div class="gauge-fill" style={gaugeStyle}></div>
+                    <div class="gauge-cover">{leadData.leadScore}</div>
+                </div>
+            </div>
+
+            <div class="score-label">{scoreLabel}</div>
+
+
+            <div class="section">
+                <div class="label">
+                    <lightning-icon icon-name="utility:description" size="x-small"></lightning-icon>
+                    Lead Description
+                </div>
+                <p class="text">{leadData.categoryDescription}</p>
+            </div>
+
+            <div class="section">
+                <div class="label">
+                    <lightning-icon icon-name="utility:target" size="x-small"></lightning-icon>
+                    Conversion Strategy
+                </div>
+                <p class="text">{leadData.conversionStratergy}</p>
+            </div>
+
+            <div class="section">
+                <div class="label">
+                    <lightning-icon icon-name="utility:choice" size="x-small"></lightning-icon>
+                    Next Best Actions
+                </div>
+                <div class="actions-box hover-zoom">
+                    {leadData.nextBestAction}
+                </div>
+            </div>
+
+            <template if:true={hasMissingParams}>
+                <div class="section warning hover-zoom">
+                    <div class="label">
+                        <lightning-icon icon-name="utility:warning" size="x-small"></lightning-icon>
+                        Missing Parameters
+                    </div>
+                    <p class="warning-text">{leadData.missingParams}</p>
+                </div>
+            </template>
+
+        </template>
+    </div>
+</template> -->
+<template>
+    <div class="card">
+
+        <h2 class="header">
+            <lightning-icon icon-name="utility:lightbulb" size="small"></lightning-icon>
+            AI Insights for Lead
+        </h2>
+
+        <!-- Loading -->
+        <template if:true={isLoading}>
+            <lightning-spinner size="medium"></lightning-spinner>
+        </template>
+
+        <template if:true={leadData}>
+
+            <!-- 🔥 Animated Gradient Gauge -->
+            <div class="gauge-container">
+                <div class="gauge">
+                    <div class="gauge-fill gradient-motion" style={gaugeStyle}></div>
+                    <div class="gauge-cover">{leadData.leadScore}</div>
+                </div>
+            </div>
+            <div class="score-label">{scoreLabel}</div>
+
+            <!-- 📊 Expandable Insights Card -->
+            <div class="expand-card" onclick={toggleInsights}>
+                <div class="expand-header">
+                    <lightning-icon icon-name="utility:zoomin" size="x-small"></lightning-icon>
+                    Lead Description
+                    <span class="arrow">{insightsArrow}</span>
+                </div>
+
+                <div class="expand-body" if:true={showInsights}>
+                    <p>{leadData.categoryDescription}</p>
+                </div>
+            </div>
+
+            <!-- Conversion Strategy -->
+            <div class="expand-card" onclick={toggleStrategy}>
+                <div class="expand-header">
+                    <lightning-icon icon-name="utility:target" size="x-small"></lightning-icon>
+                    Conversion Strategy
+                    <span class="arrow">{strategyArrow}</span>
+                </div>
+
+                <!-- <div class="expand-body" if:true={showStrategy}>
+                    <p>{leadData.conversionStratergy}</p>
+                </div> -->
+                <div class="expand-body" if:true={showStrategy}>
+                    <ul class="bullet-list">
+                        <template for:each={conversionStrategyList} for:item="item">
+                            <li key={item}>{item}</li>
+                        </template>
+                    </ul>
+                </div>
+            </div>
+
+            <!-- Next Best Actions -->
+            <div class="section">
+                <div class="label">
+                    <lightning-icon icon-name="utility:choice" size="x-small"></lightning-icon>
+                    Next Best Actions
+                </div>
+                <!-- <div class="actions-box hover-zoom">
+                    {leadData.nextBestAction}
+                </div> -->
+                <div class="actions-box hover-zoom">
+                    <ul class="bullet-list">
+                        <template for:each={nextBestActionList} for:item="action">
+                            <li key={action}>{action}</li>
+                        </template>
+                    </ul>
+                </div>
+            </div>
+
+            <!-- 📈 Animated Progress Bars for Missing Parameters -->
+            <template if:true={hasMissingParams}>
+                <div class="section">
+                    <div class="label">
+                        <lightning-icon icon-name="utility:warning" size="x-small"></lightning-icon>
+                        Missing Parameters Impact
+                    </div>
+
+                    <template for:each={missingParamsList} for:item="item">
+                        <div key={item.label} class="progress-item">
+                            <div class="progress-label">{item.label}</div>
+                            <div class="progress-bar">
+                                <div class="progress-fill" style={item.style}></div>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+            </template>
+
+            <!-- 🔮 AI Confidence Bars -->
+            <div class="section">
+                <div class="label">
+                    <lightning-icon icon-name="utility:confidence" size="x-small"></lightning-icon>
+                    AI Confidence Level
+                </div>
+
+                <div class="confidence-container">
+                    <template for:each={confidenceBars} for:item="bar">
+                        <div 
+                            key={bar.id} 
+                            class="confidence-bar" 
+                            style={bar.style}>
+                        </div>
+                    </template>
+                </div>
+            </div>
+
+        </template>
+
+    </div>
+</template>

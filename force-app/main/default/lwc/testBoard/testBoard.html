@@ -1,0 +1,47 @@
+<template>
+    <div class={themeClass}>
+        <c-zero-click-sidebar onmenuchange={handleMenuChange}></c-zero-click-sidebar>
+        <main class="main">
+            <!-- <template if:true={isLoading}>
+                <lightning-spinner alternative-text="Loading..." size="large" class="global-spinner"></lightning-spinner>
+            </template> -->
+            <template if:true={isLeadsActive}>
+                <div class="switchbuttons">
+                    <!-- <div class="slds-form-element">
+                        <div class="slds-form-element__control">
+                            <lightning-input type="toggle" label="View Mode" checked={showKanban} onchange={handleSwitch}>
+                            </lightning-input>
+                        </div>
+                    </div> -->
+
+                    <button class="theme-toggle-btn" onclick={toggleTheme}>
+                            <span class="theme-icon" lwc:dom="manual"></span>
+                    </button>
+
+                </div>
+                <c-data-table field-set-name="zeroClickDashboardFields" filters-data={filtersData}></c-data-table>
+
+                <!-- <template if:false={showKanban}>
+                    <c-data-table field-set-name="zeroClickDashboardFields" filters-data={filtersData}>
+                    </c-data-table>
+                </template> -->
+            </template>
+             <template if:true={isShowKanban}>
+                        <c-lead-kanban-board></c-lead-kanban-board>
+                </template>
+
+            <template if:true={isCSVActive}>
+                <c-import-c-s-vfile></c-import-c-s-vfile>
+            </template>
+
+            <template if:true={isIntegrationsActive}>
+                <c-zero-click-integrations></c-zero-click-integrations>
+            </template>
+
+            <template if:true={isSettingsActive}>
+                <c-lead-fieldset-builder></c-lead-fieldset-builder>
+            </template>
+        </main>
+
+    </div>
+</template>

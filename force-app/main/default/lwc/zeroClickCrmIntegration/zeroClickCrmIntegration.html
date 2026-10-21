@@ -1,0 +1,309 @@
+<template>
+
+    <!-- HEADER -->
+    <div class="top-bar">
+        <button class="back-btn" onclick={handleBack}>
+            ← {crm.label}
+        </button>
+
+        <div class="right">
+            <!-- <button class="btn reconnect" onclick={handleReconnect}>
+                Reconnect App
+            </button> -->
+            <button class="btn disconnect" onclick={handleDisconnect}>
+                Disconnect App
+            </button>
+        </div>
+    </div>
+
+    <!-- TABS -->
+    <div class="tabs">
+        <template if:true={crm.isBeta}>
+            <span class="badge">Beta</span>
+        </template>
+
+        <div class={settingsTabClass} data-tab="settings" onclick={handleTab}>
+            Settings
+        </div>
+        <div class={mappingTabClass} data-tab="mapping" onclick={handleTab}>
+            Field Mapping
+        </div>
+    </div>
+
+    <!-- MAIN LAYOUT -->
+    <div class="layout">
+
+        <!-- LEFT PANEL -->
+        <aside class="sidebar">
+            <div class="app-icon" style={crm.iconStyle}>
+                {crm.short}
+            </div>
+            <h4>About {crm.label} configuration</h4>
+            <p>{crm.description}</p>
+        </aside>
+
+        <!-- RIGHT CONTENT -->
+        <main class="content">
+
+            <!-- SETTINGS TAB -->
+            <section if:true={isSettings} class="tab-content card">
+
+                <div class="section">
+                    <h3>Salesforce Object Sync</h3>
+                    <p class="section-sub">
+                        Choose which Salesforce objects to sync with {crm.label}
+                    </p>
+
+                    <!-- ✅ NEW: Select All / Clear All -->
+                    <div class="bulk-actions">
+                        <button class="btn-link" onclick={handleSelectAll}>Select All</button>
+                        <span class="bulk-divider">|</span>
+                        <button class="btn-link" onclick={handleClearAll}>Clear All</button>
+                    </div>
+
+                    <div class="sync-grid">
+                        <template for:each={objectSyncOptions} for:item="obj">
+                            <div key={obj.value} class="sync-tile">
+                                <label class="checkbox">
+                                    <input
+                                        type="checkbox"
+                                        data-value={obj.value}
+                                        checked={obj.checked}
+                                        onchange={handleObjectSyncChange}
+                                    />
+                                    <span>{obj.label}</span>
+                                </label>
+                                <p>Sync {obj.label} records</p>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+
+            </section>
+
+            <!-- FIELD MAPPING TAB -->
+            <section if:true={isMapping} class="tab-content card">
+
+                <div class="section">
+                    <h3>Customize Mapping</h3>
+                    <p class="section-sub">
+                        Map objects and fields between Salesforce and {crm.label}
+                    </p>
+
+                    <!-- STEP 1 -->
+                    <div class="mapping-step-card">
+                        <h4>Step 1: Select Objects</h4>
+                        <p class="step-sub">
+                            Choose which objects to map between the two systems
+                        </p>
+
+                        <div class="object-select-row">
+
+                            <!-- Salesforce -->
+                        <div class="object-col">
+                            <div class="object-label">
+                                <span class="app-icon salesforce small">S</span>
+                                <span>Salesforce Object</span>
+                            </div>
+                            <select class="slds-m-right_large" onchange={handleSalesforceObject}>
+                                <option value="">Select Salesforce object...</option>
+                                <template for:each={sfObjectOptions} for:item="obj">
+                                    <option key={obj.value} value={obj.value} selected={obj.selected}>
+                                        {obj.label}
+                                    </option>
+                                </template>
+                            </select>
+                        </div>
+
+                        <div class="swap-arrow slds-p-top_large">⇄</div>
+
+                        <!-- CRM -->
+                        <div class="object-col">
+                            <div class="object-label">
+                                <span class="app-icon small" style={crm.iconStyle}>
+                                    {crm.short}
+                                </span>
+                                <span>{crm.label} Object</span>
+                            </div>
+                            <select onchange={handleCrmObject}>
+                                <option value="">Select {crm.label} object...</option>
+                                <template for:each={crmObjectOptions} for:item="obj">
+                                    <option key={obj.value} value={obj.value} selected={obj.selected}>
+                                        {obj.label}
+                                    </option>
+                                </template>
+                            </select>
+                        </div>
+                        </div>
+                    </div>
+
+                    <!-- STEP 2 -->
+                    <template if:true={showFieldMapping}>
+
+                        <div class="section field-section">
+
+                            <div class="field-header">
+                                <div>
+                                    <h4>Step 2: Map Fields</h4>
+                                    <p class="step-sub">
+                                        {selectedSfObject} ⇄ {selectedCrmObject}
+                                    </p>
+                                </div>
+
+                                <button class="btn-outline" onclick={addMapping}>
+                                    + New Mapping
+                                </button>
+                            </div>
+
+                            <!-- Empty -->
+                            <template if:false={hasMappings}>
+                                <div class="empty-state">
+                                    <p>No field mappings yet</p>
+                                    <button class="btn-outline" onclick={addMapping}>
+                                        + Add your first mapping
+                                    </button>
+                                </div>
+                            </template>
+
+                            <!-- Rows -->
+                            <template if:true={hasMappings}>
+                                <template for:each={mappings} for:item="row" for:index="index">
+
+                                    <div key={row.id} class={row.rowClass}>
+
+                                        <!-- ✅ SAVED (read-only) view -->
+                                        <template if:true={row.isSaved}>
+                                            <div class="saved-row">
+                                                <span class="lock-icon">
+                                                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                                        <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                                                        <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                                                    </svg>
+                                                </span>
+
+                                                <div class="saved-field-name">{row.sfField}</div>
+                                                <span class="type-pill">{row.sfDisplayType}</span>
+
+                                                <span class="arrow">
+                                                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                                        <path d="M8 3L4 7l4 4"/><path d="M4 7h16"/><path d="M16 21l4-4-4-4"/><path d="M20 17H4"/>
+                                                    </svg>
+                                                </span>
+
+                                                <div class="saved-field-name">{row.crmField}</div>
+                                                <span class="type-pill crm">{row.crmDisplayType}</span>
+
+                                                <span class="saved-badge">Saved</span>
+
+                                                <!-- Edit button -->
+                                                <button
+                                                    class="btn-icon edit"
+                                                    data-index={index}
+                                                    onclick={handleEdit}
+                                                    title="Edit">
+                                                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                                        <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
+                                                        <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+                                                    </svg>
+                                                    Edit
+                                                </button>
+
+                                                <!-- Delete button -->
+                                                <button
+                                                    class="btn-icon delete"
+                                                    data-index={index}
+                                                    onclick={handleDelete}
+                                                    title="Delete">
+                                                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                                        <polyline points="3 6 5 6 21 6"></polyline>
+                                                        <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+                                                        <path d="M10 11v6"></path><path d="M14 11v6"></path>
+                                                        <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path>
+                                                    </svg>
+                                                </button>
+                                            </div>
+                                        </template>
+
+                                        <!-- ✅ EDITING (dropdown) view -->
+                                        <template if:false={row.isSaved}>
+
+                                            <!-- Salesforce field -->
+                                            <div class="field-cell">
+                                                <select
+                                                    data-index={index}
+                                                    data-side="sf"
+                                                    onchange={handleFieldChange}>
+                                                    <option value="">Select field...</option>
+                                                    <template for:each={row.sfOptions} for:item="f">
+                                                        <option key={f.value} value={f.value} selected={f.selected}>{f.label}</option>
+                                                    </template>
+                                                </select>
+
+                                                <template if:true={row.sfDisplayType}>
+                                                    <span class="type-pill">{row.sfDisplayType}</span>
+                                                </template>
+                                            </div>
+
+                                            <span class="arrow">⇄</span>
+
+                                            <!-- CRM field -->
+                                            <div class="field-cell">
+                                                <select
+                                                    data-index={index}
+                                                    data-side="crm"
+                                                    onchange={handleFieldChange}>
+                                                    <option value="">Select field...</option>
+                                                    <template for:each={row.crmOptions} for:item="f">
+                                                        <option key={f.value} value={f.value} selected={f.selected}>{f.label}</option>
+                                                    </template>
+                                                </select>
+
+                                                <template if:true={row.crmDisplayType}>
+                                                    <span class="type-pill crm">{row.crmDisplayType}</span>
+                                                </template>
+                                            </div>
+
+                                            <span
+                                                class="remove"
+                                                data-index={index}
+                                                onclick={removeMapping}>
+                                                ✕
+                                            </span>
+
+                                            <!-- ERROR MESSAGE -->
+                                            <template if:true={row.hasError}>
+                                                <div class="error-message">
+                                                    ⚠ {row.errorMessage}
+                                                </div>
+                                            </template>
+
+                                        </template>
+
+                                    </div>
+
+                                </template>
+                            </template>
+
+                        </div>
+
+                    </template>
+
+                </div>
+
+            </section>
+
+            <!-- FOOTER: Save only shown on Field Mapping tab -->
+            <div class="footer">
+                <template if:true={isMapping}>
+                    <button class="btn-primary"
+                            onclick={handleSave}
+                            disabled={hasErrors}>
+                        Save
+                    </button>
+                </template>
+            </div>
+
+        </main>
+    </div>
+
+</template>

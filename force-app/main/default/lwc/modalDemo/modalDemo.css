@@ -1,0 +1,26 @@
+.header{
+    background:#0176d3;
+    color:white;
+}
+
+.char{
+    font-size:12px;
+    color:#747474;
+    text-align:right;
+    margin-bottom:10px;
+}
+
+.success{
+    text-align:center;
+    padding:40px;
+}
+
+.success h2{
+    font-size:20px;
+    margin-top:10px;
+}
+
+
+/* .savenote{
+    padding-right: 2rem;
+} */

@@ -1,0 +1,413 @@
+<template>
+  <div class="main-wrapper">
+
+    <!-- <template if:true={isInitialLoading}>
+      <div class="spinner-container">
+        <lightning-spinner alternative-text="Loading" size="large"></lightning-spinner>
+      </div>
+    </template> -->
+
+    <div class="pinboard-container">
+      <div class="pinboard-header">
+        <div class="pinboard-title-row">
+          <div class="pinboard-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+              stroke-linejoin="round">
+              <line x1="12" y1="17" x2="12" y2="22" />
+              <path
+                d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z" />
+            </svg>
+          </div>
+          <div>
+            <h1 class="pinboard-title">Pin Board</h1>
+            <p class="pinboard-subtitle">{taskCountLabel}</p>
+          </div>
+        </div>
+        <div class="header-right">
+          <template if:true={isManager}>
+            <button class="add-task-btn" onclick={handleDemoModal}>
+              <svg viewBox="0 0 16 16" fill="none" stroke="white" stroke-width="2.2" stroke-linecap="round">
+                <path d="M8 1v14M1 8h14"/>
+              </svg>
+              Post a Note
+            </button>
+          </template>
+        </div>
+      </div>
+
+      <div class="notes-wrapper">
+        <!-- spinner -->
+        <template if:true={isInitialLoading}>
+          <div class="spinner-container">
+            <lightning-spinner alternative-text="Loading" size="large"></lightning-spinner>
+          </div>
+        </template>
+
+        <!-- not condition -->
+        <template if:false={isInitialLoading}>
+          <template for:each={enrichedNotes} for:item="note">
+            <div key={note.id} class={note.cardClass} data-note-id={note.id} onclick={handleNoteClick}>
+
+              <div class="note-stripe" style={note.stripeStyle}></div>
+
+              <div class="note-inner">
+                <div class="note-top-row">
+                  <span class={note.priorityBadgeClass}>{note.priorityLabel}</span>
+                  <template if:true={isManager}>
+                    <span class={note.statusClass}>{note.statusLabel}</span>
+                  </template>
+                  <template if:false={isManager}>
+                    <div class="card-status-changer" onclick={stopPropagation}>
+                      <select class={note.selectClass} data-note-id={note.id} onchange={handleCardStatusChange}>
+                      <template for:each={note.statusOptions} for:item="opt">
+                        <option key={opt.value} value={opt.value} selected={opt.isSelected}>{opt.label}</option>
+                      </template>
+                    </select>
+                    </div>
+                  </template>
+                </div>
+
+                <h3 class="note-title">{note.title}</h3>
+                <p class="note-desc">{note.description}</p>
+
+                <div class="note-divider"></div>
+
+                <div class="note-footer">
+                  <div class="note-assignees">
+                    <template if:true={note.hasAssignees}>
+                      <template for:each={note.visibleAssignees} for:item="a">
+                        <div key={a.id} class="note-avatar" style={a.avatarStyle} title={a.name}>{a.initials}</div>
+                      </template>
+                      <template if:true={note.hasExtra}>
+                        <div class="note-avatar note-avatar-extra">{note.extraLabel}</div>
+                      </template>
+                    </template>
+                    <template if:false={note.hasAssignees}>
+                      <span class="note-unassigned">Unassigned</span>
+                    </template>
+                  </div>
+                  <template if:true={note.hasDate}>
+                    <div class="note-date">
+                      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"
+                        stroke-linecap="round">
+                        <rect x="1" y="3" width="14" height="12" rx="2" />
+                        <path d="M1 7h14M5 1v4M11 1v4" />
+                      </svg>
+                      {note.date}
+                    </div>
+                  </template>
+                </div>
+              </div>
+
+              <div class="note-hover-hint">
+                <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                  <circle cx="7" cy="7" r="6" />
+                  <path d="M7 4v3l2 2" />
+                </svg>
+                View details
+              </div>
+
+            </div>
+          </template>
+
+          <template if:false={notes.length}>
+            <div class="empty-state">
+              <p class="empty-title">No notes pinned yet</p>
+              <p class="empty-sub">Click "Post a Note" to get started</p>
+            </div>
+          </template>
+
+        </template> 
+        
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ NOTE DETAIL POPUP ═══ -->
+  <template if:true={showNotePreview}>
+    <div class="note-overlay" onclick={closeNotePreview}>
+      <div class={previewNote.popupClass} onclick={stopPropagation}>
+        <template if:true={previewNote}>
+          <div class="note-popup-header" style={previewNote.popupHeaderStyle}>
+            <div class="note-popup-header-left">
+              <div class="popup-priority-dot" style={previewNote.dotStyle}></div>
+              <span class="note-popup-label">{previewNote.priorityLabel} Priority Task</span>
+            </div>
+            <button class="note-popup-close" onclick={closeNotePreview} aria-label="Close">
+              <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+                <line x1="1" y1="1" x2="13" y2="13"/><line x1="13" y1="1" x2="1" y2="13"/>
+              </svg>
+            </button>
+          </div>
+          <div class="note-popup-body">
+            <div class="note-popup-badges">
+              <span class={previewNote.priorityBadgeClass}>{previewNote.priorityLabel}</span>
+              <span class={previewNote.statusClass}>{previewNote.statusLabel}</span>
+            </div>
+            <h2 class="note-popup-title">{previewNote.title}</h2>
+            <p class="note-popup-desc">{previewNote.description}</p>
+            <div class="note-popup-divider"></div>
+            <div class="note-popup-meta">
+              <div class="note-popup-meta-row">
+                <span class="note-popup-meta-label">
+                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+                    <circle cx="8" cy="5" r="3"/><path d="M2 14c0-3.3 2.7-6 6-6s6 2.7 6 6"/>
+                  </svg>
+                  Assignees
+                </span>
+                <div class="note-popup-assignees">
+                  <template if:true={previewNote.hasAssignees}>
+                    <template for:each={previewNote.allAssignees} for:item="a">
+                      <div key={a.id} class="note-popup-assignee-row">
+                        <div class="popup-avatar" style={a.avatarStyle}>{a.initials}</div>
+                        <div class="popup-assignee-info">
+                          <span class="popup-assignee-name">{a.name}</span>
+                          <span class="popup-assignee-role">{a.role}</span>
+                        </div>
+                      </div>
+                    </template>
+                  </template>
+                  <template if:false={previewNote.hasAssignees}>
+                    <span class="note-unassigned">Unassigned</span>
+                  </template>
+                </div>
+              </div>
+              <template if:true={previewNote.hasDate}>
+                <div class="note-popup-meta-row">
+                  <span class="note-popup-meta-label">
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+                      <rect x="1" y="3" width="14" height="12" rx="2"/><path d="M1 7h14M5 1v4M11 1v4"/>
+                    </svg>
+                    Due Date
+                  </span>
+                  <span class="note-popup-meta-value">{previewNote.date}</span>
+                </div>
+              </template>
+            </div>
+            <template if:true={isManager}>
+              <div class="note-popup-actions">
+                <button class="popup-action-btn popup-edit-btn" onclick={handleEditNote} data-note-id={previewNote.id}>
+                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M11.5 2.5a2.121 2.121 0 0 1 3 3L5 15H2v-3L11.5 2.5z"/>
+                  </svg>
+                  Edit Task
+                </button>
+                <button class="popup-action-btn popup-delete-btn" onclick={handleDeleteNote} data-note-id={previewNote.id}>
+                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="2,4 14,4"/><path d="M5 4V2h6v2M6 7v5M10 7v5"/><rect x="3" y="4" width="10" height="10" rx="1"/>
+                  </svg>
+                  Delete
+                </button>
+              </div>
+            </template>
+          </div>
+        </template>
+      </div>
+    </div>
+  </template>
+
+  <!-- ═══ DELETE CONFIRMATION ═══ -->
+  <template if:true={showDeleteConfirm}>
+    <div class="note-overlay" onclick={cancelDelete}>
+      <div class="confirm-popup" onclick={stopPropagation}>
+        <div class="confirm-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#c0392b" stroke-width="2" stroke-linecap="round"
+            stroke-linejoin="round">
+            <polyline points="3,6 5,6 21,6" />
+            <path d="M8 6V4h8v2M10 11v6M14 11v6" />
+            <rect x="5" y="6" width="14" height="14" rx="1" />
+          </svg>
+        </div>
+        <h3 class="confirm-title">Delete this task?</h3>
+        <p class="confirm-msg">This cannot be undone. The note will be permanently removed from the board.</p>
+        <div class="confirm-actions">
+          <button class="btn btn-cancel" onclick={cancelDelete}>Cancel</button>
+          <button class="btn btn-danger" onclick={confirmDelete} disabled={isDeleting}>
+            <template if:false={isDeleting}>
+              <svg viewBox="0 0 14 14" fill="none" stroke="white" stroke-width="2" stroke-linecap="round">
+                <polyline points="2,4 12,4"/><path d="M4 4V2h6v2M5 6v5M9 6v5"/><rect x="2" y="4" width="10" height="8" rx="1"/>
+              </svg>
+              Delete Task
+            </template>
+            <template if:true={isDeleting}>
+              <div class="spinner"></div>Deleting…
+            </template>
+          </button>
+        </div>
+      </div>
+    </div>
+  </template>
+
+  <!-- ═══ CREATE / EDIT MODAL ═══ -->
+  <template if:true={showModal}>
+    <template if:true={isOpen}>
+      <div class={overlayClass} onclick={handleOverlayClick} role="dialog" aria-modal="true"
+        aria-labelledby="modal-title">
+        <div class={modalClass}>
+          <template if:true={showSuccess}>
+            <div class="success-panel">
+              <div class="success-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="#2e844a" stroke-width="2.5" stroke-linecap="round"
+                  stroke-linejoin="round">
+                  <polyline points="20 6 9 17 4 12" />
+                </svg>
+              </div>
+              <div class="success-title">{successTitle}</div>
+              <div class="success-meta">{successMessage}</div>
+            </div>
+          </template>
+          <template if:false={showSuccess}>
+            <div class="modal-header">
+              <div class="modal-header-left">
+                <div class="header-icon">
+                  <svg viewBox="0 0 20 20" fill="white">
+                    <path d="M9 2H3a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-6M13 2l5 5m0 0H13m5 0V2" />
+                  </svg>
+                </div>
+                <div>
+                  <div class="modal-title" id="modal-title">{modalTitle}</div>
+                  <div class="modal-subtitle">{modalSubtitle}</div>
+                </div>
+              </div>
+              <button class="close-btn" onclick={closeModal} aria-label="Close dialog">
+                <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                  <line x1="1" y1="1" x2="13" y2="13"/><line x1="13" y1="1" x2="1" y2="13"/>
+                </svg>
+              </button>
+            </div>
+            <div class="modal-body">
+              <div class="field-group">
+                <label class="field-label" for="taskSubject">Subject <span class="required">*</span></label>
+                <input class={subjectInputClass} type="text" id="taskSubject" placeholder="e.g. Follow up with client on proposal" maxlength="80" autocomplete="off" value={taskSubject} oninput={handleSubjectInput}/>
+                <div class={subjectCountClass}>{subjectCountLabel}</div>
+                <template if:true={showSubjectError}>
+                  <div class="error-msg show">
+                    <svg viewBox="0 0 12 12" fill="currentColor">
+                      <circle cx="6" cy="6" r="6" /><text x="6" y="9" text-anchor="middle" fill="white" font-size="8"
+                        font-weight="bold">!</text>
+                    </svg>
+                    Subject is required.
+                  </div>
+                </template>
+              </div>
+              <div class="field-group">
+                <label class="field-label" for="taskDesc">Description <span class="required">*</span></label>
+                <textarea class={descInputClass} id="taskDesc" placeholder="Describe the task…" maxlength="500" oninput={handleDescInput}>{taskDesc}</textarea>
+                <div class={descCountClass}>{descCountLabel}</div>
+                <template if:true={showDescError}>
+                  <div class="error-msg show">
+                    <svg viewBox="0 0 12 12" fill="currentColor">
+                      <circle cx="6" cy="6" r="6" /><text x="6" y="9" text-anchor="middle" fill="white" font-size="8"
+                        font-weight="bold">!</text>
+                    </svg>
+                    Description is required.
+                  </div>
+                </template>
+              </div>
+              <div class="field-row">
+                <div class="field-group" style="margin-bottom:0">
+                  <label class="field-label" for="dueDate">Due Date</label>
+                  <input class="sf-input" type="date" id="dueDate" value={dueDate} onchange={handleDueDateChange}/>
+                </div>
+                <div class="field-group" style="margin-bottom:0">
+                  <label class="field-label" for="taskStatus">Status</label>
+                  <select class="sf-select" id="taskStatus" onchange={handleStatusChange}>
+                    <template for:each={statusOptions} for:item="opt">
+                      <option key={opt.value} value={opt.value} selected={opt.isSelected}>{opt.label}</option>
+                    </template>
+                  </select>
+                </div>
+              </div>
+              <div class="field-group" style="margin-top:18px;">
+                <label class="field-label">Priority</label>
+                <div class="priority-pills">
+                  <template for:each={priorityOptions} for:item="p">
+                    <button key={p.value} class={p.pillClass} data-val={p.value} onclick={handlePriorityClick} type="button">
+                      <span class="pill-dot" style={p.dotStyle}></span>{p.label}
+                    </button>
+                  </template>
+                </div>
+              </div>
+              <div class="field-group" style="margin-top:18px;">
+                <label class="field-label">
+                  Assign To <span class="required">*</span>
+                  <span class="assignee-count-badge">{selectedAssignees.length} selected</span>
+                </label>
+                <template if:true={hasSelectedAssignees}>
+                  <div class="selected-chips">
+                    <template for:each={selectedAssigneeChips} for:item="chip">
+                      <div key={chip.id} class="assignee-chip">
+                        <div class="chip-avatar" style={chip.avatarStyle}>{chip.initials}</div>
+                        <div class="chip-info">
+                          <span class="chip-name">{chip.name}</span><span class="chip-role">{chip.role}</span></div>
+                        <button class="chip-remove" data-user={chip.id} onclick={handleRemoveAssignee} type="button" aria-label="Remove">
+                          <svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                            <line x1="2" y1="2" x2="8" y2="8"/><line x1="8" y1="2" x2="2" y2="8"/>
+                          </svg>
+                        </button>
+                      </div>
+                    </template>
+                  </div>
+                </template>
+                <div class="assignee-search-wrap">
+                  <svg class="search-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"
+                    stroke-linecap="round">
+                    <circle cx="6.5" cy="6.5" r="5" />
+                    <line x1="10.5" y1="10.5" x2="14" y2="14" />
+                  </svg>
+                  <input class="assignee-search-input" type="text" placeholder="Search by name or role…" value={searchQuery} oninput={handleSearchInput} autocomplete="off"/>
+                </div>
+                <div class="assignee-grid">
+                  <template for:each={filteredAssignees} for:item="person">
+                    <div key={person.id} class={person.optionClass} data-user={person.id} onclick={handleAssigneeClick}
+                      role="checkbox" aria-checked={person.isSelected} tabindex="0">
+                      <div class="avatar" style={person.avatarStyle}>{person.initials}</div>
+                      <div class="assignee-info">
+                        <div class="assignee-name">{person.name}</div>
+                        <div class="assignee-role">{person.role}</div>
+                      </div>
+                      <div class={person.checkClass}>
+                        <svg viewBox="0 0 10 8" fill="none" stroke="white" stroke-width="2" stroke-linecap="round"
+                          stroke-linejoin="round">
+                          <polyline points="1,4 4,7 9,1" />
+                        </svg>
+                      </div>
+                    </div>
+                  </template>
+                  <template if:false={filteredAssignees.length}>
+                    <div class="no-results">No team members match your search.</div>
+                  </template>
+                </div>
+                <template if:true={showAssigneeError}>
+                  <div class="error-msg show" style="margin-top:6px;">
+                    <svg viewBox="0 0 12 12" fill="currentColor">
+                      <circle cx="6" cy="6" r="6" /><text x="6" y="9" text-anchor="middle" fill="white" font-size="8"
+                        font-weight="bold">!</text>
+                    </svg>
+                    Please assign the task to at least one person.
+                  </div>
+                </template>
+              </div>
+            </div>
+            <div class="modal-footer">
+              <button class="btn btn-cancel" onclick={closeModal} type="button">Cancel</button>
+              <button class="btn btn-primary" onclick={handleSave} disabled={isLoading} type="button">
+                <template if:false={isLoading}>
+                  <svg viewBox="0 0 16 16" fill="none" stroke="white" stroke-width="2" stroke-linecap="round">
+                    <template if:true={isEditMode}><path d="M13 2H3a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V4.5L11.5 2H13z"/><path d="M9 2v4H5V2M5 9h6"/></template>
+                    <template if:false={isEditMode}><path d="M8 1v14M1 8h14"/></template>
+                  </svg>
+                  {saveButtonLabel}
+                </template>
+                <template if:true={isLoading}>
+                  <div class="spinner"></div>{savingLabel}
+                </template>
+              </button>
+            </div>
+          </template>
+        </div>
+      </div>
+    </template>
+  </template>
+
+</template>

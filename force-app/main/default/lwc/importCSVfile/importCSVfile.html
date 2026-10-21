@@ -1,0 +1,233 @@
+<template>
+
+    <template if:true={canExport}>
+      <!-- <template if:false={isInitialLoading}> -->
+
+        <div class="container" ondragover={handleDragOver} ondrop={handleDrop} ondragleave={handleDragLeave}
+            onclick={handleOutsideClick}>
+
+            <template if:true={isInitialLoading}>
+                <div class="spinner-container">
+                    <lightning-spinner alternative-text="Loading" size="large">
+                    </lightning-spinner>
+                </div>
+            </template>
+
+            <template if:false={isInitialLoading}>
+
+                <div class="upload-section">
+                    <div class="upload-row">
+
+                        <template if:false={columns}>
+                            <lightning-input type="file" label="Choose CSV File" accept=".csv"
+                                onchange={handleFileChange}>
+                            </lightning-input>
+                        </template>
+
+                        <div class="info-wrap" title="Sample CSV">
+                            <lightning-icon icon-name="utility:info" size="small" class="info-icon-right"
+                                onclick={toggleSampleTooltip}>
+                            </lightning-icon>
+                        </div>
+
+
+                        <template if:true={showSampleTooltip}>
+                            <div class="csv-tooltip right-tooltip" data-tooltip onclick={handleInsideClick}>
+
+                                <div class="sample-tooltip-header">
+                                    <span>Sample CSV Format</span>
+
+                                    <lightning-button-icon icon-name="utility:download"
+                                        alternative-text="Download Sample" title="Download Sample"
+                                        onclick={downloadSampleCSV} class="download-btn">
+                                    </lightning-button-icon>
+                                </div>
+
+                                <table class="excel-table">
+                                    <thead>
+                                        <tr>
+                                            <template for:each={excelColumns} for:item="col">
+                                                <th key={col}>{col}</th>
+                                            </template>
+                                        </tr>
+                                    </thead>
+
+                                    <tbody>
+                                        <template for:each={excelSampleData} for:item="row">
+                                            <tr key={row.id}>
+                                                <template for:each={row.values} for:item="val">
+                                                    <td key={val}>{val}</td>
+                                                </template>
+                                            </tr>
+                                        </template>
+                                    </tbody>
+                                </table>
+
+                            </div>
+                        </template>
+                    </div>
+                </div>
+
+                <template if:true={columns}>
+                    <div class="preview-header">
+                        <h2 class="preview-title">📋 Preview</h2>
+                        <div class="button-group">
+                            <lightning-button label="Cancel" onclick={handleBack}></lightning-button>
+                            <lightning-button label="Import to Salesforce" variant="brand" onclick={handleImport}>
+                            </lightning-button>
+                        </div>
+                    </div>
+
+                    <div class="table-container">
+                        <lightning-datatable key-field="id" data={tableData} columns={columns}
+                            onrowaction={handleRowAction} hide-checkbox-column>
+                        </lightning-datatable>
+                        <template if:true={showPagination}>
+                            <div class="pagination">
+                                <lightning-button label="Previous" onclick={loadPrevPage} disabled={isPrevDisabled}>
+                                </lightning-button>
+
+                                <span class="page-label">
+                        Page {currentPage} / {totalPages}
+                    </span>
+
+                                <lightning-button label="Next" onclick={loadNextPage} disabled={isNextDisabled}>
+                                </lightning-button>
+                            </div>
+                        </template>
+                    </div>
+                </template>
+
+                <template if:false={columns}>
+                    <div class="empty-state">
+                        <lightning-icon icon-name="utility:upload" size="large" class="upload-icon"></lightning-icon>
+                        <p class="empty-text">Upload a CSV file to preview records</p>
+                    </div>
+                </template>
+
+            </template>
+        </div>
+
+
+
+        <!-- progress bar -->
+
+        <!-- <template if:true={batchJobs.length}>
+            <div class="slds-m-top_medium">
+                <template for:each={batchJobs} for:item="job">
+                    <div key={job.jobId} class="slds-box slds-m-bottom_small job-box {job.stateClass}">
+                        <p class="slds-text-heading_small job-title">
+                            Import Job
+                        </p>
+
+                        <div class="slds-progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100"
+                            aria-valuenow={job.progress}>
+                            <span
+                        class="slds-progress-bar__value"
+                        style={job.style}
+                    >
+                        <span class="slds-assistive-text">
+                            {job.progress}%
+                        </span>
+                            </span>
+                        </div>
+
+                        <p class="slds-m-top_x-small status-text">
+                            Status: <strong>{job.status}</strong>
+                        </p>
+                    </div>
+                </template>
+            </div>
+        </template>  -->
+        <!-- <c-lead-import-progress-bar></c-lead-import-progress-bar>  -->
+        <template if:true={batchJobs.length}>
+            <div class="slds-m-top_medium slds-box">
+                <table class="slds-table slds-table_cell-buffer slds-table_bordered">
+                    <thead>
+                        <tr>
+                            <th>Job Id</th>
+                            <th>Status</th>
+                            <th>Processed</th>
+                            <th>Total</th>
+                            <th>Errors</th>
+                            <th>Created By</th>
+                            <th>Created Date</th>
+                            <th>Completed Date</th>
+                            <th>Progress</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <template for:each={batchJobs} for:item="job">
+                            <tr key={job.jobId} class={job.stateClass}>
+                                <td>{job.jobId}</td>
+                                <td>
+                                    <span class="slds-badge">
+                                {job.jobData.Status}
+                            </span>
+                                </td>
+                                <td>{job.jobData.processed}</td>
+                                <td>{job.jobData.total}</td>
+                                <td>{job.jobData.errors}</td>
+                                <td>{job.jobData.createdByName}</td>
+                                <td>{job.jobData.createdDate}</td>
+                                <td>{job.jobData.completedDate}</td>
+                                <td style="width:160px;">
+                                    <div class="slds-progress-bar" role="progressbar">
+                                        <span
+                                    class="slds-progress-bar__value"
+                                    style={job.style}>
+                                    <span class="slds-assistive-text">
+                                        {job.progress}%
+                                    </span>
+                                        </span>
+                                    </div>
+                                </td>
+                            </tr>
+                        </template>
+                    </tbody>
+                </table>
+            </div>
+        </template>
+
+    </template>
+    <!-- above code comment if you want to hide upload functionality -->
+    <template if:false={canExport}>
+
+        <div class="no-permission-container">
+            <div class="card">
+                <div class="icon">🚫</div>
+                <h1>You don’t have permission to upload lead data.</h1>
+                <p>Please contact your manager.</p>
+            </div>
+        </div>
+
+    </template>
+    
+    <template if:true={isEditModalOpen}>
+        <section class="slds-modal slds-fade-in-open">
+            <div class="slds-modal__container">
+
+                <header class="slds-modal__header">
+                    <h2 class="slds-modal__title">Edit Row</h2>
+                </header>
+
+                <div class="slds-modal__content slds-p-around_medium">
+                    <template for:each={editRecordFields} for:item="f">
+                        <lightning-input key={f.name} label={f.name} name={f.name} value={f.value}
+                            onchange={handleFieldChange}>
+                        </lightning-input>
+                    </template>
+                </div>
+
+                <footer class="slds-modal__footer">
+                    <lightning-button label="Cancel" onclick={closeEditModal}></lightning-button>
+                    <lightning-button label="Save" variant="brand" onclick={saveEdit}></lightning-button>
+                </footer>
+
+            </div>
+        </section>
+
+        <div class="slds-backdrop slds-backdrop_open"></div>
+    </template>
+
+</template>

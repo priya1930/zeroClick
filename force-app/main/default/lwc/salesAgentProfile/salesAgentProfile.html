@@ -1,0 +1,118 @@
+<template>
+  <!-- Header Component -->
+  <!-- <template if:true={isInitialLoading}>
+        <div class="spinner-container">
+            <lightning-spinner
+                alternative-text="Loading"
+                size="large">
+            </lightning-spinner>
+        </div>
+    </template> -->
+  <template if:true={agent}>
+    <c-sales-agent-header agent={agent}></c-sales-agent-header>
+  </template>
+
+  <!-- Tabs Navigation -->
+  <div class="tabs-container">
+    <div class="tabs-nav">
+      <button class={overviewTabClass} onclick={handleTabClick} data-tab="overview">
+        Profile Summary 
+      </button>
+      <button class={contactTabClass} onclick={handleTabClick} data-tab="contact">
+        Contact Details 
+      </button>
+      <button class={organisationTabClass} onclick={handleTabClick} data-tab="organisation">
+        Organisation
+      </button>
+    </div>
+  </div>
+
+  <!-- Content Area -->
+  <div class="content-container">
+    <!-- Availability Status Card -->
+    <template if:true={isOverviewTab}>
+      <template if:true={contactInfo}>
+      <div class="contact-info-card">
+        <!-- <h2 class="section-title">Contact information</h2> -->
+
+        <div class="contact-grid">
+          <div class="contact-item">
+            <svg class="contact-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              stroke-width="2">
+              <rect x="2" y="4" width="20" height="16" rx="2"></rect>
+              <path d="M22 7l-10 7L2 7"></path>
+            </svg>
+            <div class="contact-content">
+              <div class="contact-label">ID</div>
+              <a href={employeeId} class="contact-value contact-link">{contactInfo.employeeId}</a>
+            </div>
+          </div>
+
+          <div class="contact-item">
+            <svg class="contact-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              stroke-width="2">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+            </svg>
+            <div class="contact-content">
+              <div class="contact-label">Designation</div>
+              <a href={chatLink} class="contact-value contact-link">{contactInfo.designation}</a>
+            </div>
+          </div>
+
+          <div class="contact-item">
+            <svg class="contact-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              stroke-width="2">
+              <rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect>
+              <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path>
+            </svg>
+            <div class="contact-content">
+              <div class="contact-label">Job title</div>
+              <div class="contact-value">{contactInfo.jobTitle}</div>
+            </div>
+          </div>
+
+          <div class="contact-item">
+            <svg class="contact-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              stroke-width="2">
+              <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+              <circle cx="9" cy="7" r="4"></circle>
+              <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+              <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+            </svg>
+            <div class="contact-content">
+              <div class="contact-label">Department</div>
+              <div class="contact-value">{contactInfo.department}</div>
+            </div>
+          </div>
+
+         
+        </div>
+        <button class="show-more-btn">
+          Show more contact information
+        </button>
+      </div>
+      </template>
+      <template if:true={manager}>
+        <c-sales-team-member manager={manager} team-members={teamMembers}></c-sales-team-member>
+      </template>
+    </template>
+    <template if:true={isContactTab}>
+      <template if:true={contactInfo}>
+        <c-sales-agent-contact contact-info={contactInfo}></c-sales-agent-contact>
+      </template>
+    </template>
+     <template if:true={isOrganisationTab}>
+      <template if:true={isOrganisationTab}>
+        <c-organization-chart></c-organization-chart>
+      </template>
+    </template>
+  </div>
+   <!-- <template if:true={isLoading}>
+    <div class="spinner-container">
+        <lightning-spinner
+            alternative-text="Loading"
+            size="large">
+        </lightning-spinner>
+    </div>
+   </template> -->
+</template>

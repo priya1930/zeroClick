@@ -1,0 +1,84 @@
+<template>
+    <div class="ai-panel" if:true={leadData}>
+        <!-- HEADER -->
+        <div class="ai-panel-header">
+            <div>
+                <div class="ai-engine-name">SaaS AI Labs Copilot</div>
+                <div class="ai-lead-persona">
+                    <span class="persona-badge persona-champion">Technical Champion</span>
+                    <span class="persona-meta">Warm lead • Window: next 7 days</span>
+                </div>
+            </div>
+            <div class="ai-score-wrap">
+                <canvas lwc:dom="manual" class="ai-gauge" width="160" height="160"></canvas>
+                <div class="ai-score-label">
+                    <span class="ai-score-value">{leadData.leadScore}</span>
+                    <span class="ai-score-text">{scoreLabel}</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- BODY -->
+        <div class="ai-panel-body">
+
+            <!-- Narrative -->
+            <div class="ai-narrative">{leadData.categoryDescription}</div>
+
+            <!-- Pills -->
+            <div class="ai-pills">
+                <button class="pill" onclick={toggleInsights}>
+                    Insights {insightsArrow}
+                </button>
+                <button class="pill" onclick={toggleStrategy}>
+                    Strategy {strategyArrow}
+                </button>
+            </div>
+
+            <!-- Insights Block -->
+            <template if:true={showInsights}>
+                <div class="ai-block">
+                    {leadData.nextBestAction}
+                </div>
+            </template>
+
+            <!-- Strategy Block -->
+            <template if:true={showStrategy}>
+                <div class="ai-block">
+                    {leadData.conversionStratergy}
+                </div>
+            </template>
+
+            <!-- Missing Parameters -->
+            <template if:true={hasMissingParams}>
+                <div class="ai-meta-row">
+                    <div class="ai-factors">
+                        <div class="ai-factor-title">Missing Parameters</div>
+                        <ul>
+                            <template for:each={missingParamsList} for:item="param">
+                                <li key={param.label}>
+                                    <div class="progress-bar" style={param.style}>{param.label}</div>
+                                </li>
+                            </template>
+                        </ul>
+                    </div>
+                </div>
+            </template>
+
+            <!-- AI Confidence -->
+            <div class="ai-meta-row">
+                <div class="ai-confidence">
+                    <div class="ai-confidence-label">AI Confidence</div>
+                    <div class="ai-confidence-bar">
+                        <template for:each={confidenceBars} for:item="bar">
+                            <div key={bar.id} class="ai-confidence-fill" style={bar.style}></div>
+                        </template>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <template if:true={isLoading}>
+        <div class="loading">Loading lead data…</div>
+    </template>
+</template>

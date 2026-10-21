@@ -1,0 +1,64 @@
+import { createDataSDK } from "@salesforce/platform-sdk";
+
+type UiApiRecord = {
+	attributes: { type: string };
+	[key: string]: unknown;
+};
+
+function getErrorMessage(payload: unknown, fallback: string): string {
+	if (Array.isArray(payload)) {
+		const messages = payload
+			.map((item) => {
+				if (typeof item === "object" && item !== null && "message" in item) {
+					return String(item.message);
+				}
+				return "";
+			})
+			.filter(Boolean);
+		if (messages.length) return messages.join("; ");
+	}
+
+	if (typeof payload === "object" && payload !== null && "message" in payload) {
+		return String(payload.message);
+	}
+
+	return fallback;
+}
+
+export async function uiApiRequest<T>(
+	path: string,
+	method: "GET" | "POST" | "PATCH" | "DELETE",
+	body?: unknown
+): Promise<T> {
+	const sdk = await createDataSDK();
+	if (!sdk.fetch) {
+		throw new Error("Salesforce UI API is unavailable in this runtime.");
+	}
+
+	const version = sdk.apiVersion ?? "64.0";
+	const response = await sdk.fetch(
+		`/services/data/v${version}/${path.replace(/^\/+/, "")}`,
+		{
+			method,
+			headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+			body: body === undefined ? undefined : JSON.stringify(body),
+		}
+	);
+	const responseBody = response.status === 204 ? null : await response.json().catch(() => null);
+
+	if (!response.ok) {
+		throw new Error(getErrorMessage(responseBody, `Salesforce request failed (${response.status}).`));
+	}
+
+	return responseBody as T;
+}
+
+export function asCompositeRecord(
+	objectApiName: string,
+	fields: Record<string, unknown>
+): UiApiRecord {
+	return {
+		attributes: { type: objectApiName },
+		...fields,
+	};
+}

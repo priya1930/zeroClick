@@ -1,0 +1,125 @@
+.slds-dropdown {
+    width: 100%;
+    max-height: 300px;
+    overflow-y: auto;
+    border: 1px solid #dddbda;
+    margin-top: 0.25rem;
+}
+
+.slds-listbox__option:hover {
+    background-color: #f3f2f2;
+    cursor: pointer;
+}
+
+.search-input {
+    width: 100%;
+}
+
+.lookup-result-item {
+    padding: 0.5rem;
+    border-bottom: 1px solid #dddbda;
+}
+
+.lead-container {
+    height: 500px;
+    overflow-y: auto;
+    border: 1px solid #dddbda;
+    border-radius: 4px;
+    padding: 8px;
+}
+
+/* Ensure checkbox column is visible and properly sized */
+.slds-table .slds-checkbox {
+    display: table-cell;
+    visibility: visible;
+}
+
+th.slds-checkbox-cell, td.slds-checkbox-cell {
+    width: 3rem;
+    padding-left: 1rem;
+}
+
+/* Style for selected rows */
+.slds-is-selected {
+    background-color: #f3f3f3;
+}
+
+.lead-container {
+    height: 500px;
+    overflow-y: auto;
+    position: relative;
+}
+
+
+.custom-spinner-container {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100vh;
+    background: rgba(255, 255, 255, 0.5); /* optional semi-transparent background */
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    z-index: 1000;
+}
+
+.custom-spinner {
+    width: 80px;
+    height: auto;
+}
+
+
+.filter-bar {
+    display: flex;
+    gap: 1.5rem;
+    align-items: flex-end;
+    margin-bottom: 1rem;
+    padding: 1rem;
+    background-color: #f9f9f9;
+    border-radius: 10px;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+}
+
+.filter-item {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+}
+
+.filter-label {
+    font-weight: 600;
+    margin-bottom: 0.4rem;
+    color: #333;
+}
+
+.far.fa-industry {
+  font-size: 24px;
+  color: #dc3545; /* Example red color */
+}
+
+.center {
+  margin: auto;
+  width: 60%;
+  //border: 3px solid #73AD21;
+  padding: 10px;
+}
+
+
+.spinner-container {
+    height: 500px;
+}
+
+.lead-container {
+    height: 500px;
+    overflow-y: auto;
+}
+
+.slds-modal__container {
+    max-width: 30rem;
+}
+
+.center {
+    text-align: center;
+    padding: 1rem;
+}

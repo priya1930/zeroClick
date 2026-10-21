@@ -1,0 +1,93 @@
+<template>
+    <lightning-card title="Lead Email" icon-name="standard:email">
+        <template if:true={isLoading}>
+            <div class="spinner-container slds-align_absolute-center">
+                <lightning-spinner alternative-text="Loading" size="large"></lightning-spinner>
+            </div>
+        </template>
+
+        <template if:false={isLoading}>
+            <div class="slds-m-around_medium slds-grid slds-wrap">
+                <div class="slds-col slds-size_1-of-2 slds-p-around_x-small">
+                    <lightning-combobox
+                        name="contactedFilter"
+                        label="Contact Status"
+                        value={contactedStatus}
+                        placeholder="Select Contact Status"
+                        options={contactedOptions}
+                        onchange={handleSearchChange}>
+                    </lightning-combobox>
+                </div>
+                <div class="slds-col slds-size_1-of-2 slds-p-around_x-small">
+                    <lightning-combobox
+                        name="industryFilter"
+                        label="Filter by Industry"
+                        value={industry}
+                        placeholder="Select Industry"
+                        options={industryOptions}
+                        onchange={handleSearchChange}>
+                    </lightning-combobox>
+                </div>
+            </div>
+
+            <template if:true={leads.length}>
+                <div class="slds-m-around_medium">
+                    <lightning-button
+                        label="Send Email"
+                        onclick={handleSendEmail}
+                        variant="brand"
+                        disabled={isSendDisabled}>
+                    </lightning-button>
+                </div>
+
+                <div class="lead-container" onscroll={handleScroll}>
+                    <lightning-datatable
+                        key-field="Id"
+                        data={leads}
+                        columns={columns}
+                        selected-rows={selectedLeadIds}
+                        onrowselection={handleRowSelection}
+                        enable-infinite-loading
+                        hide-checkbox-column={loading}>
+                    </lightning-datatable>
+
+                    <template if:true={loading}>
+                        <div class="slds-align_absolute-center slds-m-around_medium">
+                            <lightning-spinner alternative-text="Loading more" size="small"></lightning-spinner>
+                            Loading more leads...
+                        </div>
+                    </template>
+
+                    <template if:true={allLoaded}>
+                        <div class="slds-align_absolute-center slds-m-around_medium">All leads loaded</div>
+                    </template>
+                </div>
+            </template>
+
+            <template if:false={leads.length}>
+                <div class="center">
+                    There is no Lead for this Contacted.
+                </div>
+            </template>
+        </template>
+
+        <!-- Confirmation Modal -->
+        <template if:true={showConfirmationModal}>
+            <section role="dialog" tabindex="-1" aria-labelledby="modal-heading-01" aria-modal="true" aria-describedby="modal-content-id-1" class="slds-modal slds-fade-in-open">
+                <div class="slds-modal__container">
+                    <header class="slds-modal__header">
+                        <h2 id="modal-heading-01" class="slds-text-heading_medium slds-hyphenate">Confirmation Required</h2>
+                    </header>
+                    <div class="slds-modal__content slds-p-around_medium" id="modal-content-id-1">
+                        <p>This is the final Email message reminder and lead status will be moved to "Contacted - Not Interested". You can see these leads under "Contacted - Not Interested" list view. </p>
+                    </div>
+                    <footer class="slds-modal__footer">
+                        <button class="slds-button slds-button_neutral" onclick={handleModalCancel}>Cancel</button>
+                        <button class="slds-button slds-button_brand" onclick={handleModalConfirm}>Yes, Proceed</button>
+                    </footer>
+                </div>
+            </section>
+            <div class="slds-backdrop slds-backdrop_open"></div>
+        </template>
+    </lightning-card>
+</template>

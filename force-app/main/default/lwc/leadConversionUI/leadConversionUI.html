@@ -1,0 +1,175 @@
+<!-- <template>
+  <div class="slds-box slds-theme_default slds-p-around_medium" style="max-width: 800px; margin: auto;">
+    
+   
+    <header class="custom-modal-header slds-p-bottom_small">
+      <h2 class="slds-text-heading_medium">Convert Lead</h2>
+    </header>
+
+    
+    <div class="account-section slds-p-around_medium">
+      <div class="slds-grid slds-wrap slds-grid_vertical-align-center">
+        
+        <div class="slds-col slds-size_1-of-12 slds-p-right_small slds-grid slds-grid_vertical-align-center">
+          <lightning-button-icon icon-name={chevronIcon} alternative-text="Toggle" onclick={toggleSection}></lightning-button-icon>
+          <span class="slds-text-title_bold slds-m-left_x-small">Account</span>
+        </div>
+
+        <div class="slds-col slds-size_5-of-12">
+          <div class="slds-grid slds-grid_vertical-align-center slds-m-bottom_x-small">
+            <lightning-input type="radio" name="accountOption" label="Create New Account"
+                             checked={isNewAccount} value="new" onchange={handleOptionChange}>
+            </lightning-input>
+          </div>
+          <template if:false={isExpanded}>
+            
+            <lightning-input type="text" placeholder="SAAS AI" disabled={disableNewAccount}></lightning-input>
+          </template>
+        </div>
+
+        
+        <div class="slds-col slds-size_1-of-12 slds-align_absolute-center">
+          <span class="slds-text-title_caps slds-text-color_weak">- OR -</span>
+        </div>
+
+        
+        <div class="slds-col slds-size_5-of-12">
+          <div class="slds-grid slds-grid_vertical-align-center slds-m-bottom_x-small">
+            <lightning-input type="radio" name="accountOption" label="Choose Existing Account"
+                             checked={isExistingAccount} value="existing" onchange={handleOptionChange}>
+            </lightning-input>
+          </div>
+          <template if:false={isExpanded}>
+           
+            <lightning-input type="text" placeholder="No active duplicate rule" disabled={disableExistingAccount}></lightning-input>
+          </template>
+        </div>
+      </div>
+
+      
+      <template if:true={isExpanded}>
+        <div class="slds-box slds-m-top_medium">
+          <lightning-input label="Account Name" value="SAAS AI" required></lightning-input>
+        </div>
+      </template>
+    </div>
+
+    
+    <footer class="slds-text-align_right slds-p-top_small">
+      <lightning-button variant="neutral" label="Cancel" onclick={handleClose}></lightning-button>
+      <lightning-button variant="brand" label="Next" class="slds-m-left_small"></lightning-button>
+    </footer>
+  </div>
+</template> -->
+
+
+
+<!-- <template>
+    <lightning-card title="Convert Lead">
+        <template if:true={lead}>
+            <div class="slds-p-around_medium">
+                <p><strong>{lead.FirstName} {lead.LastName}</strong></p>
+                <p>{lead.Company}</p>
+                <p>{lead.Email}</p>
+                <p>{lead.Phone}</p>
+                <p>Status: {lead.Status}</p>
+            </div>
+
+            <lightning-radio-group
+                label="Account"
+                options={accountOptions}
+                value={selectedAccountOption}
+                onchange={handleAccountOptionChange}>
+            </lightning-radio-group>
+
+            <template if:true={isExistingAccount}>
+                <lightning-input label="Search Account" onchange={handleAccountSearch}></lightning-input>
+                <lightning-combobox label="Select Account" options={accountSearchResults} onchange={handleAccountSelect}></lightning-combobox>
+            </template>
+
+            <template if:true={isNewAccount}>
+                <lightning-input label="New Account Name" onchange={handleNewAccountName}></lightning-input>
+            </template>
+
+            <lightning-input type="checkbox" label="Create Opportunity" checked={createOpportunity} onchange={handleOpportunityToggle}></lightning-input>
+
+            <template if:true={createOpportunity}>
+                <lightning-input label="Opportunity Name" value={opportunityName} onchange={handleOpportunityName}></lightning-input>
+                <lightning-input type="date" label="Close Date" onchange={handleCloseDate}></lightning-input>
+                <lightning-combobox label="Stage" value={stageName} options={stageOptions} onchange={handleStageChange}></lightning-combobox>
+            </template>
+
+            <lightning-button variant="brand" label="Convert" onclick={handleConvert}></lightning-button>
+        </template>
+    </lightning-card>
+</template>  -->
+
+
+
+
+
+
+<template>
+    <div class="container">
+        <section class="main" >
+          <div class="region-top">
+                <template for:each={regionOptions} for:item="region">
+                    <div key={region.value}
+                         class={region.class}
+                         data-value={region.value}
+                         onclick={handleRegionClick}>
+                        {region.label}
+                    </div>
+                </template>
+            </div>
+
+            <lightning-input
+                type="search"
+                label="Search Country"
+                placeholder="Search country..."
+                onchange={handleSearch}>
+            </lightning-input>
+
+          <div class="grid">
+                <template for:each={filteredCountries} for:item="country">
+                    <div key={country.value}
+                         class={country.class}
+                         data-value={country.value}
+                         onclick={handleCountrySelect}>
+                         <img src={country.flagUrl}
+                     alt={country.label}
+                     class="flag" />
+                      <span>{country.label}</span>
+                       
+                    </div>
+                </template>
+            </div>
+
+            <template if:true={selectedCountry}>
+                <template if:true={states.length}>
+                    <h3>States / Cities</h3>
+                    <div class="pill-container">
+                        <template for:each={states} for:item="state">
+                            <span key={state.value}
+                                  class={state.class}
+                                  data-value={state.value}
+                                  onclick={handleStateSelect}>
+                                {state.label}
+                            </span>
+                        </template>
+                    </div>
+                </template>
+            </template>
+
+            <template if:true={selectedStates.length}>
+                <h3>Selected States / Cities</h3>
+                <ul>
+                    <template for:each={selectedStates} for:item="s">
+                        <li key={s}>{s}</li>
+                    </template>
+                </ul>
+            </template>
+
+        </section>
+    </div>
+</template>

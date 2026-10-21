@@ -1,0 +1,245 @@
+.custom-container{
+	color : black;
+}
+.custom-blue-button .slds-button {
+    background-color: #0070d2; /* Salesforce Blue */
+    border-color: #0070d2;
+    margin: 2px;
+    color: #ffffff;
+}
+
+.custom-blue-button .slds-button:hover {
+    background-color: #005fb2; /* Darker blue on hover */
+    border-color: #005fb2;
+     margin: 2px;
+}
+
+/* -------------------------------------------------------for lead conversion -------------------------------- */
+/* ================================
+   MODAL WIDTH & POSITION
+   ================================ */
+    .custom-modal {
+        width: 30rem;       /* Smaller width */
+        max-width: 90%;
+        min-width: unset;   /* Remove large min-width */
+    }   
+/* ================================
+    CENTER FOOTER BUTTONS
+================================ */
+    .custom-modal .slds-modal__footer {
+        display: flex;
+        justify-content: center;
+        gap: 0.75rem; /* spacing between buttons */
+    }
+
+
+.slds-modal__header {
+    padding: 0.75rem 1.25rem;
+    border-bottom: 1px solid #dddbda;
+}
+
+.slds-modal__header h2 {
+    font-size: 1.125rem;
+    font-weight: 600;
+    color: #080707;
+}
+
+.slds-modal__close {
+    top: 0.75rem;
+    right: 0.75rem;
+}
+
+.slds-modal__content {
+    padding: 1rem 1.25rem;
+    background-color: #ffffff;
+}
+.section {
+    padding-bottom: 0.25rem;
+    max-width: 32rem; /* standard column width */
+}
+.section-title {
+    font-size: 0.8125rem; /* 13px */
+    font-weight: 700;
+    color: #3e3e3c;
+    margin-bottom: 0.375rem;
+    text-transform: none;
+}
+
+lightning-radio-group {
+    margin-bottom: 0.25rem;
+}
+
+lightning-radio-group .slds-form-element__control {
+    padding-top: 0;
+}
+
+.slds-radio {
+    margin-bottom: 0.125rem;
+}
+
+.slds-radio__label {
+    font-size: 0.8125rem;
+    color: #3e3e3c;
+}
+
+lightning-input {
+    max-width: 32rem;
+}
+
+.slds-input {
+    height: 2rem;
+    padding: 0.25rem 0.5rem;
+    font-size: 0.8125rem;
+}
+
+lightning-input[type="checkbox"] {
+    margin-top: 0.5rem;
+}
+
+.slds-checkbox__label {
+    font-size: 0.8125rem;
+}
+
+hr {
+    border: none;
+    border-top: 1px solid #dddbda;
+    margin: 0.75rem 0;
+}
+
+.slds-modal__content .slds-grid {
+    margin-top: 0.75rem;
+}
+
+.slds-modal__content .slds-col {
+    max-width: 32rem;
+}
+
+
+.slds-modal__footer {
+    padding: 0.75rem 1.25rem;
+    border-top: 1px solid #dddbda;
+}
+
+.slds-button {
+    font-size: 0.8125rem;
+}
+
+
+/* action btn = dropdown  */
+
+
+/* ─── Custom Actions Dropdown ─────────────────────────────── */
+
+.dropdown-container {
+    position: relative;
+    display: inline-block;
+}
+
+/* Main trigger button */
+.custom-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: #1b96ff;
+    color: #ffffff;
+    padding: 9px 18px;
+    /* border-radius: 8px; */
+    border-radius: 21px;
+    border: none;
+    cursor: pointer;
+    font-size: 0.875rem;
+    font-weight: 600;
+    user-select: none;
+    /* margin-bottom: 10px; */
+}
+
+.custom-btn:hover {
+    background-color: #0176d3;
+    /* transform: translateY(-1px);  */
+}
+
+.custom-btn:active {
+    transform: translateY(0);
+    box-shadow: 0 1px 4px rgba(1, 118, 211, 0.3);
+}
+
+.arrow {
+    font-size: 0.625rem;
+    opacity: 0.8;
+    transition: transform 0.2s ease;
+}
+
+/* Dropdown panel */
+.dropdown-menu {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    background: #ffffff;
+    border: 1px solid #e0e5ee;
+    border-radius: 10px;
+    min-width: 200px;
+    box-shadow:
+        0 8px 24px rgba(0, 0, 0, 0.12),
+        0 2px 8px rgba(0, 0, 0, 0.06);
+    z-index: 9999;
+    overflow: hidden;
+    animation: dropIn 0.15s ease;
+    
+}
+
+@keyframes dropIn {
+    from {
+        opacity: 0;
+        transform: translateY(-6px) scale(0.98);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+/* Individual items */
+.dropdown-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 16px;
+    font-size: 0.8375rem;
+    font-weight: 500;
+    color: #1c1c1e;
+    cursor: pointer;
+    transition: background 0.12s ease, color 0.12s ease;
+}
+
+.dropdown-item:hover {
+    background: #f0f4ff;
+    color: #0176d3;
+}
+
+.item-icon {
+    font-size: 0.95rem;
+    width: 18px;
+    text-align: center;
+    opacity: 0.75;
+}
+
+/* Danger (Delete) item */
+.dropdown-item.danger {
+    color: #ba0517;
+}
+
+.dropdown-item.danger:hover {
+    background: #fff0f1;
+    color: #ba0517;
+}
+
+.dropdown-item.danger .item-icon {
+    opacity: 0.9;
+}
+
+/* Divider line */
+.dropdown-divider {
+    height: 1px;
+    background: #e8ecf2;
+    margin: 4px 0;
+}

@@ -1,0 +1,266 @@
+/* Container */
+.connected-apps {
+    padding: 24px;
+    background-color: #f9fafb;
+    min-height: 100%;
+}
+
+/* spinner container  */
+.spinner-container {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(255,255,255,0.7);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 999;
+}
+
+.scroll-spinner {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(255,255,255,0.7);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 999;
+}
+
+/* Header */
+.title {
+    font-size: 24px;
+    font-weight: 600;
+    color: #111827;
+    margin-bottom: 4px;
+}
+
+.subtitle {
+    font-size: 14px;
+    color: #6b7280;
+    margin-bottom: 24px;
+}
+
+/* Grid layout */
+.apps-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 20px;
+}
+
+/* Card */
+.app-card {
+    background: #ffffff;
+    border: 1px solid #e5e7eb;
+    border-radius: 12px;
+    padding: 20px;
+    min-height: 260px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    transition: box-shadow 0.2s ease, transform 0.2s ease;
+}
+
+.app-card:hover {
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.08);
+    transform: translateY(-2px);
+}
+
+/* Logo */
+.logo-container {
+    height: 48px;
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.logo-container img {
+    max-height: 40px;
+    max-width: 140px;
+    object-fit: contain;
+}
+
+/* App name */
+.app-name {
+    font-size: 18px;
+    font-weight: 600;
+    color: #111827;
+    margin-bottom: 8px;
+}
+
+/* Description */
+.app-description {
+    font-size: 14px;
+    color: #6b7280;
+    line-height: 1.5;
+    margin-bottom: 16px;
+}
+
+/* Divider */
+.divider {
+    width: 100%;
+    height: 1px;
+    background-color: #e5e7eb;
+    margin: 16px 0;
+}
+
+/* Connect button */
+.connect-btn {
+    background: transparent;
+    border: none;
+    color: #4f46e5;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    padding: 6px 12px;
+    border-radius: 6px;
+    text-align: center;
+    text-decoration: none;
+    transition: background-color 0.2s ease;
+}
+
+.connect-btn:hover {
+    background-color: #eef2ff;
+    text-decoration: none;
+}
+
+/* Responsive tweaks */
+@media (max-width: 480px) {
+    .connected-apps {
+        padding: 16px;
+    }
+
+    .title {
+        font-size: 20px;
+    }
+
+    .app-card {
+        padding: 16px;
+    }
+}
+
+/* Spinner logic */
+.spinner-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(255, 255, 255, 0.75);
+    z-index: 9999;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.spinner-container {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.spinner-text {
+    font-size: 0.85rem;
+    color: #010101;
+}
+
+/* Connected status */
+.connected-status {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-weight: 600;
+    background: #eef7f1;
+    padding: 6px 12px;
+    border-radius: 16px;
+}
+
+.connected-icon {
+    --slds-c-icon-color-foreground-default: currentColor;
+    --slds-c-icon-color-background: transparent;
+}
+
+.connected-text {
+    color: inherit;
+}
+
+.app-card {
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.app-card:hover {
+    transform: translateY(-2px);
+}
+
+.app-card[data-connected="true"] {
+    cursor: pointer;
+}
+
+.app-card[data-connected="true"]:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.08);
+}
+
+/* ================================
+   EMPTY STATE
+   ================================ */
+.empty-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 64px 24px;
+    margin-top: 24px;
+    background: #ffffff;
+    border: 1.5px dashed #AFA9EC;
+    border-radius: 16px;
+}
+
+.empty-icon-wrap {
+    width: 68px;
+    height: 68px;
+    background: #EEEDFE;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 20px;
+}
+
+.empty-icon {
+    --slds-c-icon-color-foreground-default: #534AB7;
+}
+
+.empty-title {
+    font-size: 18px;
+    font-weight: 600;
+    color: #111827;
+    margin-bottom: 8px;
+}
+
+.empty-subtitle {
+    font-size: 14px;
+    color: #6b7280;
+    line-height: 1.6;
+    max-width: 360px;
+    margin-bottom: 24px;
+}
+
+.empty-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: #EEEDFE;
+    color: #3C3489;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 8px 18px;
+    border-radius: 999px;
+}

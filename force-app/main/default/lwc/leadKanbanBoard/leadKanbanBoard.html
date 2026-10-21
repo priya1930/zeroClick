@@ -1,0 +1,169 @@
+<template>
+
+    <!-- Kanban Header -->
+    <div class="kanbanHeader">
+        <div class="header-right">
+
+            <!-- Hover wrapper keeps panel open while cursor is anywhere inside -->
+            <div class="filter-hover-wrapper"
+                 onmouseenter={handleWrapperMouseEnter}
+                 onmouseleave={handleWrapperMouseLeave}>
+
+                <button class="filter-trigger-btn" onmouseenter={handleTriggerMouseEnter}>
+                    <span class="filter-icon-wrap">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                            <line x1="4" y1="6" x2="20" y2="6"/>
+                            <line x1="8" y1="12" x2="16" y2="12"/>
+                            <line x1="11" y1="18" x2="13" y2="18"/>
+                        </svg>
+                    </span>
+
+                    <template if:false={isFilterPanelOpen} class="slds-cursor_pointer">Filters</template>
+                    <template if:true={isFilterPanelOpen}>Close</template>
+                    <template if:true={activeFilters.length}>
+                        <span class="filter-count-badge">{activeFilters.length}</span>
+                    </template>
+                </button>
+
+                <template if:true={isFilterPanelOpen}>
+                    <div class="filter-popup">
+
+                        <div class="sidebar-body">
+
+                            <div class="sidebar-section">
+                                <p class="sidebar-section-label">Date Range</p>
+                                <p class="sidebar-section-sublabel">Select a preset or a custom range</p>
+                                <div class="date-pills-grid">
+                                    <template for:each={dateOptions} for:item="opt">
+                                        <button
+                                            key={opt.value}
+                                            class={opt.pillClass}
+                                            data-value={opt.value}
+                                            onclick={handleDatePillClick}>
+                                            {opt.label}
+                                        </button>
+                                    </template>
+                                </div>
+
+                                <template if:true={isCustomDate}>
+                                    <div class="custom-date-container">
+                                        <lightning-input class="customdate" type="date" label="From" value={fromDate}
+                                            onchange={handleFromDateChange}></lightning-input>
+                                        <lightning-input class="customdate" type="date" label="To" value={toDate}
+                                            onchange={handleToDateChange}></lightning-input>
+                                    </div>
+                                </template>
+                            </div>
+
+                        </div>
+
+                        <div class="sidebar-footer">
+                            <template if:true={hasActiveFilters}>
+                                <button class="btn-reset" onclick={clearAllFilters}>Clear Filters</button>
+                            </template>
+                        </div>
+
+                    </div>
+                </template>
+
+            </div>
+            <!-- /filter-hover-wrapper -->
+
+            <template if:true={activeFilters.length}>
+                <div class="active-badge-row">
+                    <template for:each={activeFilters} for:item="badge">
+                        <span key={badge.label} class="filter-badge">{badge.label}</span>
+                    </template>
+                    <button class="clear-all-btn" onclick={clearAllFilters}>Clear All</button>
+                </div>
+            </template>
+
+        </div>
+
+        <div class="sidebar-sectionContainer">
+            <div class="sidebar-section">
+                <div class="search-wrapper">
+                    <input
+                        class="search-input"
+                        type="text"
+                        placeholder="Search for leads..."
+                        value={searchKey}
+                        oninput={handleSearchInput}
+                        onkeydown={handleKeyDown}>
+                    <template if:true={searchKey}>
+                        <button class="clear-btn" onclick={handleClear}>✕</button>
+                    </template>
+                    <lightning-icon icon-name="utility:search" size="x-small" class="search-icon"></lightning-icon>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- kanban view -->
+    <div class="page-wrapper">
+
+        <lightning-card>
+            <div class="kanban-board" onscroll={handleBoardScroll}>
+                <template if:true={isInitialLoading}>
+                    <div class="spinner-container">
+                        <lightning-spinner alternative-text="Loading" size="large"></lightning-spinner>
+                    </div>
+                </template>
+                <template if:false={isInitialLoading}>
+                    <template if:true={columns.length}>
+                        <template for:each={columns} for:item="col">
+                            <div key={col.status} class={col.colorClass} data-status={col.status}
+                                ondragover={handleDragOver} ondragleave={handleDragLeave} ondrop={handleDrop}>
+
+                                <h2 class="column-header">{col.status} ({col.count})</h2>
+
+                                <template for:each={col.visibleLeads} for:item="lead">
+                                    <div key={lead.Id} class="kanban-card" draggable="true" data-id={lead.Id}
+                                        ondragstart={handleDragStart} ondragend={handleDragEnd}>
+
+                                        <div class="card-header">
+                                            <a class="lead-name link" data-id={lead.Id}
+                                                onclick={navigateToRecord}>{lead.Name}</a>
+                                            <p class="lead-company"><strong>Company:</strong> {lead.Company}</p>
+                                        </div>
+
+                                        <div class="card-details">
+                                            <p><strong>Email:</strong> {lead.Email}</p>
+                                            <p><strong>Phone:</strong> {lead.Phone}</p>
+                                            <p><strong>Lead Score:</strong> {lead.LeadScore__c}</p>
+                                            <p><strong>Status:</strong> {lead.Status}</p>
+                                        </div>
+
+                                    </div>
+                                </template>
+
+                                <template if:true={col.showLoader}>
+                                    <div class="loading-text">Loading more leads...</div>
+                                </template>
+
+                            </div>
+                        </template>
+                    </template>
+                    <template if:false={columns.length}>
+                        <div class="no-data">
+                            <lightning-icon icon-name="utility:search" size="large"></lightning-icon>
+                            <h3>No Data Available</h3>
+                            <p>No leads found. Try modifying your search or date range.</p>
+                            <button class="clear-all-btn" onclick={clearAllFilters}>Clear Filters</button>
+                        </div>
+                    </template>
+                </template>
+            </div>
+        </lightning-card>
+
+    </div>
+
+    <!-- Spinners -->
+    <template if:true={isScrollLoading}>
+        <div class="scroll-spinner">
+            <lightning-spinner alternative-text="Loading more leads" size="medium"></lightning-spinner>
+        </div>
+    </template>
+
+</template>

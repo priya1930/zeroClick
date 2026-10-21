@@ -1,0 +1,43 @@
+<template>
+    <!-- SIDEBAR -->
+    <aside class={computedSidebarClass}>
+
+        <!-- HEADER / TOGGLE -->
+        <div class="sidebar-header" onclick={toggleSidebar}>
+
+            <!-- DEFAULT ICON (SIDEBAR ICON) -->
+            <lightning-icon
+                icon-name="utility:toggle_panel_left"
+                size="small"
+                class="logo-icon"
+            ></lightning-icon>
+
+            <!-- EXPAND ICON (ON HOVER WHEN COLLAPSED) -->
+            <lightning-icon
+                icon-name="utility:toggle_panel_right"
+                size="small"
+                class="expand-icon"
+            ></lightning-icon>
+
+            <!-- TITLE -->
+            <span class="sidebarHeading">ZeroClick</span>
+        </div>
+
+        <!-- MENU -->
+        <nav class="menu">
+            <template for:each={menuItems} for:item="m">
+                <div
+                    key={m.id}
+                    class={m.className}
+                    data-name={m.name}
+                    title={m.title}
+                    onclick={handleMenuClick}
+                >
+                    <lightning-icon icon-name={m.icon} size="small"></lightning-icon>
+                    <span class="menu-label">{m.label}</span>
+                </div>
+            </template>
+        </nav>
+
+    </aside>
+</template>

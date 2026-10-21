@@ -1,0 +1,112 @@
+// public with sharing class CSVImportController {
+
+//     @AuraEnabled
+//     public static String importCSV(String csvBody) {
+//         try {
+//             if (String.isBlank(csvBody)) {
+//                 return 'ERROR: CSV is empty.';
+//             }
+
+//             ContentVersion cv = new ContentVersion(
+//                 Title = 'LeadImport',
+//                 PathOnClient = 'LeadImport.csv',
+//                 VersionData = Blob.valueOf(csvBody)
+//             );
+//             System.debug('cv :: '+  cv);
+//             insert cv;
+//             Database.executeBatch(new CSVLeadBatch(cv.Id), 200);
+
+//             return 'SUCCESS';
+//         }
+
+//         catch (Exception ex) {
+//             System.debug('eneter in catch ');
+//             GenericErrorLog.logException(
+//                 GlobalConstants.ClassNameCSVImportController,
+//                 GlobalConstants.MethodNameImportCSV,
+//                 GlobalConstants.ErrorHigh,
+//                 ex,
+//                 'Error comes from apex'
+//             );
+
+//             return 'ERROR: Data Not Imported';
+//         }
+//     }
+// }
+
+public with sharing class CSVImportController {
+        private static Integer countCsvDataRows(String csvBody) {
+            if (String.isBlank(csvBody)) return 0;
+            
+            Integer count = 0;
+            Integer idx = 0;
+            Integer len = csvBody.length();
+            
+            while (idx < len) {
+                Integer nl = csvBody.indexOf('\n', idx);
+                
+                if (nl == -1) {
+                    // last line, no trailing newline
+                    String line = csvBody.substring(idx, len);
+                    if (String.isNotBlank(line.replace('\r', ''))) {
+                        count++;
+                    }
+                    break;
+                } else {
+                    String line = csvBody.substring(idx, nl);
+                    if (String.isNotBlank(line.replace('\r', ''))) {
+                        count++;
+                    }
+                    idx = nl + 1;
+                }
+            }
+            
+            return count > 0 ? count - 1 : 0;
+    }
+
+    // Import CSV and return Batch Job Id
+    @AuraEnabled
+    public static Id importCSV(String csvBody) {
+        if(String.isBlank(csvBody)) {
+            throw new AuraHandledException('CSV is empty.');
+        }
+        
+      Integer totalDataRows = countCsvDataRows(csvBody);
+        if (totalDataRows > 50000) {
+            throw new AuraHandledException('You can upload upto 50,000 records.');
+        }
+
+        try {
+            // Save CSV in ContentVersion
+            ContentVersion cv = new ContentVersion(
+                Title = 'LeadImport_' + Datetime.now().getTime(),
+                PathOnClient = 'LeadImport.csv',
+                VersionData = Blob.valueOf(csvBody)
+            );
+            insert cv;
+
+            // Execute Batch & return Job Id
+            Id jobId = Database.executeBatch(new CSVLeadBatch(cv.Id), 200);
+            return jobId;
+
+        } catch(Exception ex) {
+            GenericErrorLog.logException(GlobalConstants.ClassNameCSVImportController, GlobalConstants.MethodNameImportCSV,
+                GlobalConstants.ErrorHigh,ex,'Error importing CSV');
+            throw new AuraHandledException('Data import failed: ' + ex.getMessage());
+        }
+    }
+
+    // Poll Batch Status
+    @AuraEnabled
+    public static AsyncApexJob getBatchStatus(Id jobId) {
+        return [
+            SELECT Id,format(CreatedDate),	CreatedBy.Name,JobType,ApexClassId,Status,JobItemsProcessed, TotalJobItems, NumberOfErrors, CompletedDate,ExtendedStatus 
+                FROM AsyncApexJob WHERE Id = :jobId LIMIT 1];
+    }
+
+    @AuraEnabled(cacheable=true)
+    public static List<AsyncApexJob> getApexJobData(){
+        return [SELECT Id,format(CreatedDate),CreatedBy.Name,JobType,ApexClassId,Status,JobItemsProcessed, TotalJobItems, NumberOfErrors, CompletedDate,ExtendedStatus 
+                FROM AsyncApexJob WHERE ApexClass.Name = 'CSVLeadBatch' ORDER BY CreatedDate desc];
+    }
+}

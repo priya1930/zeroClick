@@ -1,0 +1,206 @@
+<template>
+    <div class="filter-wrapper" onmouseenter={handleWrapperMouseEnter} onmouseleave={handleWrapperMouseLeave}>
+    <div class="filter-toggle">
+        <button class="filter-trigger-btn" onmouseenter={handleTriggerMouseEnter}>
+                <span class="filter-icon-wrap">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                        <line x1="4" y1="6" x2="20" y2="6"/>
+                        <line x1="8" y1="12" x2="16" y2="12"/>
+                        <line x1="11" y1="18" x2="13" y2="18"/>
+                    </svg>
+                </span>
+                <template if:false={isFilterPanelOpen}>Filters</template>
+            </button>
+    </div>
+
+    <template if:true={filterOpen}>
+    <div class={computedFilterClass}>
+        <template for:each={filtersWithClass} for:item="filter">
+            <div key={filter.id} class="pill-wrapper" data-id={filter.id} onmouseover={handleMouseOver}
+                onmouseout={handleMouseOut} onmousedown={stopPropagation}>
+
+                   <div class={filter.pillClass}
+                      data-id={filter.id}
+                      onmouseover={handleMouseOver} 
+                      onmouseout={handleMouseOut}>
+                    <lightning-icon icon-name={filter.iconName} size="small"></lightning-icon>
+                    <span>{filter.label}</span>
+                </div>
+
+                <template lwc:if={filter.isCompany}>
+                    <template lwc:if={filter.showCard}>
+                        <div class="hover-card company-card flagsContainerHeight" data-id={filter.id}
+                            style={filter.cardPositionStyle} onmouseover={handleMouseOver} onmouseout={handleMouseOut}
+                            onclick={stopPropagation} onmousedown={stopPropagation}>
+                            <h2>Company Criteria</h2>
+                            <label>Location</label>
+                            <div class="locations">
+                                <c-lead-conversion-u-i  onlocationchange={handleLocationChange}></c-lead-conversion-u-i>
+                            </div>
+                        </div>
+                    </template>
+                </template>
+
+                <template lwc:if={filter.isIndustry}>
+                    <template lwc:if={filter.showCard}>
+                        <div class="hover-card industry-card" data-id={filter.id} style={filter.cardPositionStyle}
+                            onmouseover={handleMouseOver} onmouseout={handleMouseOut} onclick={stopPropagation}
+                            onmousedown={stopPropagation}>
+                            <h2>Industry Criteria</h2> 
+                            <div class="section">
+                                <div class="filter-header">
+                                    <div class="section-title">Category</div>
+                                </div>
+
+                                <div class="funding-types">
+                                    <template for:each={categoriesWithClass} for:item="cat">
+                                        <button key={cat.id}
+                                                class={cat.className}
+                                                data-id={cat.id}
+                                                onclick={handleCategorySelect}>
+                                            {cat.label}
+                                        </button>
+                                    </template>
+                                </div>
+                            </div>
+                        </div>
+                    </template>
+                </template>
+
+                <template lwc:if={filter.isRevenue}>
+                    <template lwc:if={filter.showCard}>
+                        <div class="hover-card revenue-card" data-id={filter.id} style={filter.cardPositionStyle}
+                            onmouseover={handleMouseOver} onmouseout={handleMouseOut} onclick={stopPropagation}
+                            onmousedown={stopPropagation}>
+                            <h2>Revenue</h2>
+                            <div class="investors">
+                                <input type="text" onchange={handleFundingInput} placeholder="Search investors by name">
+                            </div>
+                            <div class="filter-header">
+                                    <div class="section-title">Company Size</div>
+                                </div>
+                            <div class="funding-types">
+                                <template for:each={fundingOptionsWithClass} for:item="fund">
+                                    <button key={fund.id}
+                                            class={fund.className}
+                                            data-id={fund.id}
+                                            onclick={handleFundingSelect}>
+                                        {fund.label}
+                                    </button>
+                                </template>
+                            </div>
+                        </div>
+                    </template>
+                </template>
+
+                <template lwc:if={filter.isTechnology}>
+                    <template lwc:if={filter.showCard}>
+                        <div class="hover-card revenue-card" data-id={filter.id} style={filter.cardPositionStyle}
+                            onmouseover={handleMouseOver} onmouseout={handleMouseOut} onclick={stopPropagation}
+                            onmousedown={stopPropagation}>
+                            <h2>Technologies</h2>
+
+                            <div class="funding-types">
+                                <template for:each={techOptionsWithClass} for:item="tech">
+                                    <button key={tech.id}
+                                            class={tech.className}
+                                            data-id={tech.id}
+                                            onclick={handleTechnologySelect}>
+                                        {tech.label}
+                                    </button>
+                                </template>
+                            </div>
+                        </div>
+                    </template>
+                </template>
+
+                <template lwc:if={filter.isPeople}>
+                    <template lwc:if={filter.showCard}>
+                        <div class="hover-card people-card" data-id={filter.id} style={filter.cardPositionStyle}
+                            onmouseover={handleMouseOver} onmouseout={handleMouseOut} onclick={stopPropagation}
+                            onmousedown={stopPropagation}>
+                            <h2>People Criteria</h2>
+                            <label>Full Name</label>
+                            <input type="text" data-field="name" onchange={handlePeopleInput} placeholder="Enter name" />
+                        </div>
+                    </template>
+                </template>
+
+                <template lwc:if={filter.isOwner}>
+                    <template lwc:if={filter.showCard}>
+                        <div class="hover-card revenue-card owner-card" data-id={filter.id}
+                            style={filter.cardPositionStyle} onclick={stopPropagation} onmousedown={stopPropagation}
+                            onmouseover={handleMouseOver} onmouseout={handleMouseOut}>
+
+                            <h2>Lead Owner</h2>
+
+                            <div class="funding-types">
+                                <template for:each={ownerOptionsWithClass} for:item="owner">
+                                    <button
+                        key={owner.value}
+                        class={owner.className}
+                        data-id={owner.value}
+                        onclick={handleOwnerSelect}>
+                        {owner.label}
+                    </button>
+                                </template>
+                            </div>
+
+                        </div>
+                    </template>
+                </template>
+                <template lwc:if={filter.isDate}>
+                    <template lwc:if={filter.showCard}>
+                        <div class="hover-card date-card"
+                            data-id={filter.id}
+                            style={filter.cardPositionStyle}
+                            onmouseover={handleMouseOver}
+                            onmouseout={handleMouseOut}
+                            onclick={stopPropagation}
+                            onmousedown={stopPropagation}>
+                        
+                            <h2>Date Criteria</h2>
+
+                            <!-- Quick Date Buttons -->
+                            <div class="funding-types">
+                                <button class={todayClass} data-value="TODAY" onclick={handleDatePreset}>Today</button>
+                                <button class={yesterdayClass} data-value="YESTERDAY" onclick={handleDatePreset}>Yesterday</button>
+                                <button class={lastWeekClass} data-value="LAST_WEEK" onclick={handleDatePreset}>Last Week</button>
+                                <button class={thisMonthClass} data-value="THIS_MONTH" onclick={handleDatePreset}>This Month</button>
+                                <button class={lastMonthClass} data-value="LAST_MONTH" onclick={handleDatePreset}>Last Month</button>
+                                <button class={thisYearClass} data-value="THIS_YEAR" onclick={handleDatePreset}>Current Year</button>
+                                <button class={lastYearClass} data-value="LAST_YEAR" onclick={handleDatePreset}>Last Year</button>
+                            </div>
+
+                            <!-- Custom Date Range -->
+                            <div class="date-range">
+                                <lightning-input
+                                    type="date"
+                                    label="From"
+                                    data-field="from"
+                                    value={dateFilter.from}
+                                    onchange={handleDateChange}>
+                                </lightning-input>
+
+                                <lightning-input
+                                    type="date"
+                                    label="To"
+                                    data-field="to"
+                                    value={dateFilter.to}
+                                    onchange={handleDateChange}>
+                                </lightning-input>
+                            </div>
+
+                        </div>
+                    </template>
+                </template>
+
+            </div>
+        </template>
+        <template if:true={hasAnyFilter}>
+            <button class="any-button" style="margin-left:20px;" onclick={clearSelections}>Reset Filter</button>
+        </template>
+    </div>
+    </template>
+    </div>
+</template>

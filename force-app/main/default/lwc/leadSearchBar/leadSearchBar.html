@@ -1,0 +1,68 @@
+<template>
+    <header class="topbar">
+        <div class="center-col">
+            <div class="search-box" onclick={handleFocus}>
+                <!-- <span class="search-icon" if:false={showClearButton}>
+                    <lightning-icon icon-name="utility:search" size="xx-small"></lightning-icon>
+                </span> -->
+
+                <input
+                    class="search-input"
+                    type="text"
+                    placeholder={placeholder}
+                    value={value}
+                    oninput={handleInput}
+                    onfocus={handleFocus}
+                    onblur={handleBlur}
+                    onkeydown={handleKeyDown}
+                />
+
+                <button class="clear-btn" if:true={showClearButton} onclick={handleClear}>
+                    <lightning-icon icon-name="utility:close" size="x-small"></lightning-icon>
+                </button>
+
+                <button class="clear-btn" onclick={handleSave}>
+                     <lightning-icon icon-name="utility:search" size="xx-small"></lightning-icon>
+                </button>
+            
+
+            <!-- DROPDOWN -->
+            <template if:true={showDropdown}>
+                <div class="dropdown">
+
+                    <!-- RECENT SEARCHES -->
+                    <template if:true={recentItems.length}>
+                        <div class="dropdown-header">Recent Searches</div>
+                        <template for:each={recentItems} for:item="item">
+                            <div
+                                key={item.index}
+                                class={item.className}
+                                data-index={item.index}
+                                data-value={item.value}
+                                onclick={handleSelect}
+                            >
+                                {item.value}
+                            </div>
+                        </template>
+                    </template>
+                    <!-- SUGGESTIONS -->
+                    <template if:true={suggestionItems.length}>
+                        <div class="dropdown-header">Suggestions</div>
+                        <template for:each={suggestionItems} for:item="item">
+                            <div
+                                key={item.index}
+                                class={item.className}
+                                data-index={item.index}
+                                data-value={item.value}
+                                onclick={handleSelect}
+                            >
+                                {item.value}
+                            </div>
+                        </template>
+                    </template>
+                </div>
+            </template>
+            </div>
+        </div>
+    </header>
+</template>
