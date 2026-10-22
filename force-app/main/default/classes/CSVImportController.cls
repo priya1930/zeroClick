@@ -35,6 +35,19 @@
 // }
 
 public with sharing class CSVImportController {
+    @TestVisible
+    private static Boolean bypassImportPermissionCheckForTest = false;
+    @TestVisible
+    private static Boolean forceImportPermissionDeniedForTest = false;
+
+    public static Boolean userCanImport() {
+        if (Test.isRunningTest() && forceImportPermissionDeniedForTest) {
+            return false;
+        }
+        return (Test.isRunningTest() && bypassImportPermissionCheckForTest)
+            || FeatureManagement.checkPermission('Export_Import_CSV');
+    }
+
         private static Integer countCsvDataRows(String csvBody) {
             if (String.isBlank(csvBody)) return 0;
             
@@ -67,6 +80,9 @@ public with sharing class CSVImportController {
     // Import CSV and return Batch Job Id
     @AuraEnabled
     public static Id importCSV(String csvBody) {
+        if (!userCanImport()) {
+            throw new AuraHandledException('You don\'t have permission to upload lead data. Please contact your manager.');
+        }
         if(String.isBlank(csvBody)) {
             throw new AuraHandledException('CSV is empty.');
         }
@@ -81,7 +97,7 @@ public with sharing class CSVImportController {
             ContentVersion cv = new ContentVersion(
                 Title = 'LeadImport_' + Datetime.now().getTime(),
                 PathOnClient = 'LeadImport.csv',
-                VersionData = Blob.valueOf(csvBody)
+                VersionData = Blob.valueOf(csvBody) 
             );
             insert cv;
 
@@ -100,13 +116,13 @@ public with sharing class CSVImportController {
     @AuraEnabled
     public static AsyncApexJob getBatchStatus(Id jobId) {
         return [
-            SELECT Id,format(CreatedDate),	CreatedBy.Name,JobType,ApexClassId,Status,JobItemsProcessed, TotalJobItems, NumberOfErrors, CompletedDate,ExtendedStatus 
+            SELECT Id,CreatedDate,CreatedBy.Name,JobType,ApexClassId,Status,JobItemsProcessed, TotalJobItems, NumberOfErrors, CompletedDate,ExtendedStatus
                 FROM AsyncApexJob WHERE Id = :jobId LIMIT 1];
     }
 
     @AuraEnabled(cacheable=true)
     public static List<AsyncApexJob> getApexJobData(){
-        return [SELECT Id,format(CreatedDate),CreatedBy.Name,JobType,ApexClassId,Status,JobItemsProcessed, TotalJobItems, NumberOfErrors, CompletedDate,ExtendedStatus 
+        return [SELECT Id,CreatedDate,CreatedBy.Name,JobType,ApexClassId,Status,JobItemsProcessed, TotalJobItems, NumberOfErrors, CompletedDate,ExtendedStatus
                 FROM AsyncApexJob WHERE ApexClass.Name = 'CSVLeadBatch' ORDER BY CreatedDate desc];
     }
 }

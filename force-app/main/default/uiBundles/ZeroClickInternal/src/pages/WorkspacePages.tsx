@@ -1,6 +1,15 @@
-import { useEffect, useMemo, useState, type DragEvent, type ReactNode } from "react";
-import { AlertCircle, Check, LoaderCircle, Plus, RefreshCw, StickyNote, Trash2, Upload } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
+import { AlertCircle, Check, LoaderCircle, RefreshCw, Trash2, Upload } from "lucide-react";
 import { executeGraphQL } from "../api/graphqlClient";
+import {
+	CSV_PREVIEW_PAGE_SIZE,
+	CSV_SAMPLE,
+	csvImportRequest,
+	parseCsv,
+	serializeCsv,
+	type BatchJob,
+	type CsvRow,
+} from "../api/csvImport";
 import {
 	LEAD_COLUMNS,
 	FIXED_LEAD_COLUMN_KEYS,
@@ -9,7 +18,7 @@ import {
 	saveLeadColumns,
 	type LeadColumn,
 } from "../api/leadColumns";
-import { asCompositeRecord, uiApiRequest } from "../api/salesforce";
+import { uiApiRequest } from "../api/salesforce";
 import "./WorkspacePages.css";
 
 type GraphField<T> = { value?: T | null } | null;
@@ -56,8 +65,6 @@ type Note = {
 	ownerId: string;
 };
 type Assignee = { id: string; name: string; title: string; department: string };
-type CsvRow = { id: number } & Record<string, string | number>;
-
 const LEADS_QUERY = `
 	query WorkspaceLeads($after: String) {
 		uiapi {
@@ -155,14 +162,19 @@ function WorkspacePage({
 
 function PageError({ message, onRetry }: { message: string; onRetry?: () => void }) {
 	return (
-		<div className="workspace-error" role="alert">
-			<AlertCircle size={20} aria-hidden="true" />
-			<div>
-				<strong>Unable to complete this request.</strong>
-				<p>{message}</p>
-				{onRetry && <button type="button" className="workspace-button" onClick={onRetry}>Try again</button>}
-			</div>
+
+		<div>
+			something went wrong ::
+			 {/* {message} */}
 		</div>
+		// <div className="workspace-error" role="alert">
+		// 	<AlertCircle size={20} aria-hidden="true" />
+		// 	<div>
+		// 		<strong>Unable to complete this request.</strong>
+		// 		<p>{message}</p>
+		// 		{onRetry && <button type="button" className="workspace-button" onClick={onRetry}>Try again</button>}
+		// 	</div>
+		// </div>
 	);
 }
 
@@ -177,64 +189,91 @@ function Progress({ value, label }: { value: number; label: string }) {
 	);
 }
 
-function parseCsv(source: string): { headers: string[]; rows: CsvRow[] } {
-	const records: string[][] = [];
-	let record: string[] = [];
-	let field = "";
-	let quoted = false;
-
-	for (let index = 0; index < source.length; index += 1) {
-		const character = source[index];
-		if (quoted) {
-			if (character === '"' && source[index + 1] === '"') {
-				field += '"';
-				index += 1;
-			} else if (character === '"') {
-				quoted = false;
-			} else {
-				field += character;
-			}
-		} else if (character === '"') {
-			quoted = true;
-		} else if (character === ",") {
-			record.push(field);
-			field = "";
-		} else if (character === "\n") {
-			record.push(field.replace(/\r$/, ""));
-			if (record.some((value) => value.trim())) records.push(record);
-			record = [];
-			field = "";
-		} else {
-			field += character;
-		}
-	}
-	if (quoted) throw new Error("The CSV contains an unclosed quoted field.");
-	record.push(field.replace(/\r$/, ""));
-	if (record.some((value) => value.trim())) records.push(record);
-	if (records.length < 2) throw new Error("The CSV must include a header row and at least one data row.");
-
-	const headers = records[0].map((header) => header.trim());
-	if (headers.some((header) => !header)) throw new Error("Every CSV column needs a header.");
-	if (new Set(headers).size !== headers.length) throw new Error("The CSV contains duplicate column headers.");
-	const rows = records.slice(1).map((values, index) => {
-		const row: CsvRow = { id: index + 1 };
-		headers.forEach((header, columnIndex) => {
-			row[header] = (values[columnIndex] ?? "").trim();
-		});
-		return row;
-	});
-	return { headers, rows };
-}
-
 export function CsvUploadPage() {
 	const [fileName, setFileName] = useState("");
 	const [headers, setHeaders] = useState<string[]>([]);
 	const [rows, setRows] = useState<CsvRow[]>([]);
 	const [previewPage, setPreviewPage] = useState(1);
 	const [error, setError] = useState("");
+	const [permissionError, setPermissionError] = useState("");
+	const [jobsError, setJobsError] = useState("");
 	const [isImporting, setIsImporting] = useState(false);
-	const [importProgress, setImportProgress] = useState(0);
 	const [importMessage, setImportMessage] = useState("");
+	const [canImport, setCanImport] = useState<boolean | null>(null);
+	const [isLoadingPermission, setIsLoadingPermission] = useState(true);
+	const [isLoadingJobs, setIsLoadingJobs] = useState(true);
+	const [jobs, setJobs] = useState<BatchJob[]>([]);
+	const [showSample, setShowSample] = useState(false);
+	const [editingRow, setEditingRow] = useState<CsvRow | null>(null);
+	const [editFields, setEditFields] = useState<Record<string, string>>({});
+	const fileInput = useRef<HTMLInputElement>(null);
+	const totalPages = Math.max(1, Math.ceil(rows.length / CSV_PREVIEW_PAGE_SIZE));
+	const hasMultilineValues = rows.some((row) =>
+		headers.some((header) => /[\r\n]/.test(String(row[header] ?? "")))
+	);
+	const runningJobIds = useMemo(() => jobs
+		.filter((job) => !["Completed", "Failed", "Aborted"].includes(job.status))
+		.map((job) => job.jobId), [jobs]);
+
+	const loadJobs = useCallback(async () => {
+		try {
+			const data = await csvImportRequest<BatchJob[]>("jobs");
+			setJobsError("");
+			setJobs(data);
+		} catch (cause) {
+			setJobsError(cause instanceof Error ? cause.message : "Unable to load CSV import jobs.");
+		} finally {
+			setIsLoadingJobs(false);
+		}
+	}, []);
+	const checkPermission = useCallback(async () => {
+		try {
+			const response = await csvImportRequest<{ canImport: boolean }>("permission");
+			setPermissionError("");
+			setCanImport(response.canImport);
+		} catch (cause) {
+			setCanImport(null);
+			setPermissionError(cause instanceof Error ? cause.message : "Unable to check CSV import access.");
+		} finally {
+			setIsLoadingPermission(false);
+		}
+	}, []);
+
+	function refreshJobs() {
+		setIsLoadingJobs(true);
+		void loadJobs();
+	}
+
+	useEffect(() => { void checkPermission(); }, [checkPermission]);
+
+	useEffect(() => {
+		if (canImport) void loadJobs();
+	}, [canImport, loadJobs]);
+
+	useEffect(() => {
+		if (!canImport || runningJobIds.length === 0) return;
+		let cancelled = false;
+		const intervalId = window.setInterval(() => {
+			void Promise.all(runningJobIds.map((jobId) =>
+				csvImportRequest<BatchJob>(`jobs/${encodeURIComponent(jobId)}`)
+			)).then((updates) => {
+				if (cancelled) return;
+				setJobs((current) => current.map((job) =>
+					updates.find((update) => update.jobId === job.jobId) ?? job
+				));
+			}).catch((cause: unknown) => {
+				if (!cancelled) {
+					setJobsError(cause instanceof Error ? cause.message : "Unable to refresh CSV import job status.");
+				}
+			});
+		}, 3000);
+		return () => {
+			cancelled = true;
+			window.clearInterval(intervalId);
+		};
+	}, [canImport, runningJobIds]);
+
+	const displayedPage = Math.min(previewPage, totalPages);
 
 	async function selectFile(file?: File) {
 		if (!file) return;
@@ -242,6 +281,7 @@ export function CsvUploadPage() {
 		setImportMessage("");
 		if (!file.name.toLowerCase().endsWith(".csv")) {
 			setError("Please select a .csv file.");
+			if (fileInput.current) fileInput.current.value = "";
 			return;
 		}
 		try {
@@ -251,21 +291,46 @@ export function CsvUploadPage() {
 			setHeaders(parsed.headers);
 			setRows(parsed.rows);
 			setPreviewPage(1);
+			setEditingRow(null);
 		} catch (cause) {
 			setFileName("");
 			setHeaders([]);
 			setRows([]);
+			setPreviewPage(1);
 			setError(cause instanceof Error ? cause.message : "Unable to read the CSV file.");
+			if (fileInput.current) fileInput.current.value = "";
 		}
 	}
 
-	function updateCell(rowId: number, header: string, value: string) {
-		setRows((current) => current.map((row) => row.id === rowId ? { ...row, [header]: value } : row));
+	function clearPreview() {
+		setFileName("");
+		setHeaders([]);
+		setRows([]);
+		setPreviewPage(1);
+		setError("");
+		setImportMessage("");
+		setShowSample(false);
+		setEditingRow(null);
+		setEditFields({});
+		if (fileInput.current) fileInput.current.value = "";
+	}
+
+	function openEditModal(row: CsvRow) {
+		setEditingRow(row);
+		setEditFields(Object.fromEntries(headers.map((header) => [header, String(row[header] ?? "")])));
+	}
+
+	function saveEditedRow() {
+		if (!editingRow) return;
+		setRows((current) => current.map((row) =>
+			row.id === editingRow.id ? { ...row, ...editFields } : row
+		));
+		setEditingRow(null);
+		setEditFields({});
 	}
 
 	function downloadSample() {
-		const sample = "FirstName,LastName,Company,Email,Phone\nJohn,Doe,Acme,john@example.com,9876543210\nJane,Doe,Acme,jane@example.com,9876500000";
-		const url = URL.createObjectURL(new Blob([sample], { type: "text/csv;charset=utf-8" }));
+		const url = URL.createObjectURL(new Blob([CSV_SAMPLE], { type: "text/csv;charset=utf-8" }));
 		const anchor = document.createElement("a");
 		anchor.href = url;
 		anchor.download = "zeroclick-leads-sample.csv";
@@ -274,32 +339,36 @@ export function CsvUploadPage() {
 	}
 
 	async function importRows() {
+		const firstNameHeader = headers.find((header) => header.toLowerCase() === "firstname");
+		const emailHeader = headers.find((header) => header.toLowerCase() === "email");
+		const validationErrors = rows.flatMap((row, index) => {
+			const rowErrors: string[] = [];
+			if (!String(firstNameHeader ? row[firstNameHeader] : "").trim()) rowErrors.push("FirstName is required.");
+			const email = String(emailHeader ? row[emailHeader] : "").trim();
+			if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) rowErrors.push("Invalid Email format.");
+			return rowErrors.length ? [`Row ${index + 1}: ${rowErrors.join(" | ")}`] : [];
+		});
+		if (validationErrors.length) {
+			setError(validationErrors.join("\n"));
+			return;
+		}
+		if (hasMultilineValues) {
+			setError("Line breaks inside CSV fields cannot be processed by the existing Salesforce batch importer. Remove line breaks from field values before importing.");
+			return;
+		}
+
 		setIsImporting(true);
 		setError("");
+		setJobsError("");
 		setImportMessage("");
-		setImportProgress(0);
-		let successful = 0;
-		let failed = 0;
-
 		try {
-			for (let start = 0; start < rows.length; start += 200) {
-				const records = rows.slice(start, start + 200).map((row) => {
-					const fields: Record<string, unknown> = {};
-					headers.forEach((header) => {
-						if (header !== "id" && row[header] !== "") fields[header] = row[header];
-					});
-					return asCompositeRecord("Lead", fields);
-				});
-				const result = await uiApiRequest<{ success: boolean }[]>(
-					"composite/sobjects",
-					"POST",
-					{ allOrNone: false, records }
-				);
-				successful += result.filter((item) => item.success).length;
-				failed += result.filter((item) => !item.success).length;
-				setImportProgress(Math.round(((start + records.length) / rows.length) * 100));
-			}
-			setImportMessage(`${successful} records imported${failed ? `; ${failed} records failed validation` : ""}.`);
+			const { jobId } = await csvImportRequest<{ jobId: string }>("", "POST", {
+				csvBody: serializeCsv(headers, rows),
+			});
+			clearPreview();
+			setImportMessage(`CSV import successful.`);
+			setIsLoadingJobs(true);
+			await loadJobs();
 		} catch (cause) {
 			setError(cause instanceof Error ? cause.message : "CSV import failed.");
 		} finally {
@@ -307,55 +376,178 @@ export function CsvUploadPage() {
 		}
 	}
 
+	if (isLoadingPermission) {
+		return <WorkspacePage title="CSV Upload" description="Preview and import lead records from a CSV file.">
+			<div className="workspace-state" role="status"><LoaderCircle className="workspace-spin" size={20} /> Checking CSV import access…</div>
+		</WorkspacePage>;
+	}
+
+	if (canImport === false) {
+		return <WorkspacePage title="CSV Upload" description="Preview and import lead records from a CSV file.">
+			<div className="csv-no-permission" role="status">
+				<strong>You don't have permission to upload lead data. Please contact your manager.</strong>
+			</div>
+		</WorkspacePage>;
+	}
+
+	if (canImport === null) {
+		return <WorkspacePage title="CSV Upload" description="Preview and import lead records from a CSV file.">
+			<PageError message={permissionError || "Unable to check CSV import access."} onRetry={() => { setIsLoadingPermission(true); void checkPermission(); }} />
+		</WorkspacePage>;
+	}
+
 	return (
-		// <div>CSV Upload Page</div>
 		<WorkspacePage title="CSV Upload" description="Preview and import lead records from a CSV file.">
 			<section className="workspace-card">
 				<div className="workspace-section-heading">
 					<div>
 						<h2>Import leads</h2>
-						<p className="workspace-muted">Choose a CSV file, review its rows, then import up to 50,000 leads.</p>
+						{/* <p className="workspace-muted">Choose a CSV file, review its rows, then import up to 50,000 leads.</p> */}
 					</div>
 					<Upload size={21} aria-hidden="true" />
 				</div>
-				<label className="workspace-file-picker" onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); void selectFile(event.dataTransfer.files[0]); }}>
-					<span>Choose a CSV file</span>
-					<input type="file" accept=".csv,text/csv" disabled={isImporting} onChange={(event) => void selectFile(event.currentTarget.files?.[0])} />
-				</label>
-				<button type="button" className="workspace-link-button" onClick={downloadSample}>Download sample CSV</button>
-				{fileName && <p className="workspace-selection">{fileName} · {rows.length.toLocaleString()} rows</p>}
-				<p className="workspace-muted">Headers must use Salesforce Lead API field names, for example FirstName, LastName, Company, Email, and Phone.</p>
 				{error && <PageError message={error} />}
-				{importMessage && <p className="workspace-success" role="status"><Check size={16} />{importMessage}</p>}
-				{isImporting && <Progress value={importProgress} label={`Importing ${importProgress}%`} />}
+				{/* {importMessage && <p className="workspace-success" role="status"><Check size={16} />{importMessage}</p>} */}
+				{importMessage && <p><Check size={16} />{importMessage}</p>}
+				{!fileName && (
+					<>
+						<label
+							className="workspace-file-picker"
+							onDragOver={(event) => event.preventDefault()}
+							onDrop={(event) => { event.preventDefault(); void selectFile(event.dataTransfer.files[0]); }}
+						>
+							<span>Choose a CSV file or drag and drop it here</span>
+							<input
+								ref={fileInput}
+								type="file"
+								accept=".csv,text/csv"
+								disabled={isImporting}
+								onChange={(event) => void selectFile(event.currentTarget.files?.[0])}
+							/>
+						</label>
+						<div className="csv-upload-links">
+							<button type="button" className="workspace-link-button" onClick={() => setShowSample((current) => !current)}>
+								{showSample ? "Hide CSV format" : "CSV format and sample"}
+							</button>
+							<button type="button" className="workspace-link-button" onClick={downloadSample}>Download sample CSV</button>
+						</div>
+						{showSample && (
+							<div className="csv-sample-panel">
+								<strong>Expected CSV headers</strong>
+								<p className="workspace-muted">Use Salesforce Lead API field names. FirstName is required by this screen; Company defaults to “Not Provided” when blank.</p>
+								<div className="workspace-table-wrap">
+									<table className="workspace-table">
+										<thead><tr>{["FirstName", "LastName", "Email", "Phone"].map((header) => <th key={header}>{header}</th>)}</tr></thead>
+										<tbody>
+											<tr><td>John</td><td>Doe</td><td>john@example.com</td><td>9876543210</td></tr>
+											<tr><td>Jane</td><td>Doe</td><td>jane@example.com</td><td>9876500000</td></tr>
+										</tbody>
+									</table>
+								</div>
+							</div>
+						)}
+						<p className="workspace-muted">CSV fields may contain commas and escaped double quotes. Embedded line breaks are previewable but unsupported by the existing batch importer.</p>
+					</>
+				)}
+				{fileName && <p className="workspace-selection">{fileName} · {rows.length.toLocaleString()} records</p>}
 				{rows.length > 0 && (
 					<>
 						<div className="workspace-table-wrap">
 							<table className="workspace-table">
 								<thead><tr>{headers.map((header) => <th key={header}>{header}</th>)}<th>Actions</th></tr></thead>
-								<tbody>{rows.slice((previewPage - 1) * CSV_PREVIEW_PAGE_SIZE, previewPage * CSV_PREVIEW_PAGE_SIZE).map((row) => (
+								<tbody>{rows.slice((displayedPage - 1) * CSV_PREVIEW_PAGE_SIZE, displayedPage * CSV_PREVIEW_PAGE_SIZE).map((row) => (
 									<tr key={row.id}>
-										{headers.map((header) => <td key={header}><input aria-label={`${header} row ${row.id}`} value={String(row[header] ?? "")} onChange={(event) => updateCell(row.id, header, event.target.value)} /></td>)}
-										<td><button className="workspace-icon-button" type="button" aria-label={`Delete row ${row.id}`} onClick={() => { setRows((current) => current.filter((item) => item.id !== row.id)); setPreviewPage((current) => Math.min(current, Math.max(1, Math.ceil((rows.length - 1) / CSV_PREVIEW_PAGE_SIZE)))); }}><Trash2 size={16} /></button></td>
+										{headers.map((header) => <td key={header} className="csv-preview-cell">{String(row[header] ?? "")}</td>)}
+										<td className="csv-row-actions">
+											<button className="workspace-button" type="button" disabled={isImporting} onClick={() => openEditModal(row)}>Edit</button>
+											<button className="workspace-icon-button" type="button" disabled={isImporting} aria-label={`Delete row ${row.id}`} onClick={() => setRows((current) => current.filter((item) => item.id !== row.id))}><Trash2 size={16} /></button>
+										</td>
 									</tr>
 								))}</tbody>
 							</table>
 						</div>
 						<div className="workspace-pagination">
-							<span>Page {previewPage} of {Math.max(1, Math.ceil(rows.length / CSV_PREVIEW_PAGE_SIZE))} · {rows.length.toLocaleString()} rows</span>
+							<span>Page {displayedPage} of {totalPages} · {rows.length.toLocaleString()} records</span>
 							<div>
-								<button type="button" className="workspace-button" disabled={previewPage <= 1} onClick={() => setPreviewPage((current) => current - 1)}>Previous</button>
-								<button type="button" className="workspace-button" disabled={previewPage >= Math.ceil(rows.length / CSV_PREVIEW_PAGE_SIZE)} onClick={() => setPreviewPage((current) => current + 1)}>Next</button>
+								<button type="button" className="workspace-button" disabled={displayedPage <= 1} onClick={() => setPreviewPage((current) => Math.max(1, current - 1))}>Previous</button>
+								<button type="button" className="workspace-button" disabled={displayedPage >= totalPages} onClick={() => setPreviewPage((current) => current + 1)}>Next</button>
 							</div>
 						</div>
-						<button type="button" className="workspace-button workspace-button-primary" disabled={isImporting || rows.length === 0} onClick={() => void importRows()}>
-							{isImporting ? <LoaderCircle className="workspace-spin" size={16} /> : <Upload size={16} />}
-							Import {rows.length.toLocaleString()} leads
-						</button>
-						<p className="workspace-footnote">Imports use Salesforce Composite API in batches; Apex batch-job tracking is not available from this UI bundle.</p>
+						{hasMultilineValues && <p className="csv-warning" role="alert">Embedded line breaks are not supported by the existing Salesforce batch parser. Remove them before importing.</p>}
+						<div className="workspace-form-actions">
+							<button type="button" className="workspace-button" disabled={isImporting} onClick={clearPreview}>Cancel</button>
+							<button type="button" className="workspace-button workspace-button-primary" disabled={isImporting || rows.length === 0 || hasMultilineValues} onClick={() => void importRows()}>
+								{isImporting ? <LoaderCircle className="workspace-spin" size={16} /> : <Upload size={16} />}
+								Import to Salesforce
+							</button>
+						</div>
 					</>
 				)}
 			</section>
+			{jobs.length ? 
+			<section className="workspace-card csv-jobs-card">
+
+				
+					<div className="workspace-table-wrap">
+						<table className="workspace-table csv-jobs-table">
+							<thead><tr><th>Job ID</th><th>Status</th><th>Processed records</th><th>Total records</th><th>Errors</th><th>Created By</th><th>Created Date</th><th>Completed Date</th><th>Progress</th></tr></thead>
+							<tbody>{jobs.map((job) => {
+								const progress = job.status === "Completed" ? 100
+									: job.total > 0 ? Math.min(100, Math.round((job.processed / job.total) * 100))
+										: 0;
+								return <tr key={job.jobId}>
+									<td>{job.jobId}</td><td>{job.status}</td><td>{job.processed}</td><td>{job.total}</td><td>{job.errors}</td>
+									<td>{job.createdByName || "—"}</td><td>{job.createdDate ? new Date(job.createdDate).toLocaleString() : "—"}</td>
+									<td>{job.completedDate ? new Date(job.completedDate).toLocaleString() : "—"}</td>
+									<td><Progress value={progress} label={`${progress}%`} /></td>
+								</tr>;
+							})}</tbody>
+						</table>
+					</div> 
+				{/* <div className="workspace-section-heading">
+					<div><h2>Batch job history</h2><p className="workspace-muted">Recent CSV Lead Batch jobs from Salesforce.</p></div>
+					<button type="button" className="workspace-icon-button" aria-label="Refresh batch job history" disabled={isLoadingJobs} onClick={refreshJobs}><RefreshCw size={16} /></button>
+				</div>
+				{jobsError && <PageError message={jobsError} onRetry={refreshJobs} />}
+				{isLoadingJobs && jobs.length === 0 ? (
+					<div className="workspace-state" role="status"><LoaderCircle className="workspace-spin" size={18} /> Loading batch job history…</div>
+				) : jobs.length ? (
+					<div className="workspace-table-wrap">
+						<table className="workspace-table csv-jobs-table">
+							<thead><tr><th>Job ID</th><th>Status</th><th>Processed records</th><th>Total records</th><th>Errors</th><th>Created By</th><th>Created Date</th><th>Completed Date</th><th>Progress</th></tr></thead>
+							<tbody>{jobs.map((job) => {
+								const progress = job.status === "Completed" ? 100
+									: job.total > 0 ? Math.min(100, Math.round((job.processed / job.total) * 100))
+										: 0;
+								return <tr key={job.jobId}>
+									<td>{job.jobId}</td><td>{job.status}</td><td>{job.processed}</td><td>{job.total}</td><td>{job.errors}</td>
+									<td>{job.createdByName || "—"}</td><td>{job.createdDate ? new Date(job.createdDate).toLocaleString() : "—"}</td>
+									<td>{job.completedDate ? new Date(job.completedDate).toLocaleString() : "—"}</td>
+									<td><Progress value={progress} label={`${progress}%`} /></td>
+								</tr>;
+							})}</tbody>
+						</table>
+					</div>
+				) : !jobsError ? (
+					<div className="workspace-empty csv-jobs-empty"><h2>No CSV import jobs yet</h2><p>Completed and running CSV Lead Batch jobs will appear here.</p></div>
+				) : null} */}
+			</section>
+			: null}
+			
+			{editingRow && (
+				<div className="csv-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setEditingRow(null); }}>
+					<section className="csv-edit-modal" role="dialog" aria-modal="true" aria-labelledby="csv-edit-title">
+						<header><h2 id="csv-edit-title">Edit preview row {editingRow.id}</h2></header>
+						<div className="csv-edit-fields">
+							{headers.map((header) => <label key={header}>{header}<textarea rows={2} value={editFields[header] ?? ""} onChange={(event) => setEditFields((current) => ({ ...current, [header]: event.target.value }))} /></label>)}
+						</div>
+						<footer>
+							<button type="button" className="workspace-button" onClick={() => setEditingRow(null)}>Cancel</button>
+							<button type="button" className="workspace-button workspace-button-primary" onClick={saveEditedRow}>Save</button>
+						</footer>
+					</section>
+				</div>
+			)}
 		</WorkspacePage>
 	);
 }
@@ -520,8 +712,6 @@ export function StickyNotesPage() {
 
 const KANBAN_STATUSES = ["New", "Contacted", "Engaged", "Unqualified"];
 const DATE_FILTERS = ["All time", "This week", "Last week", "This month", "Last month", "This year", "Last year"];
-const CSV_PREVIEW_PAGE_SIZE = 5;
-
 function matchesDateFilter(value: string, filter: string): boolean {
 	if (filter === "All time" || !value) return true;
 	const date = new Date(value);
