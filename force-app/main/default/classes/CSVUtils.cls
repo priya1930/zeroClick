@@ -29,7 +29,12 @@ public class CSVUtils {
                     String c = line.substring(i, i+1);
 
                     if (c == '"') {			 
-                        quote = !quote;		  //quote = True		
+                        if (quote && i + 1 < line.length() && line.substring(i + 1, i + 2) == '"') {
+                            cur += '"';
+                            i++;
+                        } else {
+                            quote = !quote;
+                        }
                   	}
                 	else if (c == ',' && !quote) {
                         out.add(cur);

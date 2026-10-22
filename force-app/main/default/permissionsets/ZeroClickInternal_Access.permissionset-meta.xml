@@ -4,6 +4,10 @@
         <application>ZeroClickInternal</application>
         <visible>true</visible>
     </applicationVisibilities>
+    <classAccesses>
+        <apexClass>CSVImportRestController</apexClass>
+        <enabled>true</enabled>
+    </classAccesses>
     <hasActivationRequired>false</hasActivationRequired>
     <label>ZeroClickInternal Access</label>
     <userPermissions>

@@ -12,6 +12,9 @@
 // **/
 @isTest
 private class CSVImportControllerTest {
+    private static void allowImportForTest() {
+        CSVImportController.bypassImportPermissionCheckForTest = true;
+    }
  
     // Helper to create a CSV body with a header row and respective N data rows
     	private static String buildCsv(Integer numDataRows) {
@@ -28,6 +31,7 @@ private class CSVImportControllerTest {
     // **/
     @isTest
     static void testImportCSV_Success() {
+        allowImportForTest();
         
         //Arrange
         String csv = buildCsv(2);
@@ -46,6 +50,7 @@ private class CSVImportControllerTest {
     // **/
     @isTest
     static void testImportCSV_SuccessWithOnlyHeaderRow() {
+       allowImportForTest();
       
        //Arrange
         String csv = 'FirstName,LastName,Company,Email';
@@ -64,6 +69,7 @@ private class CSVImportControllerTest {
     // **/
     @isTest
     static void testImportCSV_BlankCSV_ThrowsException() {
+        allowImportForTest();
         Boolean exceptionThrown = false;
         try {
             CSVImportController.importCSV('');
@@ -83,6 +89,7 @@ private class CSVImportControllerTest {
     // **/
     @isTest
     static void testImportCSV_NullCSV_ThrowsException() {
+        allowImportForTest();
         Boolean exceptionThrown = false;
         try {
             CSVImportController.importCSV(null);
@@ -99,6 +106,7 @@ private class CSVImportControllerTest {
     // **/
     @isTest
     static void testImportCSV_WhitespaceOnlyCSV_ThrowsException() {
+        allowImportForTest();
         Boolean exceptionThrown = false;
         try {
             CSVImportController.importCSV('   \n   \n  ');
@@ -115,6 +123,7 @@ private class CSVImportControllerTest {
     // **/
     @isTest
     static void testImportCSV_ExceedsMaxRows_ThrowsException() {
+        allowImportForTest();
     
         //Arrange
         String csv = buildCsv(50001);
@@ -135,6 +144,7 @@ private class CSVImportControllerTest {
     // **/
     @isTest
     static void testGetBatchStatusReturnsCorrectJob() {
+        allowImportForTest();
         
         //Arrange
         String csv = buildCsv(1);
@@ -156,6 +166,7 @@ private class CSVImportControllerTest {
     // **/
     @isTest
     static void testGetApexJobData_ReturnsJobs() {
+        allowImportForTest();
         
         //Arrange
         String csv = buildCsv(1);
