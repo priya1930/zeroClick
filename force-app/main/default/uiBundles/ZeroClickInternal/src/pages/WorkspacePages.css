@@ -9,15 +9,6 @@
 	margin-bottom: 30px;
 }
 
-.workspace-eyebrow {
-	margin: 0 0 8px;
-	color: #1686ed;
-	font-size: 12px;
-	font-weight: 700;
-	letter-spacing: 0.09em;
-	text-transform: uppercase;
-}
-
 .workspace-heading h1 {
 	margin: 0;
 	font-size: clamp(26px, 3vw, 34px);
@@ -560,13 +551,11 @@
 	border-radius: 10px;
 	background: #fff;
 	box-shadow: 0 4px 12px rgb(21 44 76 / 4%);
-	cursor: grab;
 }
 
-.kanban-lead-card a {
-	color: #087be0;
+.kanban-lead-card p {
 	font-size: 13px;
-	font-weight: 650;
+	/* font-weight: 650; */
 	text-decoration: none;
 	overflow-wrap: anywhere;
 }
@@ -576,7 +565,7 @@
 .kanban-lead-card a + a {
 	margin: 0;
 	color: #68778b;
-	font-size: 12px;
+	font-size: 12px;overflow-wrap: anywhere;
 }
 
 .kanban-lead-card select {

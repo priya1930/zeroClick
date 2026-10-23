@@ -6,7 +6,8 @@ export const LEAD_COLUMNS: LeadColumn[] = [
 	{ apiName: "Email", label: "Email" },
 	{ apiName: "Phone", label: "Phone" },
 	{ apiName: "Status", label: "Status" },
-	{ apiName: "LeadSource", label: "Lead Source" },
+	// { apiName: "LeadSource", label: "Lead Source" },
+	{ apiName: "LeadScore__c", label: "Lead Score" },
 	{ apiName: "Country", label: "Country" },
 ];
 
