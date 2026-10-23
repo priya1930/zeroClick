@@ -35,6 +35,8 @@ type LeadRecord = {
 	Status: GraphField<string>;
 	LeadSource: GraphField<string>;
 	CreatedDate: GraphField<string>;
+	LeadScore__c: GraphField<number>;
+	Lead_Score__c: GraphField<number>;
 };
 type TaskApiRecord = {
 	Id: string;
@@ -54,6 +56,8 @@ type Lead = {
 	status: string;
 	leadSource: string;
 	createdDate: string;
+	LeadScore__c: number;
+	Lead_Score__c: number;
 };
 type Note = {
 	id: string;
@@ -80,6 +84,9 @@ const LEADS_QUERY = `
 							Status { value }
 							LeadSource { value }
 							CreatedDate { value }
+							LeadScore__c { value }
+                            Lead_Score__c { value } 
+
 						}
 					}
 					pageInfo { endCursor hasNextPage }
@@ -124,6 +131,8 @@ function asLead(record: LeadRecord): Lead {
 		status: fieldValue(record.Status) ?? "",
 		leadSource: fieldValue(record.LeadSource) ?? "",
 		createdDate: fieldValue(record.CreatedDate) ?? "",
+		LeadScore__c: fieldValue(record.LeadScore__c) ?? 0,
+		Lead_Score__c: fieldValue(record.Lead_Score__c) ?? 0,
 	};
 }
 
@@ -151,9 +160,8 @@ function WorkspacePage({
 	return (
 		<main className="workspace-page">
 			<header className="workspace-heading">
-				{/* <p className="workspace-eyebrow">ZeroClick workspace</p> */}
 				<h1>{title}</h1>
-				{/* <p>{description}</p> */}
+				<p>{description}</p>
 			</header>
 			{children}
 		</main>
@@ -165,7 +173,7 @@ function PageError({ message, onRetry }: { message: string; onRetry?: () => void
 
 		<div>
 			something went wrong ::
-			 {/* {message} */}
+			{/* {message} */}
 		</div>
 		// <div className="workspace-error" role="alert">
 		// 	<AlertCircle size={20} aria-hidden="true" />
@@ -243,6 +251,9 @@ export function CsvUploadPage() {
 		setIsLoadingJobs(true);
 		void loadJobs();
 	}
+	useEffect(() => {
+		if (!canImport || runningJobIds.length === 0) return;
+	}, [canImport, runningJobIds]);
 
 	useEffect(() => { void checkPermission(); }, [checkPermission]);
 
@@ -408,7 +419,7 @@ export function CsvUploadPage() {
 				</div>
 				{error && <PageError message={error} />}
 				{/* {importMessage && <p className="workspace-success" role="status"><Check size={16} />{importMessage}</p>} */}
-				{importMessage && <p><Check size={16} />{importMessage}</p>}
+				{importMessage && <p>{importMessage}</p>}
 				{!fileName && (
 					<>
 						<label
@@ -446,7 +457,6 @@ export function CsvUploadPage() {
 								</div>
 							</div>
 						)}
-						<p className="workspace-muted">CSV fields may contain commas and escaped double quotes. Embedded line breaks are previewable but unsupported by the existing batch importer.</p>
 					</>
 				)}
 				{fileName && <p className="workspace-selection">{fileName} · {rows.length.toLocaleString()} records</p>}
@@ -484,56 +494,71 @@ export function CsvUploadPage() {
 					</>
 				)}
 			</section>
-			{jobs.length ? 
-			<section className="workspace-card csv-jobs-card">
 
-				
+			{jobs.length > 0 ? (
+				<section className="workspace-card csv-jobs-card">
+					{jobsError && <PageError message={jobsError} onRetry={refreshJobs} />}
 					<div className="workspace-table-wrap">
 						<table className="workspace-table csv-jobs-table">
-							<thead><tr><th>Job ID</th><th>Status</th><th>Processed records</th><th>Total records</th><th>Errors</th><th>Created By</th><th>Created Date</th><th>Completed Date</th><th>Progress</th></tr></thead>
-							<tbody>{jobs.map((job) => {
-								const progress = job.status === "Completed" ? 100
-									: job.total > 0 ? Math.min(100, Math.round((job.processed / job.total) * 100))
-										: 0;
-								return <tr key={job.jobId}>
-									<td>{job.jobId}</td><td>{job.status}</td><td>{job.processed}</td><td>{job.total}</td><td>{job.errors}</td>
-									<td>{job.createdByName || "—"}</td><td>{job.createdDate ? new Date(job.createdDate).toLocaleString() : "—"}</td>
-									<td>{job.completedDate ? new Date(job.completedDate).toLocaleString() : "—"}</td>
-									<td><Progress value={progress} label={`${progress}%`} /></td>
-								</tr>;
-							})}</tbody>
-						</table>
-					</div> 
-				{/* <div className="workspace-section-heading">
-					<div><h2>Batch job history</h2><p className="workspace-muted">Recent CSV Lead Batch jobs from Salesforce.</p></div>
-					<button type="button" className="workspace-icon-button" aria-label="Refresh batch job history" disabled={isLoadingJobs} onClick={refreshJobs}><RefreshCw size={16} /></button>
-				</div>
-				{jobsError && <PageError message={jobsError} onRetry={refreshJobs} />}
-				{isLoadingJobs && jobs.length === 0 ? (
-					<div className="workspace-state" role="status"><LoaderCircle className="workspace-spin" size={18} /> Loading batch job history…</div>
-				) : jobs.length ? (
-					<div className="workspace-table-wrap">
-						<table className="workspace-table csv-jobs-table">
-							<thead><tr><th>Job ID</th><th>Status</th><th>Processed records</th><th>Total records</th><th>Errors</th><th>Created By</th><th>Created Date</th><th>Completed Date</th><th>Progress</th></tr></thead>
-							<tbody>{jobs.map((job) => {
-								const progress = job.status === "Completed" ? 100
-									: job.total > 0 ? Math.min(100, Math.round((job.processed / job.total) * 100))
-										: 0;
-								return <tr key={job.jobId}>
-									<td>{job.jobId}</td><td>{job.status}</td><td>{job.processed}</td><td>{job.total}</td><td>{job.errors}</td>
-									<td>{job.createdByName || "—"}</td><td>{job.createdDate ? new Date(job.createdDate).toLocaleString() : "—"}</td>
-									<td>{job.completedDate ? new Date(job.completedDate).toLocaleString() : "—"}</td>
-									<td><Progress value={progress} label={`${progress}%`} /></td>
-								</tr>;
-							})}</tbody>
+							<thead>
+								<tr>
+									<th>Job ID</th>
+									<th>Status</th>
+									<th>Processed records</th>
+									<th>Total records</th>
+									<th>Errors</th>
+									<th>Created By</th>
+									<th>Created Date</th>
+									<th>Completed Date</th>
+									<th>Progress</th>
+								</tr>
+							</thead>
+
+							<tbody>
+								{jobs.slice(0, 1).map((job) => {
+									const progress = job.status === "Completed"
+										? 100
+										: job.total > 0
+											? Math.min(
+												100,
+												Math.round((job.processed / job.total) * 100)
+											)
+											: 0;
+
+									return (
+										<tr key={job.jobId}>
+											<td>{job.jobId}</td>
+											<td>{job.status}</td>
+											<td>{job.processed}</td>
+											<td>{job.total}</td>
+											<td>{job.errors}</td>
+											<td>{job.createdByName || "—"}</td>
+											<td>
+												{job.createdDate
+													? new Date(job.createdDate).toLocaleString()
+													: "—"}
+											</td>
+											<td>
+												{job.completedDate
+													? new Date(job.completedDate).toLocaleString()
+													: "—"}
+											</td>
+											<td>
+												<Progress
+													value={progress}
+													label={`${progress}%`}
+												/>
+											</td>
+										</tr>
+									);
+								})}
+							</tbody>
 						</table>
 					</div>
-				) : !jobsError ? (
-					<div className="workspace-empty csv-jobs-empty"><h2>No CSV import jobs yet</h2><p>Completed and running CSV Lead Batch jobs will appear here.</p></div>
-				) : null} */}
-			</section>
-			: null}
-			
+				</section>
+			) : null}
+
+
 			{editingRow && (
 				<div className="csv-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setEditingRow(null); }}>
 					<section className="csv-edit-modal" role="dialog" aria-modal="true" aria-labelledby="csv-edit-title">
@@ -782,45 +807,46 @@ export function KanbanPage() {
 	}
 
 	return (
-
-	    <div>Kanban Page</div>
-		// <WorkspacePage title="Kanban View" description="Search, filter, and move leads through their Salesforce statuses.">
-		// 	<div className="kanban-toolbar">
-		// 		<input type="search" aria-label="Search leads" placeholder="Search leads…" value={search} onChange={(event) => setSearch(event.target.value)} />
-		// 		<select aria-label="Filter leads by date" value={dateFilter} onChange={(event) => setDateFilter(event.target.value)}>{DATE_FILTERS.map((option) => <option key={option}>{option}</option>)}</select>
-		// 		<button className="workspace-icon-button" type="button" aria-label="Refresh leads" onClick={() => void loadLeads()}><RefreshCw size={17} /></button>
-		// 	</div>
-		// 	{error && <PageError message={error} onRetry={() => void loadLeads()} />}
-		// 	{loading ? <p className="workspace-state" role="status">Loading Salesforce leads…</p> : (
-		// 		<div className="kanban-board">
-		// 			{KANBAN_STATUSES.map((status) => {
-		// 				const columnLeads = filteredLeads.filter((lead) => lead.status === status);
-		// 				return (
-		// 					<section className="kanban-column" key={status} onDragOver={(event) => event.preventDefault()} onDrop={(event) => handleDrop(event, status)}>
-		// 						<div className="kanban-column-heading"><h2>{status}</h2><span>{columnLeads.length}</span></div>
-		// 						{columnLeads.map((lead) => (
-		// 							<article className="kanban-lead-card" key={lead.id} draggable onDragStart={(event) => event.dataTransfer.setData("text/plain", lead.id)}>
-		// 								<a href={`/lightning/r/Lead/${lead.id}/view`} target="_blank" rel="noreferrer">{lead.name || "Unnamed Lead"}</a>
-		// 								<p>{lead.company || "No company"}</p>
-		// 								{lead.email && <a href={`mailto:${lead.email}`}>{lead.email}</a>}
-		// 								<label>Move to<select aria-label={`Change status for ${lead.name}`} value={lead.status} onChange={(event) => void moveLead(lead, event.target.value)}>{KANBAN_STATUSES.map((option) => <option key={option}>{option}</option>)}</select></label>
-		// 							</article>
-		// 						))}
-		// 						{columnLeads.length === 0 && <p className="kanban-empty">No leads in this stage.</p>}
-		// 					</section>
-		// 				);
-		// 			})}
-		// 		</div>
-		// 	)}
-		// </WorkspacePage>
+		<WorkspacePage title="Kanban View" description="Search, filter, and move leads through their Salesforce statuses.">
+			<div className="kanban-toolbar">
+				<input type="search" aria-label="Search leads" placeholder="Search leads…" value={search} onChange={(event) => setSearch(event.target.value)} />
+				<select aria-label="Filter leads by date" value={dateFilter} onChange={(event) => setDateFilter(event.target.value)}>{DATE_FILTERS.map((option) => <option key={option}>{option}</option>)}</select>
+				{/* <button className="workspace-icon-button" type="button" aria-label="Refresh leads" onClick={() => void loadLeads()}><RefreshCw size={17} /></button> */}
+			</div>
+			{error && <PageError message={error} onRetry={() => void loadLeads()} />}
+			{loading ? <p className="workspace-state" role="status">Loading Salesforce leads…</p> : (
+				<div className="kanban-board">
+					{KANBAN_STATUSES.map((status) => {
+						const columnLeads = filteredLeads.filter((lead) => lead.status === status);
+						return (
+							<section className="kanban-column" key={status} onDragOver={(event) => event.preventDefault()} onDrop={(event) => handleDrop(event, status)}>
+								<div className="kanban-column-heading"><h2>{status}</h2><span>{columnLeads.length}</span></div>
+								{columnLeads.map((lead) => (
+									<div className="kanban-lead-card" key={lead.id} draggable onDragStart={(event) => event.dataTransfer.setData("text/plain", lead.id)}>
+										<a href={`/lightning/r/Lead/${lead.id}/view`} target="_blank" rel="noreferrer">{lead.name || "Unnamed Lead"}</a>
+										<p><b>Company:</b>{lead.company || "No company"}</p>
+										{lead.email && <p>	<b>Email: </b>{lead.email}</p>}
+										{lead.phone && <p><b>Phone: </b>{lead.phone}</p>}
+										{/* {lead.status && <span className="kanban-lead-status">{lead.status}</span>} */}
+										{lead.leadSource && <p><b>lead Source: </b>{lead.leadSource}</p>}
+										{lead.LeadScore__c !== undefined && <p><b>Lead Score: </b>{lead.LeadScore__c}</p>}
+									</div>
+								))}
+								{columnLeads.length === 0 && <p className="kanban-empty">No leads in this stage.</p>}
+							</section>
+						);
+					})}
+				</div>
+			)}
+		</WorkspacePage>
 	);
 }
 
 export function IntegrationsPage() {
 	return (
-         <div>
+		<div>
 			integrations page
-		 </div>
+		</div>
 		// <WorkspacePage title="Integrations" description="Manage external CRM connections for your ZeroClick workspace.">
 		// 	<section className="workspace-card integration-limitation">
 		// 		<div className="integration-mark" aria-hidden="true">↗</div>
@@ -864,7 +890,7 @@ export function ProfilePage() {
 			const me = await uiApiRequest<{ id?: string }>("chatter/users/me", "GET");
 			if (!me.id) throw new Error("Salesforce did not return the current user id.");
 			const record = await uiApiRequest<{ fields?: Record<string, { value?: unknown }> }>(
-				`ui-api/records/${encodeURIComponent(me.id)}?fields=${encodeURIComponent("User.Name,User.Title,User.Department,User.Email,User.Country,User.ManagerId,User.LinkedIn__c,User.Designation__c,User.UserId__c,User.Startworkinghours__c,User.Endingworkinghours__c")}`,
+				`ui-api/records/${encodeURIComponent(me.id)}?fields=${encodeURIComponent("User.Name,User.Title,User.Department,User.Email,User.Country,User.ManagerId,User.LinkedIn__c,User.Designation__c,User.UserId__c,User.Startworkinghours__c,User.Endingworkinghours__c,User.LeadScore__c,User.Lead_Score__c")}`,
 				"GET"
 			);
 			const fields = record.fields ?? {};
@@ -1100,9 +1126,9 @@ export function SettingsPage() {
 						<div className="lead-fieldset-panel"
 							onDragOver={(event) => event.preventDefault()}
 							onDrop={handleDropAvailable}>
-							<h3>Available Fields 
+							<h3>Available Fields
 								{/* <span>{available.length}</span> */}
-								</h3>
+							</h3>
 							<div className="lead-fieldset-list">
 								{available.map((field) => (
 									<div key={field.apiName} className="lead-fieldset-item" draggable
