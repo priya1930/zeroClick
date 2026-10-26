@@ -44,10 +44,59 @@ export async function uiApiRequest<T>(
 			body: body === undefined ? undefined : JSON.stringify(body),
 		}
 	);
-	const responseBody = response.status === 204 ? null : await response.json().catch(() => null);
+	let responseBody: unknown = null;
+	if (response.status !== 204) {
+		try {
+			responseBody = await response.json();
+		} catch {
+			if (response.ok) {
+				throw new Error(`Salesforce returned an invalid response (${response.status}).`);
+			}
+		}
+	}
 
 	if (!response.ok) {
 		throw new Error(getErrorMessage(responseBody, `Salesforce request failed (${response.status}).`));
+	}
+
+	if (method === "GET" && responseBody === null) {
+		throw new Error(`Salesforce returned an empty response for GET (${response.status}).`);
+	}
+
+	return responseBody as T;
+}
+
+export async function taskRestRequest<T>(
+	path: string,
+	method: "GET" | "POST" | "PATCH" | "DELETE",
+	body?: unknown
+): Promise<T> {
+	const sdk = await createDataSDK();
+	if (!sdk.fetch) {
+		throw new Error("Authenticated Salesforce Apex REST is unavailable in this runtime.");
+	}
+
+	const response = await sdk.fetch(`/services/apexrest/react/tasks/${path.replace(/^\/+/, "")}`, {
+		method,
+		headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+		body: body === undefined ? undefined : JSON.stringify(body),
+	});
+	let responseBody: unknown = null;
+	if (response.status !== 204) {
+		try {
+			responseBody = await response.json();
+		} catch {
+			if (response.ok) {
+				throw new Error(`Salesforce Apex REST returned an invalid response (${response.status}).`);
+			}
+		}
+	}
+
+	if (!response.ok) {
+		throw new Error(getErrorMessage(responseBody, `Salesforce Apex REST request failed (${response.status}).`));
+	}
+	if (method === "GET" && responseBody === null) {
+		throw new Error(`Salesforce Apex REST returned an empty response (${response.status}).`);
 	}
 
 	return responseBody as T;

@@ -796,12 +796,7 @@ static void testGetAssignees() {
     );
 
     for (User userRecord : assignees) {
-
-        System.assertNotEquals(
-            'Standard User',
-            userRecord.Profile.Name,
-            'Standard User profile should not be returned'
-        );
+        System.assertEquals(true, userRecord.IsActive, 'Only active users should be returned');
 
         System.assertNotEquals(
             null,

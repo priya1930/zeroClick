@@ -84,13 +84,11 @@ public with sharing class TaskController {
     @AuraEnabled(cacheable=true)
     public static List<User> getAssignees() {
         return [
-            SELECT Id, Name, Profile.Name, Title, Department
+            SELECT Id, Name, Profile.Name, Title, Department, IsActive
             FROM User
-            WHERE Profile.Name != 'Standard User'
-            AND Profile.Name != null
-            AND IsActive = true
+            WHERE IsActive = true
             ORDER BY Name
-            LIMIT 50
+            LIMIT 200
         ];
     }
 
