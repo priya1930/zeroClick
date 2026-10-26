@@ -599,7 +599,7 @@
 	height: 26px;
 	place-items: center;
 	border-radius: 13px;
-	background: #fff;
+	background: #fff;	
 	color: #68778b;
 	font-size: 12px;
 }
@@ -806,23 +806,12 @@
 .note-card {
 	padding: 17px;
 	border: 1px solid #e3eaf2;
-	border-top: 4px solid #1686ed;
+	/* border-top: 4px solid #1686ed; */
 	border-radius: 12px;
 	background: #fff;
 	box-shadow: 0 8px 24px rgb(21 44 76 / 4%);
 }
 
-.note-card.note-priority-high {
-	border-top-color: #c0392b;
-}
-
-.note-card.note-priority-medium {
-	border-top-color: #dd7a01;
-}
-
-.note-card.note-priority-low {
-	border-top-color: #2e7d32;
-}
 
 .note-card-top,
 .note-card-meta {

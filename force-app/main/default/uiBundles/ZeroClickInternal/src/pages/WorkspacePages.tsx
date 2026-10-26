@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
-import { AlertCircle, Check, LoaderCircle, RefreshCw, Trash2, Upload } from "lucide-react";
+import { AlertCircle, Check, LoaderCircle, RefreshCw, Trash2, Upload, StickyNote, Plus } from "lucide-react";
 import { executeGraphQL } from "../api/graphqlClient";
 import {
 	CSV_PREVIEW_PAGE_SIZE,
@@ -18,7 +18,7 @@ import {
 	saveLeadColumns,
 	type LeadColumn,
 } from "../api/leadColumns";
-import { uiApiRequest } from "../api/salesforce";
+import { taskRestRequest, uiApiRequest } from "../api/salesforce";
 import "./WorkspacePages.css";
 
 type GraphField<T> = { value?: T | null } | null;
@@ -41,11 +41,21 @@ type LeadRecord = {
 type TaskApiRecord = {
 	Id: string;
 	Subject__c?: string | null;
+	subject__c?: string | null;
 	Description__c?: string | null;
+	description__c?: string | null;
 	ActivityDate?: string | null;
 	Status?: string | null;
 	Priority?: string | null;
 	OwnerId?: string | null;
+	Owner?: { Name?: string | null } | null;
+};
+type TaskApiResponse = { tasks?: TaskApiRecord[]; isAdmin?: boolean };
+type AssigneeApiRecord = {
+	Id: string;
+	Name: string;
+	Title?: string | null;
+	Department?: string | null;
 };
 type Lead = {
 	id: string;
@@ -67,6 +77,7 @@ type Note = {
 	status: string;
 	priority: string;
 	ownerId: string;
+	ownerName: string;
 };
 type Assignee = { id: string; name: string; title: string; department: string };
 const LEADS_QUERY = `
@@ -139,12 +150,13 @@ function asLead(record: LeadRecord): Lead {
 function asNote(record: TaskApiRecord): Note {
 	return {
 		id: record.Id,
-		title: record.Subject__c ?? "",
-		description: record.Description__c ?? "",
+		title: record.Subject__c ?? record.subject__c ?? "",
+		description: record.Description__c ?? record.description__c ?? "",
 		dueDate: record.ActivityDate ?? "",
 		status: record.Status ?? "Not Started",
 		priority: record.Priority ?? "Normal",
 		ownerId: record.OwnerId ?? "",
+		ownerName: record.Owner?.Name ?? "",
 	};
 }
 
@@ -171,18 +183,18 @@ function WorkspacePage({
 function PageError({ message, onRetry }: { message: string; onRetry?: () => void }) {
 	return (
 
-		<div>
-			something went wrong ::
-			{/* {message} */}
-		</div>
-		// <div className="workspace-error" role="alert">
-		// 	<AlertCircle size={20} aria-hidden="true" />
-		// 	<div>
-		// 		<strong>Unable to complete this request.</strong>
-		// 		<p>{message}</p>
-		// 		{onRetry && <button type="button" className="workspace-button" onClick={onRetry}>Try again</button>}
-		// 	</div>
+		// <div>
+		// 	something went wrong ::
+		// 	{/* {message} */}
 		// </div>
+		<div className="workspace-error" role="alert">
+			<AlertCircle size={20} aria-hidden="true" />
+			<div>
+				<strong>Unable to complete this request.</strong>
+				<p>{message}</p>
+				{onRetry && <button type="button" className="workspace-button" onClick={onRetry}>Try again</button>}
+			</div>
+		</div>
 	);
 }
 
@@ -581,6 +593,8 @@ export function StickyNotesPage() {
 	const [notes, setNotes] = useState<Note[]>([]);
 	const [assignees, setAssignees] = useState<Assignee[]>([]);
 	const [assigneeId, setAssigneeId] = useState("");
+	const [assigneesLoading, setAssigneesLoading] = useState(true);
+	const [assigneeError, setAssigneeError] = useState("");
 	const [editingId, setEditingId] = useState("");
 	const [title, setTitle] = useState("");
 	const [description, setDescription] = useState("");
@@ -595,20 +609,11 @@ export function StickyNotesPage() {
 		setLoading(true);
 		setError("");
 		try {
-			const me = await uiApiRequest<{ id?: string }>("chatter/users/me", "GET");
-			if (!me.id || !/^005[A-Za-z0-9]{12,15}$/.test(me.id)) {
-				throw new Error("Salesforce did not return a valid current user id.");
+			const response = await taskRestRequest<TaskApiResponse>("", "GET");
+			if (!Array.isArray(response.tasks)) {
+				throw new Error("Salesforce Apex REST returned no task list.");
 			}
-			const currentUser = await uiApiRequest<{
-				records?: { Profile?: { Name?: string } }[];
-			}>(`query?q=${encodeURIComponent(`SELECT Profile.Name FROM User WHERE Id = '${me.id}' LIMIT 1`)}`, "GET");
-			const isAdmin = currentUser.records?.[0]?.Profile?.Name === "System Administrator";
-			const where = isAdmin ? "" : ` WHERE OwnerId = '${me.id}'`;
-			const tasks = await uiApiRequest<{ records?: TaskApiRecord[] }>(
-				`query?q=${encodeURIComponent(`SELECT Id, Subject__c, Description__c, ActivityDate, Status, Priority, OwnerId FROM Task${where} ORDER BY CreatedDate DESC LIMIT 100`)}`,
-				"GET"
-			);
-			setNotes((tasks.records ?? []).map(asNote));
+			setNotes(response.tasks.map(asNote));
 		} catch (cause) {
 			setError(cause instanceof Error ? cause.message : "Unable to load tasks.");
 		} finally {
@@ -616,23 +621,34 @@ export function StickyNotesPage() {
 		}
 	}
 
+
 	async function loadAssignees() {
+		setAssigneesLoading(true);
+		setAssigneeError("");
 		try {
-			const soql = "SELECT Id, Name, Title, Department FROM User WHERE IsActive = true AND Profile.Name != 'Standard User' ORDER BY Name LIMIT 50";
-			const response = await uiApiRequest<{ records?: { Id: string; Name: string; Title?: string; Department?: string }[] }>(
-				`query?q=${encodeURIComponent(soql)}`,
-				"GET"
+			const users = await taskRestRequest<AssigneeApiRecord[]>("users", "GET");
+			if (!Array.isArray(users)) {
+				throw new Error("Salesforce returned no assignee records.");
+			}
+			setAssignees(
+				users.map((user) => ({
+					id: user.Id,
+					name: user.Name,
+					title: user.Title ?? "",
+					department: user.Department ?? "",
+				}))
 			);
-			setAssignees((response.records ?? []).map((user) => ({
-				id: user.Id,
-				name: user.Name,
-				title: user.Title ?? "",
-				department: user.Department ?? "",
-			})));
 		} catch (cause) {
-			setError(cause instanceof Error ? cause.message : "Unable to load task assignees.");
+			setAssigneeError(
+				cause instanceof Error
+					? cause.message
+					: "Unable to load task assignees."
+			);
+		} finally {
+			setAssigneesLoading(false);
 		}
 	}
+
 
 	useEffect(() => { void loadNotes(); void loadAssignees(); }, []);
 
@@ -641,18 +657,18 @@ export function StickyNotesPage() {
 		setSaving(true);
 		setError("");
 		try {
-			const fields = {
-				Subject__c: title,
-				Description__c: description,
-				ActivityDate: dueDate || null,
-				Status: status,
-				Priority: priority,
-				...(assigneeId ? { OwnerId: assigneeId } : {}),
+			const task = {
+				subject: title,
+				description,
+				activityDate: dueDate || null,
+				status,
+				priority,
+				assignTo: assigneeId || null,
 			};
 			if (editingId) {
-				await uiApiRequest(`ui-api/records/${encodeURIComponent(editingId)}`, "PATCH", { fields });
+				await taskRestRequest("", "PATCH", { taskId: editingId, ...task });
 			} else {
-				await uiApiRequest("ui-api/records", "POST", { apiName: "Task", fields });
+				await taskRestRequest("", "POST", task);
 			}
 			setTitle("");
 			setDescription("");
@@ -680,9 +696,7 @@ export function StickyNotesPage() {
 	async function changeStatus(note: Note, nextStatus: string) {
 		setError("");
 		try {
-			await uiApiRequest(`ui-api/records/${encodeURIComponent(note.id)}`, "PATCH", {
-				fields: { Status: nextStatus },
-			});
+			await taskRestRequest("", "PATCH", { taskId: note.id, status: nextStatus });
 			setNotes((current) => current.map((item) => item.id === note.id ? { ...item, status: nextStatus } : item));
 		} catch (cause) {
 			setError(cause instanceof Error ? cause.message : "Unable to update task status.");
@@ -692,7 +706,7 @@ export function StickyNotesPage() {
 	async function deleteNote(note: Note) {
 		if (!window.confirm(`Delete "${note.title}"?`)) return;
 		try {
-			await uiApiRequest(`ui-api/records/${encodeURIComponent(note.id)}`, "DELETE");
+			await taskRestRequest(`?taskId=${encodeURIComponent(note.id)}`, "DELETE");
 			setNotes((current) => current.filter((item) => item.id !== note.id));
 		} catch (cause) {
 			setError(cause instanceof Error ? cause.message : "Unable to delete the task.");
@@ -700,42 +714,75 @@ export function StickyNotesPage() {
 	}
 
 	return (
-		<div>sticky notes</div>
-		// <WorkspacePage title="Sticky Notes" description="Create and manage task notes, due dates, priorities, and statuses.">
-		// 	<form className="workspace-card note-form" onSubmit={(event) => void saveNote(event)}>
-		// 		<div className="workspace-section-heading"><div><h2>{editingId ? "Edit note" : "Create a note"}</h2><p className="workspace-muted">Notes are stored as Salesforce Tasks.</p></div><StickyNote size={21} /></div>
-		// 		<label>Title<input required maxLength={80} value={title} onChange={(event) => setTitle(event.target.value)} /></label>
-		// 		<label>Description<textarea maxLength={500} rows={3} value={description} onChange={(event) => setDescription(event.target.value)} /></label>
-		// 		<div className="workspace-form-row">
-		// 			<label>Due date<input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} /></label>
-		// 			<label>Priority<select value={priority} onChange={(event) => setPriority(event.target.value)}><option>High</option><option>Medium</option><option>Normal</option><option>Low</option></select></label>
-		// 			<label>Status<select value={status} onChange={(event) => setStatus(event.target.value)}><option>Not Started</option><option>In Progress</option><option>Waiting on someone</option><option>Complete</option></select></label>
-		// 		</div>
-		// 		<label>Assign to<select value={assigneeId} onChange={(event) => setAssigneeId(event.target.value)}><option value="">Current user</option>{assignees.map((assignee) => <option key={assignee.id} value={assignee.id}>{assignee.name}{assignee.title ? ` · ${assignee.title}` : assignee.department ? ` · ${assignee.department}` : ""}</option>)}</select></label>
-		// 		<div className="workspace-form-actions">
-		// 			{editingId && <button className="workspace-button" type="button" onClick={() => { setEditingId(""); setTitle(""); setDescription(""); setDueDate(""); setAssigneeId(""); }}>Cancel edit</button>}
-		// 			<button className="workspace-button workspace-button-primary" type="submit" disabled={saving}>{saving ? <LoaderCircle className="workspace-spin" size={16} /> : editingId ? <Check size={16} /> : <Plus size={16} />}{editingId ? "Save changes" : "Create note"}</button>
-		// 		</div>
-		// 	</form>
-		// 	{error && <PageError message={error} onRetry={() => void loadNotes()} />}
-		// 	{loading ? <p className="workspace-state" role="status">Loading Salesforce tasks…</p> : (
-		// 		<div className="note-grid">
-		// 			{notes.map((note) => (
-		// 				<article className={`note-card note-priority-${note.priority.toLowerCase()}`} key={note.id}>
-		// 					<div className="note-card-top"><span className="note-priority">{note.priority}</span><div className="note-card-actions"><button className="workspace-icon-button" type="button" aria-label={`Edit ${note.title}`} onClick={() => editNote(note)}><StickyNote size={15} /></button><button className="workspace-icon-button" type="button" aria-label={`Delete ${note.title}`} onClick={() => void deleteNote(note)}><Trash2 size={16} /></button></div></div>
-		// 					<h2>{note.title || "Untitled note"}</h2>
-		// 					<p>{note.description || "No description."}</p>
-		// 					<div className="note-card-meta">{note.dueDate && <span>Due {note.dueDate}</span>}<select aria-label={`Status for ${note.title}`} value={note.status} onChange={(event) => void changeStatus(note, event.target.value)}><option>Not Started</option><option>In Progress</option><option>Waiting on someone</option><option>Complete</option></select></div>
-		// 				</article>
-		// 			))}
-		// 			{notes.length === 0 && <div className="workspace-empty"><div className="workspace-empty-icon"><StickyNote size={24} /></div><h2>No tasks yet</h2><p>Create a note to track follow-ups and ideas.</p></div>}
-		// 		</div>
-		// 	)}
-		// </WorkspacePage>
+		<WorkspacePage title="Sticky Notes" description="Create and manage task notes, due dates, priorities, and statuses.">
+			<form className="workspace-card note-form" onSubmit={(event) => void saveNote(event)}>
+				<div className="workspace-section-heading"><div><h2>{editingId ? "Edit note" : "Create a note"}</h2></div><StickyNote size={21} /></div>
+				<label>Title<input required maxLength={80} value={title} onChange={(event) => setTitle(event.target.value)} /></label>
+				<label>Description<textarea maxLength={500} rows={3} value={description} onChange={(event) => setDescription(event.target.value)} /></label>
+				<div className="workspace-form-row">
+					<label>Due date<input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} /></label>
+					<label>Priority<select value={priority} onChange={(event) => setPriority(event.target.value)}><option>High</option><option>Medium</option><option>Normal</option><option>Low</option></select></label>
+					<label>Status<select value={status} onChange={(event) => setStatus(event.target.value)}><option>Not Started</option><option>In Progress</option><option>Waiting on someone</option><option>Complete</option></select></label>
+				</div>
+
+				<label>
+					Assign to
+					<select
+						value={assigneeId}
+						onChange={(event) => setAssigneeId(event.target.value)}
+						disabled={assigneesLoading || assignees.length === 0}
+					>
+						<option value="">
+							{assigneesLoading
+								? "Loading users…"
+								: assigneeError
+									? "Unable to load users"
+									: assignees.length > 0
+										? "Current user"
+										: "No users available"}
+						</option>
+
+						{assignees.map((assignee) => (
+							<option key={assignee.id} value={assignee.id}>
+								{assignee.name}
+								{assignee.title
+									? ` · ${assignee.title}`
+									: assignee.department
+										? ` · ${assignee.department}`
+										: ""}
+							</option>
+						))}
+					</select>
+				</label>
+				{assigneeError && <p className="workspace-muted" role="alert">Unable to load assignees: {assigneeError}</p>}
+
+				<div className="workspace-form-actions">
+					{editingId && <button className="workspace-button" type="button" onClick={() => { setEditingId(""); setTitle(""); setDescription(""); setDueDate(""); setAssigneeId(""); }}>Cancel edit</button>}
+					<button className="workspace-button workspace-button-primary" type="submit" disabled={saving}>{saving ? <LoaderCircle className="workspace-spin" size={16} /> : editingId ? <Check size={16} /> : <Plus size={16} />}{editingId ? "Save changes" : "Create note"}</button>
+				</div>
+			</form>
+			{error && <PageError message={error} onRetry={() => void loadNotes()} />}
+			{loading ? <p className="workspace-state" role="status">Loading Salesforce tasks…</p> : (
+				<div className="note-grid">
+					{notes.map((note) => (
+						<article className={`note-card note-priority-${note.priority.toLowerCase()}`} key={note.id}>
+							<div className="note-card-top"><span className="note-priority">{note.priority}</span><div className="note-card-actions">
+
+								<button className="workspace-icon-button" type="button" aria-label={`Delete ${note.title}`} onClick={() => void deleteNote(note)}><Trash2 size={16} /></button></div></div>
+							<h2>{note.title || "Untitled note"}</h2>
+							<p>{note.description || "No description."}</p>
+							<div className="note-card-meta">{note.dueDate && <span>Due {note.dueDate}</span>}{note.ownerName && <span>Assigned to {note.ownerName}</span>}<select aria-label={`Status for ${note.title}`} value={note.status} onChange={(event) => void changeStatus(note, event.target.value)}><option>Not Started</option><option>In Progress</option><option>Waiting on someone</option><option>Complete</option></select></div>
+						</article>
+					))}
+					{notes.length === 0 && <div className="workspace-empty"><div className="workspace-empty-icon"><StickyNote size={24} /></div><h2>No tasks yet</h2><p>Create a note to track follow-ups and ideas.</p></div>}
+				</div>
+			)}
+		</WorkspacePage>
 	);
 }
 
-const KANBAN_STATUSES = ["New", "Contacted", "Engaged", "Unqualified"];
+// const KANBAN_STATUSES = ["New", "Contacted", "Engaged", "Unqualified"];
+const KANBAN_STATUSES = ["Open", "Contacted", "Engaged", "Unqualified", "New"];
 const DATE_FILTERS = ["All time", "This week", "Last week", "This month", "Last month", "This year", "Last year"];
 function matchesDateFilter(value: string, filter: string): boolean {
 	if (filter === "All time" || !value) return true;
@@ -860,148 +907,78 @@ export function IntegrationsPage() {
 	);
 }
 
-type ProfileData = {
+type CurrentUserProfile = {
 	id: string;
 	name: string;
-	title: string;
-	department: string;
 	email: string;
-	country: string;
-	manager: string;
-	managerTitle: string;
-	designation: string;
-	employeeId: string;
-	address: string;
-	linkedIn: string;
-	workHours: string;
-	team: { id: string; name: string; title: string; department: string }[];
 };
 
-export function ProfilePage() {
-	const [profile, setProfile] = useState<ProfileData | null>(null);
-	const [activeTab, setActiveTab] = useState<"overview" | "contact" | "organisation">("overview");
-	const [loading, setLoading] = useState(true);
-	const [error, setError] = useState("");
-
-	async function loadProfile() {
-		setLoading(true);
-		setError("");
-		try {
-			const me = await uiApiRequest<{ id?: string }>("chatter/users/me", "GET");
-			if (!me.id) throw new Error("Salesforce did not return the current user id.");
-			const record = await uiApiRequest<{ fields?: Record<string, { value?: unknown }> }>(
-				`ui-api/records/${encodeURIComponent(me.id)}?fields=${encodeURIComponent("User.Name,User.Title,User.Department,User.Email,User.Country,User.ManagerId,User.LinkedIn__c,User.Designation__c,User.UserId__c,User.Startworkinghours__c,User.Endingworkinghours__c,User.LeadScore__c,User.Lead_Score__c")}`,
-				"GET"
-			);
-			const fields = record.fields ?? {};
-			const value = (name: string) => String(fields[name]?.value ?? "");
-			const managerId = value("ManagerId");
-			let manager = "";
-			let managerTitle = "";
-			let team: ProfileData["team"] = [];
-			if (managerId) {
-				const managerRecord = await uiApiRequest<{ fields?: Record<string, { value?: unknown }> }>(
-					`ui-api/records/${encodeURIComponent(managerId)}?fields=${encodeURIComponent("User.Name,User.Title")}`,
-					"GET"
-				);
-				manager = String(managerRecord.fields?.Name?.value ?? "");
-				managerTitle = String(managerRecord.fields?.Title?.value ?? "");
-				const query = `SELECT Id, Name, Title, Department FROM User WHERE ManagerId = '${managerId}' AND IsActive = true ORDER BY Name LIMIT 50`;
-				const teamResponse = await uiApiRequest<{
-					records?: { Id: string; Name: string; Title?: string; Department?: string }[];
-				}>(`query?q=${encodeURIComponent(query)}`, "GET");
-				team = (teamResponse.records ?? []).map((member) => ({
-					id: member.Id,
-					name: member.Name,
-					title: member.Title ?? "",
-					department: member.Department ?? "",
-				}));
+const CURRENT_USER_QUERY = `
+	query CurrentUserProfile {
+		uiapi {
+			currentUser {
+				Id
+				Name { value }
+				Email { value }
 			}
-			setProfile({
-				id: me.id,
-				name: value("Name"),
-				title: value("Title"),
-				department: value("Department"),
-				email: value("Email"),
-				country: value("Country"),
-				manager,
-				managerTitle,
-				designation: value("Designation__c"),
-				employeeId: value("UserId__c"),
-				address: "",
-				linkedIn: value("LinkedIn__c"),
-				workHours: [value("Startworkinghours__c"), value("Endingworkinghours__c")].filter(Boolean).join(" – "),
-				team,
-			});
-		} catch (cause) {
-			setError(cause instanceof Error ? cause.message : "Unable to load the current user profile.");
-		} finally {
-			setLoading(false);
 		}
+	}`;
+
+async function getCurrentUser(): Promise<CurrentUserProfile> {
+	const data = await executeGraphQL<{
+		uiapi?: {
+			currentUser?: {
+				Id?: string;
+				Name?: GraphField<string>;
+				Email?: GraphField<string>;
+			} | null;
+		} | null;
+	}, Record<string, never>>(CURRENT_USER_QUERY);
+	const user = data.uiapi?.currentUser;
+	if (!user?.Id) {
+		throw new Error("Salesforce did not return the logged-in user's profile.");
 	}
 
-	useEffect(() => { void loadProfile(); }, []);
+	return {
+		id: user.Id,
+		name: fieldValue(user.Name ?? null) ?? "",
+		email: fieldValue(user.Email ?? null) ?? "",
+	};
+}
+
+export function ProfilePage() {
+	const [user, setUser] = useState<CurrentUserProfile | null>(null);
+	const [error, setError] = useState("");
+	const [loading, setLoading] = useState(true);
+
+	useEffect(() => {
+		let cancelled = false;
+		getCurrentUser()
+			.then((currentUser) => {
+				if (!cancelled) setUser(currentUser);
+			})
+			.catch((cause: unknown) => {
+				if (!cancelled) {
+					setError(cause instanceof Error ? cause.message : "Unable to load user details.");
+				}
+			})
+			.finally(() => {
+				if (!cancelled) setLoading(false);
+			});
+		return () => { cancelled = true; };
+	}, []);
+
 	return (
-		<div>
-			profile page
-		</div>
-		// <WorkspacePage title="Profile" description="Your Salesforce agent profile and contact information.">
-		// 	{error && <PageError message={error} onRetry={() => void loadProfile()} />}
-		// 	{loading ? <p className="workspace-state" role="status">Loading your profile…</p> : profile && (
-		// 		<>
-		// 			<section className="workspace-card profile-card">
-		// 				<div className="profile-avatar" aria-hidden="true">{profile.name.slice(0, 1).toUpperCase() || "U"}</div>
-		// 				<div><h2>{profile.name || "Salesforce user"}</h2><p className="workspace-muted">{profile.title || "Workspace member"}{profile.department ? ` · ${profile.department}` : ""}</p></div>
-		// 				<a className="workspace-button" href={`/lightning/r/User/${profile.id}/view`} target="_blank" rel="noreferrer">Salesforce profile</a>
-		// 			</section>
-		// 			<nav className="profile-tabs" aria-label="Profile sections">
-		// 				{([
-		// 					["overview", "Profile Summary"],
-		// 					["contact", "Contact Details"],
-		// 					["organisation", "Organisation"],
-		// 				] as const).map(([tab, label]) => (
-		// 					<button key={tab} type="button" className={activeTab === tab ? "is-active" : ""} aria-current={activeTab === tab ? "page" : undefined} onClick={() => setActiveTab(tab)}>{label}</button>
-		// 				))}
-		// 			</nav>
-		// 			<section className="workspace-card profile-tab-content">
-		// 				{activeTab === "overview" && (
-		// 					<>
-		// 						<h2>Profile summary</h2>
-		// 						<dl className="profile-details">
-		// 							{profile.employeeId && <div><dt>Employee ID</dt><dd>{profile.employeeId}</dd></div>}
-		// 							{profile.designation && <div><dt>Designation</dt><dd>{profile.designation}</dd></div>}
-		// 							{profile.title && <div><dt>Job title</dt><dd>{profile.title}</dd></div>}
-		// 							{profile.department && <div><dt>Department</dt><dd>{profile.department}</dd></div>}
-		// 							{profile.manager && <div><dt>Manager</dt><dd>{profile.manager}{profile.managerTitle ? ` · ${profile.managerTitle}` : ""}</dd></div>}
-		// 							{profile.workHours && <div><dt>Work hours</dt><dd>{profile.workHours}</dd></div>}
-		// 						</dl>
-		// 					</>
-		// 				)}
-		// 				{activeTab === "contact" && (
-		// 					<>
-		// 						<h2>Contact details</h2>
-		// 						<dl className="profile-details">
-		// 							{profile.email && <div><dt>Email</dt><dd><a href={`mailto:${profile.email}`}>{profile.email}</a></dd></div>}
-		// 							{profile.country && <div><dt>Work location</dt><dd>{profile.country}</dd></div>}
-		// 							{profile.address && <div><dt>Business address</dt><dd>{profile.address}</dd></div>}
-		// 							{profile.linkedIn && <div><dt>LinkedIn</dt><dd><a href={profile.linkedIn} target="_blank" rel="noreferrer">{profile.linkedIn}</a></dd></div>}
-		// 						</dl>
-		// 					</>
-		// 				)}
-		// 				{activeTab === "organisation" && (
-		// 					<>
-		// 						<h2>Organisation</h2>
-		// 						{profile.manager && <div className="organization-manager"><strong>{profile.manager}</strong><span>{profile.managerTitle || "Manager"}</span></div>}
-		// 						<div className="organization-team">
-		// 							{profile.team.map((member) => <div className="organization-member" key={member.id}><strong>{member.name}</strong><span>{member.title || member.department || "Team member"}</span></div>)}
-		// 							{profile.team.length === 0 && <p className="workspace-muted">{profile.manager ? "No direct reports were returned for your manager." : "No manager or team information is available."}</p>}
-		// 						</div>
-		// 					</>
-		// 				)}
-		// 			</section>
-		// 		</>
-		// 	)}
-		// </WorkspacePage>
+		<WorkspacePage title="Profile" description="">
+			{loading ? <p className="workspace-state" role="status">Loading profile…</p> : error ? (
+				<PageError message={error} />
+			) : user ? (
+				<section className="workspace-card">
+					<h2>Welcome, {user.name || "Salesforce user"}</h2>
+					<p><strong>Email:</strong> {user.email || "No email address available."}</p>
+				</section>
+			) : null}
+		</WorkspacePage>
 	);
 }
 
@@ -1162,7 +1139,7 @@ export function SettingsPage() {
 								})}
 							</div>
 						</div>
-					</div>
+					</div>  
 				)}
 				<div className="workspace-form-actions">
 					<button type="button" className="workspace-button"
