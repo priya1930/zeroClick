@@ -1,12 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { CalendarDays, ChevronDown, Filter, MapPin, RotateCcw, UserRound, UsersRound, X } from "lucide-react";
-import ReactCountryFlag from "react-country-flag";
 import { uiApiRequest } from "../../api/salesforce";
+
+export { matchesRegion } from "./locationUtils";
+const CompanyLocationFilter = lazy(() => import("./CompanyLocationFilter"));
 
 const FILTERS = [
   { id: "company", label: "Company Location", icon: MapPin },
   { id: "industry", label: "Industry", icon: Filter },
-  { id: "funding", label: "Funding Stage", icon: Filter },
+  { id: "funding", label: "Revenue", icon: Filter },
   { id: "technology", label: "Technology", icon: Filter },
   { id: "people", label: "People", icon: UsersRound },
   { id: "owner", label: "Owner", icon: UserRound },
@@ -33,47 +35,11 @@ const REGION_OPTIONS = [
   "Africa & Middle East",
 ];
 
-const COUNTRY_REGION = {
-  "United States": "North America", Canada: "North America", Mexico: "North America",
-  Anguilla: "North America", "Antigua and Barbuda": "North America", Aruba: "North America",
-  Bahamas: "North America", Barbados: "North America", Belize: "North America",
-  Bermuda: "North America", "Cayman Islands": "North America", "Costa Rica": "North America",
-  Cuba: "North America", "Dominican Republic": "North America", "El Salvador": "North America",
-  Grenada: "North America", Guatemala: "North America", Haiti: "North America",
-  Honduras: "North America", Jamaica: "North America", Nicaragua: "North America",
-  Panama: "North America", "Saint Kitts and Nevis": "North America", "Saint Lucia": "North America",
-  "Saint Vincent and the Grenadines": "North America", "Trinidad and Tobago": "North America",
-  "Turks and Caicos Islands": "North America",
-  Argentina: "South America", Bolivia: "South America", Brazil: "South America",
-  Chile: "South America", Colombia: "South America", Ecuador: "South America",
-  "French Guiana": "South America", Guyana: "South America", Paraguay: "South America",
-  Peru: "South America", Suriname: "South America", Uruguay: "South America",
-  Venezuela: "South America",
-  Albania: "Europe", Andorra: "Europe", Austria: "Europe", Belarus: "Europe",
-  Belgium: "Europe", Bulgaria: "Europe", Croatia: "Europe", Cyprus: "Europe",
-  "Czech Republic": "Europe", Denmark: "Europe", Estonia: "Europe", Finland: "Europe",
-  France: "Europe", Germany: "Europe", Greece: "Europe", Hungary: "Europe",
-  Iceland: "Europe", Ireland: "Europe", Italy: "Europe", Netherlands: "Europe",
-  Norway: "Europe", Poland: "Europe", Portugal: "Europe", Romania: "Europe",
-  Spain: "Europe", Sweden: "Europe", Switzerland: "Europe", Ukraine: "Europe",
-  "United Kingdom": "Europe",
-  India: "Asia", China: "Asia", Japan: "Asia", Singapore: "Asia", Malaysia: "Asia",
-  Indonesia: "Asia", Thailand: "Asia", Vietnam: "Asia", "South Korea": "Asia",
-  Australia: "Oceania", "New Zealand": "Oceania",
-  "South Africa": "Africa & Middle East", Nigeria: "Africa & Middle East",
-  Kenya: "Africa & Middle East", Egypt: "Africa & Middle East",
-  "United Arab Emirates": "Africa & Middle East", "Saudi Arabia": "Africa & Middle East",
-};
-
 function normalized(value) {
   return String(value ?? "").trim().toLocaleLowerCase();
 }
 
-export function matchesRegion(country, region) {
-  return COUNTRY_REGION[country] === region;
-}
-
-function uniqueValues(leads, field) {
+export function uniqueValues(leads, field) {
   return [...new Set(leads.map((lead) => String(lead[field] ?? "").trim()).filter(Boolean))]
     .sort((a, b) => a.localeCompare(b));
 }
@@ -98,9 +64,10 @@ function presetRange(preset) {
       to = from;
       break;
     case "LAST_WEEK":
-      from = new Date(start);
-      from.setDate(from.getDate() - 7);
-      to = start;
+      to = new Date(start);
+      to.setDate(to.getDate() - to.getDay() - 1);
+      from = new Date(to);
+      from.setDate(from.getDate() - 6);
       break;
     case "THIS_MONTH":
       from = new Date(today.getFullYear(), today.getMonth(), 1);
@@ -125,29 +92,12 @@ function presetRange(preset) {
   return { type: preset, from: toDateInput(from), to: toDateInput(to) };
 }
 
-function countryFlagCode(country) {
-  const raw = String(country ?? "").trim();
-  if (/^[a-z]{2}$/i.test(raw)) return raw.toUpperCase();
-  const codeByName = {
-    "united states": "US", canada: "CA", mexico: "MX", brazil: "BR", argentina: "AR",
-    chile: "CL", colombia: "CO", peru: "PE", "united kingdom": "GB", france: "FR",
-    germany: "DE", italy: "IT", spain: "ES", portugal: "PT", netherlands: "NL",
-    switzerland: "CH", sweden: "SE", norway: "NO", denmark: "DK", finland: "FI",
-    ireland: "IE", poland: "PL", ukraine: "UA", india: "IN", china: "CN", japan: "JP",
-    singapore: "SG", malaysia: "MY", indonesia: "ID", thailand: "TH", vietnam: "VN",
-    australia: "AU", "new zealand": "NZ", "south africa": "ZA", nigeria: "NG",
-    egypt: "EG", "united arab emirates": "AE", "saudi arabia": "SA",
-    "south korea": "KR", israel: "IL",
-  };
-  return codeByName[raw.toLocaleLowerCase()] ?? "";
-}
-
 function emptyFilters() {
   return {
     categories: [],
     funding: [],
     technologies: [],
-    company: { region: "ALL", country: "", countryCode: "", states: [] },
+    company: { region: "ALL", continent: "", country: "", countryCode: "", states: [], cities: [] },
     people: { name: "" },
     owner: [],
     date: { type: "", from: "", to: "" },
@@ -162,11 +112,9 @@ export default function LeadFilters({ leads, onChange }) {
     categories: [],
     funding: [],
     technologies: [],
-    countries: [],
-    states: [],
     owners: [],
   });
-  const [countrySearch, setCountrySearch] = useState("");
+  const [optionsLoading, setOptionsLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const closeTimer = useRef(null);
 
@@ -174,6 +122,7 @@ export default function LeadFilters({ leads, onChange }) {
     let active = true;
 
     async function loadOptions() {
+      setLoadError("");
       try {
         const objectInfo = await uiApiRequest("ui-api/object-info/Lead", "GET");
         const recordTypeId = objectInfo.defaultRecordTypeId;
@@ -183,34 +132,81 @@ export default function LeadFilters({ leads, onChange }) {
           ["categories", "Industry"],
           ["funding", "Funding_Stage__c"],
           ["technologies", "Technology__c"],
-          ["countries", "CountryCode"],
-          ["states", "StateCode"],
         ];
         const optionErrors = [];
         const results = await Promise.all(picklistFields.map(async ([key, field]) => {
           try {
+            // const response = await uiApiRequest(
+            //   `ui-api/picklist-values/${encodeURIComponent(recordTypeId)}/Lead/${encodeURIComponent(field)}`,
+            //   "GET"
+            // );
+            // return [key, (response.values ?? []).map(({ label, value }) => ({ label, value }))];
+
+
             const response = await uiApiRequest(
-              `ui-api/picklist-values/${encodeURIComponent(recordTypeId)}/Lead/${encodeURIComponent(field)}`,
+              `ui-api/object-info/Lead/picklist-values/${encodeURIComponent(recordTypeId)}/${encodeURIComponent(field)}`,
               "GET"
             );
-            return [key, (response.values ?? []).map(({ label, value }) => ({ label, value }))];
+
+            console.log(`Picklist response for ${field}:`, response);
+
+            return [
+              key,
+              (response.values ?? []).map(({ label, value }) => ({
+                label,
+                value,
+              })),
+            ];
+
           } catch (cause) {
             optionErrors.push(`${field}: ${cause instanceof Error ? cause.message : "Unable to load options."}`);
             return [key, []];
           }
         }));
 
+        // let owners = [];
+        // let ownerLoadError = "";
+        // try {
+        //   const currentUser = await uiApiRequest("chatter/users/me", "GET");
+        //   if (currentUser.id) {
+        //     const soql = `SELECT Id, Name FROM User WHERE ManagerId = '${currentUser.id}' AND IsActive = true ORDER BY Name`;
+        //     const response = await uiApiRequest(`query?q=${encodeURIComponent(soql)}`, "GET");
+        //     owners = (response.records ?? []).map((user) => ({ label: user.Name, value: user.Id }));
+        //   }
+        // } catch (cause) {
+        //   ownerLoadError = cause instanceof Error ? cause.message : "Unable to load lead owners.";
+        // }
+
+
         let owners = [];
         let ownerLoadError = "";
+
         try {
-          const currentUser = await uiApiRequest("chatter/users/me", "GET");
-          if (currentUser.id) {
-            const soql = `SELECT Id, Name FROM User WHERE ManagerId = '${currentUser.id}' AND IsActive = true ORDER BY Name`;
-            const response = await uiApiRequest(`query?q=${encodeURIComponent(soql)}`, "GET");
-            owners = (response.records ?? []).map((user) => ({ label: user.Name, value: user.Id }));
+          const soql =
+            "SELECT Id, Name FROM User WHERE IsActive = true ORDER BY Name LIMIT 200";
+
+          const response = await uiApiRequest(
+            `query?q=${encodeURIComponent(soql)}`,
+            "GET"
+          );
+
+          console.log("Owner query response:", response);
+
+          if (!Array.isArray(response.records)) {
+            throw new Error("Owner query response does not contain a records array.");
           }
+
+          owners = response.records.map((user) => ({
+            label: user.Name,
+            value: user.Id,
+          }));
+
         } catch (cause) {
-          ownerLoadError = cause instanceof Error ? cause.message : "Unable to load lead owners.";
+          console.error("Error loading Owner options:", cause);
+          ownerLoadError =
+            cause instanceof Error
+              ? cause.message
+              : "Unable to load lead owners.";
         }
 
         if (active) {
@@ -225,6 +221,8 @@ export default function LeadFilters({ leads, onChange }) {
         if (active) {
           setLoadError(cause instanceof Error ? cause.message : "Unable to load filter options.");
         }
+      } finally {
+        if (active) setOptionsLoading(false);
       }
     }
 
@@ -242,32 +240,22 @@ export default function LeadFilters({ leads, onChange }) {
     technologies: [...new Set(leads.flatMap((lead) => String(lead.Technology__c ?? "").split(";")))]
       .map((value) => value.trim()).filter(Boolean).sort((a, b) => a.localeCompare(b))
       .map((value) => ({ label: value, value })),
-    countries: uniqueValues(leads, "Country").map((value) => ({ label: value, value })),
-    states: uniqueValues(leads, "State").map((value) => ({ label: value, value })),
   }), [leads]);
 
   const resolvedOptions = {
     categories: options.categories.length ? options.categories : leadDerived.categories,
     funding: options.funding.length ? options.funding : leadDerived.funding,
     technologies: options.technologies.length ? options.technologies : leadDerived.technologies,
-    countries: options.countries.length ? options.countries : leadDerived.countries,
-    states: options.states.length ? options.states : leadDerived.states,
     owners: options.owners,
   };
-
-  const filteredCountries = resolvedOptions.countries.filter(({ label, value }) =>
-    (!countrySearch || normalized(`${label} ${value}`).includes(normalized(countrySearch)))
-      && (filters.company.region === "ALL"
-        || COUNTRY_REGION[label] === filters.company.region
-        || COUNTRY_REGION[value] === filters.company.region)
-  );
 
   const selectedCount = filters.categories.length
     + filters.funding.length
     + filters.technologies.length
     + filters.owner.length
     + (filters.people.name.trim() ? 1 : 0)
-    + (filters.company.country || filters.company.region !== "ALL" || filters.company.states.length ? 1 : 0)
+    + (filters.company.continent || filters.company.country || filters.company.region !== "ALL"
+      || filters.company.states.length || filters.company.cities.length ? 1 : 0)
     + (filters.date.from && filters.date.to ? 1 : 0);
 
   function change(next) {
@@ -281,28 +269,19 @@ export default function LeadFilters({ leads, onChange }) {
     change({ ...filters, [key]: selected ? current.filter((item) => item !== value) : [...current, value] });
   }
 
-  function toggleState(value) {
-    const selectedStates = filters.company.states.includes(value)
-      ? filters.company.states.filter((item) => item !== value)
-      : [...filters.company.states, value];
-    change({ ...filters, company: { ...filters.company, states: selectedStates } });
-  }
-
-  function chooseCountry(value, label) {
-    const selected = filters.company.countryCode === value;
+  function chooseRegion(region) {
     change({
       ...filters,
       company: {
         ...filters.company,
-        country: selected ? "" : label,
-        countryCode: selected ? "" : value,
+        region,
+        continent: "",
+        country: "",
+        countryCode: "",
         states: [],
+        cities: [],
       },
     });
-  }
-
-  function chooseRegion(region) {
-    change({ ...filters, company: { ...filters.company, region, country: "", countryCode: "", states: [] } });
   }
 
   function changeDate(field, value) {
@@ -313,13 +292,50 @@ export default function LeadFilters({ leads, onChange }) {
   }
 
   function reset() {
-    setCountrySearch("");
     change(emptyFilters());
+  }
+
+  function clearActiveFilter() {
+    const defaults = emptyFilters();
+    const filterKeys = {
+      company: "company",
+      industry: "categories",
+      funding: "funding",
+      technology: "technologies",
+      people: "people",
+      owner: "owner",
+      date: "date",
+    };
+    const key = filterKeys[activeFilter];
+    if (key) change({ ...filters, [key]: defaults[key] });
+  }
+
+  function isFilterApplied(filterId) {
+    switch (filterId) {
+      case "company":
+        return Boolean(filters.company.continent || filters.company.country
+          || filters.company.region !== "ALL" || filters.company.states.length
+          || filters.company.cities.length);
+      case "industry":
+        return filters.categories.length > 0;
+      case "funding":
+        return filters.funding.length > 0;
+      case "technology":
+        return filters.technologies.length > 0;
+      case "people":
+        return Boolean(filters.people.name.trim());
+      case "owner":
+        return filters.owner.length > 0;
+      case "date":
+        return Boolean(filters.date.from && filters.date.to);
+      default:
+        return false;
+    }
   }
 
   function renderOptions(key, values) {
     if (values.length === 0) {
-      return <p className="lead-filter-empty">No options found in your Salesforce records.</p>;
+      return <p className="lead-filter-empty">No values are available for this filter.</p>;
     }
     return (
       <div className="lead-filter-options">
@@ -360,41 +376,12 @@ export default function LeadFilters({ leads, onChange }) {
                 </button>
               ))}
             </div>
-            <label className="lead-filter-label" htmlFor="lead-country-search">Country</label>
-            <input
-              id="lead-country-search"
-              type="search"
-              className="lead-filter-search"
-              placeholder="Search country..."
-              value={countrySearch}
-              onChange={(event) => setCountrySearch(event.target.value)}
-            />
-            <div className="lead-filter-country-grid">
-              {filteredCountries.map(({ label, value }) => (
-                <button
-                  key={value}
-                  type="button"
-                  className={`lead-filter-country${filters.company.countryCode === value ? " is-selected" : ""}`}
-                  aria-pressed={filters.company.countryCode === value}
-                  onClick={() => chooseCountry(value, label)}
-                >
-                  {(countryFlagCode(value) || countryFlagCode(label)) && <ReactCountryFlag countryCode={countryFlagCode(value) || countryFlagCode(label)} svg aria-hidden="true" />}
-                  <span>{label}</span>
-                </button>
-              ))}
-              {filteredCountries.length === 0 && <p className="lead-filter-empty">No countries match your search.</p>}
-            </div>
-            {filters.company.country && (
-              <>
-                <span className="lead-filter-label">States / Cities</span>
-                {renderOptionsForStates()}
-                {filters.company.states.length > 0 && (
-                  <div className="lead-filter-selected-list">
-                    Selected: {filters.company.states.join(", ")}
-                  </div>
-                )}
-              </>
-            )}
+            <Suspense fallback={<p className="lead-filter-empty" role="status">Loading location options…</p>}>
+              <CompanyLocationFilter
+                company={filters.company}
+                onChange={(company) => change({ ...filters, company })}
+              />
+            </Suspense>
           </div>
         );
       case "industry":
@@ -454,30 +441,6 @@ export default function LeadFilters({ leads, onChange }) {
     }
   }
 
-  function renderOptionsForStates() {
-    if (resolvedOptions.states.length === 0) {
-      return <p className="lead-filter-empty">No state/city options are available for this country.</p>;
-    }
-    return (
-      <div className="lead-filter-options">
-        {resolvedOptions.states.map(({ label, value }) => {
-          const selected = filters.company.states.includes(value);
-          return (
-            <button
-              key={value}
-              type="button"
-              className={`lead-filter-option${selected ? " is-selected" : ""}`}
-              aria-pressed={selected}
-              onClick={() => toggleState(value)}
-            >
-              {label}
-            </button>
-          );
-        })}
-      </div>
-    );
-  }
-
   return (
     <div
       className="lead-filters"
@@ -511,13 +474,7 @@ export default function LeadFilters({ leads, onChange }) {
           <div className="lead-filter-pills" role="tablist" aria-label="Filter categories">
             {FILTERS.map(({ id, label, icon: Icon }) => {
               const active = activeFilter === id;
-              const applied = id === "industry" ? filters.categories.length > 0
-                : id === "funding" ? filters.funding.length > 0
-                  : id === "technology" ? filters.technologies.length > 0
-                    : id === "people" ? Boolean(filters.people.name.trim())
-                      : id === "owner" ? filters.owner.length > 0
-                        : id === "date" ? Boolean(filters.date.from && filters.date.to)
-                          : Boolean(filters.company.country || filters.company.region !== "ALL" || filters.company.states.length);
+              const applied = isFilterApplied(id);
               return (
                 <button key={id} type="button" role="tab" aria-selected={active} className={`lead-filter-pill${active ? " is-current" : ""}${applied ? " is-applied" : ""}`} onClick={() => setActiveFilter(id)}>
                   <Icon size={15} aria-hidden="true" />{label}
@@ -527,11 +484,15 @@ export default function LeadFilters({ leads, onChange }) {
           </div>
           <div className="lead-filter-content">
             <h3>{FILTERS.find(({ id }) => id === activeFilter)?.label} Criteria</h3>
-            {loadError && <p className="lead-filter-warning" role="status">{loadError}</p>}
+            {optionsLoading && <p className="lead-filter-hint" role="status">Loading Salesforce filter options…</p>}
+            {/* {loadError && <p className="lead-filter-warning" role="status">{loadError}</p>} */}
             {renderActiveFilter()}
           </div>
           <div className="lead-filter-footer">
             <span>{selectedCount ? `${selectedCount} active filter${selectedCount === 1 ? "" : "s"}` : "No filters selected"}</span>
+            <button type="button" onClick={clearActiveFilter} disabled={!isFilterApplied(activeFilter)}>
+              Clear current
+            </button>
             <button type="button" onClick={reset}><RotateCcw size={14} />Reset Filter</button>
           </div>
         </div>
