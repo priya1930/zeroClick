@@ -1,82 +1,29 @@
 
 import { useEffect, useMemo, useState } from "react";
-import ReactCountryFlag from "react-country-flag";
+import State from "country-state-city/lib/state";
 import { executeGraphQL } from "../../api/graphqlClient";
 import { readLeadColumns } from "../../api/leadColumns";
+import LeadFilters, { matchesRegion } from "./LeadFilters";
+import { getCountryCode, matchesContinent } from "./locationUtils";
 import "./LeadTable.css";
 
 const PAGE_SIZE = 10;
-
-const COUNTRY_CODES = {
-  "united states": "US",
-  "united states of america": "US",
-  usa: "US",
-  "united kingdom": "GB",
-  uk: "GB",
-  "great britain": "GB",
-  england: "GB",
-  canada: "CA",
-  australia: "AU",
-  india: "IN",
-  germany: "DE",
-  france: "FR",
-  italy: "IT",
-  spain: "ES",
-  mexico: "MX",
-  brazil: "BR",
-  japan: "JP",
-  china: "CN",
-  singapore: "SG",
-  "new zealand": "NZ",
-  ireland: "IE",
-  netherlands: "NL",
-  switzerland: "CH",
-  sweden: "SE",
-  norway: "NO",
-  denmark: "DK",
-  finland: "FI",
-  portugal: "PT",
-  belgium: "BE",
-  austria: "AT",
-  "south africa": "ZA",
-  "south korea": "KR",
-  "united arab emirates": "AE",
-  uae: "AE",
-  israel: "IL",
-  indonesia: "ID",
-  malaysia: "MY",
-  philippines: "PH",
-  thailand: "TH",
-  vietnam: "VN",
-  pakistan: "PK",
-  bangladesh: "BD",
-  nigeria: "NG",
-  egypt: "EG",
-  turkey: "TR",
-  "czech republic": "CZ",
-  "czechia": "CZ",
-  poland: "PL",
-  ukraine: "UA",
-  russia: "RU",
-  argentina: "AR",
-  chile: "CL",
-  colombia: "CO",
-  peru: "PE",
-  "hong kong": "HK",
-  taiwan: "TW",
-  "saudi arabia": "SA",
-  greece: "GR",
-  romania: "RO",
-  hungary: "HU",
-  croatia: "HR",
-  "puerto rico": "PR",
-};
-
-function countryCode(country) {
-  const value = String(country ?? "").trim();
-  if (/^[a-z]{2}$/i.test(value)) return value.toUpperCase();
-  return COUNTRY_CODES[value.toLowerCase()] ?? "";
-}
+const FILTER_FIELDS = [
+  "Industry",
+  "Funding_Stage__c",
+  "Technology__c",
+  "Country_Name__c",
+  "State__c",
+  "Country",
+  "CountryCode",
+  "State",
+  "StateCode",
+  "City",
+  "Region__c",
+  "OwnerId",
+  "CreatedDate",
+  "IsConverted",
+];
 
 function configuredColumns() {
   return readLeadColumns().map(({ apiName, label }) => ({
@@ -88,6 +35,7 @@ function configuredColumns() {
 function buildLeadsQuery(columns) {
   const fields = [...new Set([
     ...columns.map(({ key }) => key),
+    ...FILTER_FIELDS,
   ])]
     .map((key) => `${key} @optional { value }`)
     .join("\n");
@@ -117,10 +65,116 @@ function mapLead(node, columns) {
   }, { Id: node.Id });
 }
 
+export function matchesFilters(lead, filters) {
+  if (lead.IsConverted === true) return false;
+  if (!filters) return true;
+
+  if (filters.categories.length && !filters.categories.includes(String(lead.Industry ?? ""))) {
+    return false;
+  }
+  if (filters.funding.length && !filters.funding.includes(String(lead.Funding_Stage__c ?? ""))) {
+    return false;
+  }
+  if (filters.technologies.length) {
+    const technologies = String(lead.Technology__c ?? "").split(";").map((value) => value.trim());
+    if (!filters.technologies.some((technology) => technologies.includes(technology))) return false;
+  }
+  if (filters.owner.length && !filters.owner.includes(String(lead.OwnerId ?? ""))) {
+    return false;
+  }
+  if (filters.people.name.trim() &&
+    !String(lead.Name ?? "").toLocaleLowerCase().includes(filters.people.name.trim().toLocaleLowerCase())) {
+    return false;
+  }
+
+  const countryValues = [lead.CountryCode, lead.Country_Name__c, lead.Country].filter(Boolean);
+  const state = String(lead.State__c || lead.State || lead.StateCode || "");
+  const stateCode = String(lead.StateCode ?? "");
+  const city = String(lead.City__c || lead.City || "");
+
+  if (
+    filters.company.country &&
+    !countryValues.some((value) =>
+      String(value).trim().toLocaleLowerCase() === filters.company.country.trim().toLocaleLowerCase()
+      || (filters.company.countryCode && getCountryCode(value) === filters.company.countryCode.toUpperCase())
+    )
+  ) {
+    return false;
+  }
+
+  if (
+    filters.company.continent &&
+    !matchesContinent(lead, filters.company.continent)
+  ) {
+    return false;
+  }
+
+  if (
+    filters.company.region !== "ALL" &&
+    !matchesRegion(countryValues[1] || countryValues[2] || "", filters.company.region, lead.Region__c)
+  ) {
+    return false;
+  }
+
+  if (
+    filters.company.states?.length &&
+    !filters.company.states.some((value) =>
+      value.toLocaleLowerCase() === state.toLocaleLowerCase()
+      || value.toLocaleLowerCase() === stateCode.toLocaleLowerCase()
+      || State.getStatesOfCountry(filters.company.countryCode)
+        .some((option) =>
+          option.isoCode.toLocaleLowerCase() === stateCode.toLocaleLowerCase()
+          && option.name.toLocaleLowerCase() === value.toLocaleLowerCase()
+        )
+    )
+  ) {
+    return false;
+  }
+
+  if (
+    filters.company.cities?.length &&
+    !filters.company.cities.some(
+      (value) => value.toLocaleLowerCase() === city.toLocaleLowerCase()
+    )
+  ) {
+    return false;
+  }
+
+  if (filters.date.from && filters.date.to) {
+    const createdDate = new Date(lead.CreatedDate);
+    if (Number.isNaN(createdDate.getTime())) return false;
+    const date = [
+      createdDate.getFullYear(),
+      String(createdDate.getMonth() + 1).padStart(2, "0"),
+      String(createdDate.getDate()).padStart(2, "0"),
+    ].join("-");
+    if (date < filters.date.from || date > filters.date.to) return false;
+  }
+
+  return true;
+}
+
+function hasActiveFilters(filters) {
+  return Boolean(filters && (
+    filters.categories.length ||
+    filters.funding.length ||
+    filters.technologies.length ||
+    filters.owner.length ||
+    filters.people.name.trim() ||
+    filters.company.country ||
+    filters.company.continent ||
+    filters.company.region !== "ALL" ||
+    filters.company.states?.length ||
+    filters.company.cities?.length ||
+    (filters.date.from && filters.date.to)
+  ));
+}
+
 export default function LeadTable() {
   const [leads, setLeads] = useState([]);
   const [columns, setColumns] = useState(() => configuredColumns());
   const [search, setSearch] = useState("");
+  const [filters, setFilters] = useState(null);
   const [sortKey, setSortKey] = useState("Name");
   const [sortDirection, setSortDirection] = useState("asc");
   const [page, setPage] = useState(1);
@@ -140,6 +194,10 @@ export default function LeadTable() {
         const query = buildLeadsQuery(currentColumns);
 
         const allLeads = [];
+        const queryColumns = [...new Set([
+          ...currentColumns.map(({ key }) => key),
+          ...FILTER_FIELDS,
+        ])].map((key) => ({ key }));
         let after = null;
         let hasNextPage = true;
 
@@ -154,7 +212,7 @@ export default function LeadTable() {
           }
 
           allLeads.push(
-            ...connection.edges.map(({ node }) => mapLead(node, currentColumns))
+            ...connection.edges.map(({ node }) => mapLead(node, queryColumns))
           );
 
           hasNextPage = connection.pageInfo.hasNextPage;
@@ -198,7 +256,7 @@ export default function LeadTable() {
     const filtered = leads.filter((lead) =>
       columns.some(({ key }) =>
         String(lead[key] ?? "").toLowerCase().includes(term)
-      )
+      ) && matchesFilters(lead, filters)
     );
 
     return filtered.sort((a, b) => {
@@ -214,7 +272,7 @@ export default function LeadTable() {
         ? comparison
         : -comparison;
     });
-  }, [leads, columns, search, sortKey, sortDirection]);
+  }, [leads, columns, search, filters, sortKey, sortDirection]);
 
   const totalPages = Math.max(
     1,
@@ -260,6 +318,13 @@ export default function LeadTable() {
       </div>
 
       <div className="lead-toolbar">
+        <LeadFilters
+          leads={leads}
+          onChange={(nextFilters) => {
+            setFilters(nextFilters);
+            setPage(1);
+          }}
+        />
         <input
           type="search"
           className="lead-search"
@@ -337,21 +402,21 @@ export default function LeadTable() {
                           : key === "Phone" && lead[key]
                             ? <a href={`tel:${lead[key]}`}>{lead[key]}</a>
                             : key === "Country" && lead[key]
-                              ? <span className="lead-country"><ReactCountryFlag countryCode={countryCode(lead[key])} svg title={lead[key]} aria-label={lead[key]} />{lead[key]}</span>
-                              : key === "Status"
+                              // ? <span className="lead-country"><ReactCountryFlag countryCode={countryCode(lead[key])} svg title={lead[key]} aria-label={lead[key]} />{lead[key]}</span>
+                              // : key === "Status"
                               ? <span className="lead-status">{lead[key] || "—"}</span>
                               : lead[key] || "—"}
                       </td>
                     ))}
                   </tr>
-                ))}   
+                ))}
 
                 {visibleLeads.length === 0 && (
                   <tr>
                     <td colSpan={columns.length}>
                       <div className="lead-state">
-                        {search
-                          ? "No leads match your search."
+                        {search || hasActiveFilters(filters)
+                          ? "No leads match your search or filters."
                           : "No Lead records are available to display."}
                       </div>
                     </td>
@@ -366,9 +431,9 @@ export default function LeadTable() {
               {filteredLeads.length === 0
                 ? "0 records"
                 : `${(currentPage - 1) * PAGE_SIZE + 1}–${Math.min(
-                    currentPage * PAGE_SIZE,
-                    filteredLeads.length
-                  )} of ${filteredLeads.length}`}
+                  currentPage * PAGE_SIZE,
+                  filteredLeads.length
+                )} of ${filteredLeads.length}`}
             </span>
 
             <div className="lead-page-actions">

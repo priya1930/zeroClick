@@ -258,6 +258,10 @@
   margin-top: 6px;
 }
 
+.lead-filter-multi-select {
+  min-height: 150px;
+}
+
 .lead-filter-country-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
@@ -286,6 +290,22 @@
   margin: 10px 0 0;
   color: #706e6b;
   font-size: 12px;
+}
+
+.lead-filter-selected-city {
+  margin: 4px 4px 0 0;
+  padding: 3px 7px;
+  border: 1px solid #c9c9c9;
+  border-radius: 12px;
+  background: #f3f3f3;
+  color: #444;
+  font: inherit;
+  cursor: pointer;
+}
+
+.lead-filter-selected-city:hover {
+  border-color: #0176d3;
+  color: #014486;
 }
 
 .lead-filter-warning {
@@ -329,6 +349,15 @@
 
 .lead-filter-footer button:hover {
   background: #eef4ff;
+}
+
+.lead-filter-footer button:disabled {
+  color: #999;
+  cursor: default;
+}
+
+.lead-filter-footer button:disabled:hover {
+  background: transparent;
 }
 
 .lead-search {
