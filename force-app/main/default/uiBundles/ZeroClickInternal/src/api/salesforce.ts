@@ -66,7 +66,8 @@ export async function uiApiRequest<T>(
 	return responseBody as T;
 }
 
-export async function taskRestRequest<T>(
+async function apexRestRequest<T>(
+	resource: string,
 	path: string,
 	method: "GET" | "POST" | "PATCH" | "DELETE",
 	body?: unknown
@@ -76,7 +77,7 @@ export async function taskRestRequest<T>(
 		throw new Error("Authenticated Salesforce Apex REST is unavailable in this runtime.");
 	}
 
-	const response = await sdk.fetch(`/services/apexrest/react/tasks/${path.replace(/^\/+/, "")}`, {
+	const response = await sdk.fetch(`/services/apexrest/${resource}/${path.replace(/^\/+/, "")}`, {
 		method,
 		headers: body === undefined ? undefined : { "Content-Type": "application/json" },
 		body: body === undefined ? undefined : JSON.stringify(body),
@@ -91,7 +92,6 @@ export async function taskRestRequest<T>(
 			}
 		}
 	}
-
 	if (!response.ok) {
 		throw new Error(getErrorMessage(responseBody, `Salesforce Apex REST request failed (${response.status}).`));
 	}
@@ -100,6 +100,22 @@ export async function taskRestRequest<T>(
 	}
 
 	return responseBody as T;
+}
+
+export function taskRestRequest<T>(
+	path: string,
+	method: "GET" | "POST" | "PATCH" | "DELETE",
+	body?: unknown
+): Promise<T> {
+	return apexRestRequest("react/tasks", path, method, body);
+}
+
+export function leadActionRequest<T>(
+	path: string,
+	method: "GET" | "POST",
+	body?: unknown
+): Promise<T> {
+	return apexRestRequest("react/leads/actions", path, method, body);
 }
 
 export function asCompositeRecord(

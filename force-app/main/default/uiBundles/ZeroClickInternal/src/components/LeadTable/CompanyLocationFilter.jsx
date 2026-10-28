@@ -169,11 +169,11 @@ function CompanyLocationFields({ company, onChange }) {
                   <option key={isoCode} value={name}>{name}</option>
                 ))}
               </select>
-              <p className="lead-filter-hint">Select one or more states. Use Ctrl or Command to select multiple.</p>
+              {/* <p className="lead-filter-hint">Select one or more states. Use Ctrl or Command to select multiple.</p> */}
             </>
           )}
 
-          <label className="lead-filter-label" htmlFor="lead-city-search">Cities</label>
+          {/* <label className="lead-filter-label" htmlFor="lead-city-search">Cities</label>
           <input
             id="lead-city-search"
             type="search"
@@ -205,7 +205,8 @@ function CompanyLocationFields({ company, onChange }) {
             </>
           ) : !citiesLoading && !citiesError ? (
             <p className="lead-filter-empty">No city data is available for this country.</p>
-          ) : null}
+          ) : null
+          } */}
 
           {selectedCities.length > 0 && (
             <div className="lead-filter-selected-list">
