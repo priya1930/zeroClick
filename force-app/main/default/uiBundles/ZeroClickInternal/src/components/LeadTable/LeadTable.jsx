@@ -4,6 +4,7 @@ import State from "country-state-city/lib/state";
 import { executeGraphQL } from "../../api/graphqlClient";
 import { readLeadColumns } from "../../api/leadColumns";
 import LeadFilters, { matchesRegion } from "./LeadFilters";
+import LeadActions from "./LeadActions";
 import { getCountryCode, matchesContinent } from "./locationUtils";
 import "./LeadTable.css";
 
@@ -180,6 +181,8 @@ export default function LeadTable() {
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [refreshVersion, setRefreshVersion] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -248,7 +251,7 @@ export default function LeadTable() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [refreshVersion]);
 
   const filteredLeads = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -304,6 +307,30 @@ export default function LeadTable() {
     setPage(1);
   }
 
+  function handleSelectLead(leadId, selected) {
+    setSelectedIds((current) =>
+      selected
+        ? current.includes(leadId) ? current : [...current, leadId]
+        : current.filter((id) => id !== leadId)
+    );
+  }
+
+  function handleSelectPage(selected) {
+    const visibleIds = visibleLeads.map(({ Id }) => Id);
+    setSelectedIds((current) => selected
+      ? [...new Set([...current, ...visibleIds])]
+      : current.filter((id) => !visibleIds.includes(id))
+    );
+  }
+
+  function refreshLeads() {
+    setRefreshVersion((current) => current + 1);
+  }
+
+  function clearSelection() {
+    setSelectedIds([]);
+  }
+
   return (
     <section className="lead-page">
       <div className="lead-heading">
@@ -318,13 +345,22 @@ export default function LeadTable() {
       </div>
 
       <div className="lead-toolbar">
-        <LeadFilters
-          leads={leads}
-          onChange={(nextFilters) => {
-            setFilters(nextFilters);
-            setPage(1);
-          }}
-        />
+        <div className="lead-toolbar-actions">
+          <LeadFilters
+            leads={leads}
+            onChange={(nextFilters) => {
+              setFilters(nextFilters);
+              setPage(1);
+            }}
+          />
+          <LeadActions
+            columns={columns}
+            filteredLeads={filteredLeads}
+            selectedIds={selectedIds}
+            onClearSelection={clearSelection}
+            onRefresh={refreshLeads}
+          />
+        </div>
         <input
           type="search"
           className="lead-search"
@@ -360,6 +396,14 @@ export default function LeadTable() {
             <table className="lead-table">
               <thead>
                 <tr>
+                  <th scope="col" className="lead-select-column">
+                    <input
+                      type="checkbox"
+                      aria-label="Select all Leads on this page"
+                      checked={visibleLeads.length > 0 && visibleLeads.every(({ Id }) => selectedIds.includes(Id))}
+                      onChange={(event) => handleSelectPage(event.target.checked)}
+                    />
+                  </th>
                   {columns.map(({ key, label }) => (
                     <th key={key} scope="col">
                       <button
@@ -385,6 +429,14 @@ export default function LeadTable() {
               <tbody>
                 {visibleLeads.map((lead) => (
                   <tr key={lead.Id}>
+                    <td className="lead-select-column">
+                      <input
+                        type="checkbox"
+                        aria-label={`Select ${lead.Name || "Unnamed Lead"}`}
+                        checked={selectedIds.includes(lead.Id)}
+                        onChange={(event) => handleSelectLead(lead.Id, event.target.checked)}
+                      />
+                    </td>
                     <td>
                       <a
                         className="lead-record-link"
@@ -413,7 +465,7 @@ export default function LeadTable() {
 
                 {visibleLeads.length === 0 && (
                   <tr>
-                    <td colSpan={columns.length}>
+                    <td colSpan={columns.length + 1}>
                       <div className="lead-state">
                         {search || hasActiveFilters(filters)
                           ? "No leads match your search or filters."

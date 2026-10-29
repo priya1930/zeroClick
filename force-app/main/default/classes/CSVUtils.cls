@@ -322,6 +322,17 @@ public static void sendSuccessEmail(Integer successCount, String fileName){
         List<Id> contentVersionIds = new List<Id>{ fileName };	
         	mail.setEntityAttachments(contentVersionIds);
         
-        Messaging.sendEmail(new Messaging.SingleEmailMessage[] { mail });
+        Messaging.SendEmailResult[] results =
+            Messaging.sendEmail(new Messaging.SingleEmailMessage[] { mail });
+        if (results == null || results.size() != 1 || !results[0].isSuccess()) {
+            String errorMessage = 'Salesforce did not accept the export email.';
+            if (results != null && results.size() == 1) {
+                Messaging.SendEmailError[] errors = results[0].getErrors();
+                if (errors.size() > 0) {
+                    errorMessage = errors[0].getMessage();
+                }
+            }
+            throw new AuraHandledException('Failed to send CSV export email: ' + errorMessage);
+        }
 	}   
 }
