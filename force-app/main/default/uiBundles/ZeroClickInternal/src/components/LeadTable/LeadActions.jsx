@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowRightLeft,
   ChevronDown,
@@ -10,6 +10,7 @@ import {
   X,
 } from "lucide-react";
 import { leadActionRequest } from "../../api/salesforce";
+import LeadFormDialog from "./LeadFormDialog";
 
 
 
@@ -320,204 +321,6 @@ function LeadConversionDialog({ leadId, onClose, onConverted, notify }) {
 }
 
 
-function ActionNewLead({ onClose, onCreated, notify }) {
-  const [form, setForm] = useState({
-    firstName: "",
-    lastName: "",
-    company: "",
-    email: "",
-    phone: "",
-    title: "",
-    leadSource: "Web",
-  });
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-
-  function handleChange(event) {
-    const { name, value } = event.target;
-
-    setForm((previous) => ({
-      ...previous,
-      [name]: value,
-    }));
-  }
-
-  async function handleSubmit(event) {
-    event.preventDefault();
-    setSaving(true);
-    setError("");
-
-    try {
-      // Requires the Apex REST "create" route to be implemented.
-      const result = await leadActionRequest("create", "POST", form);
-
-      notify("Lead created successfully.", "success");
-      onCreated?.(result);
-      onClose();
-    } catch (cause) {
-      setError(
-        cause instanceof Error
-          ? cause.message
-          : "Unable to create Lead. Please try again."
-      );
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  return (
-    <div
-      className="lead-action-backdrop"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !saving) {
-          onClose();
-        }
-      }}
-    >
-      <section
-        className="lead-action-dialog lead-create-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="create-lead-title"
-      >
-        <header className="lead-action-dialog-header">
-          <div>
-            <h2 id="create-lead-title">Create New Lead</h2>
-            <p>Enter the Lead information below.</p>
-          </div>
-
-          <button
-            type="button"
-            className="lead-action-close"
-            onClick={onClose}
-            disabled={saving}
-            aria-label="Close Create Lead form"
-          >
-            <X size={18} />
-          </button>
-        </header>
-
-        <form onSubmit={handleSubmit}>
-          <div className="lead-action-dialog-body">
-            <div className="lead-create-form-grid">
-              <label className="lead-field-label">
-                First Name
-                <input
-                  name="firstName"
-                  value={form.firstName}
-                  onChange={handleChange}
-                  autoComplete="given-name"
-                />
-              </label>
-
-              <label className="lead-field-label">
-                Last Name *
-                <input
-                  name="lastName"
-                  value={form.lastName}
-                  onChange={handleChange}
-                  autoComplete="family-name"
-                  required
-                />
-              </label>
-
-              <label className="lead-field-label">
-                Company *
-                <input
-                  name="company"
-                  value={form.company}
-                  onChange={handleChange}
-                  autoComplete="organization"
-                  required
-                />
-              </label>
-
-              <label className="lead-field-label">
-                Email
-                <input
-                  type="email"
-                  name="email"
-                  value={form.email}
-                  onChange={handleChange}
-                  autoComplete="email"
-                />
-              </label>
-
-              <label className="lead-field-label">
-                Phone
-                <input
-                  type="tel"
-                  name="phone"
-                  value={form.phone}
-                  onChange={handleChange}
-                  autoComplete="tel"
-                />
-              </label>
-
-              <label className="lead-field-label">
-                Job Title
-                <input
-                  name="title"
-                  value={form.title}
-                  onChange={handleChange}
-                />
-              </label>
-
-              <label className="lead-field-label">
-                Lead Source
-                <select
-                  name="leadSource"
-                  value={form.leadSource}
-                  onChange={handleChange}
-                >
-                  <option value="Web">Web</option>
-                  <option value="Phone Inquiry">Phone Inquiry</option>
-                  <option value="Partner Referral">
-                    Partner Referral
-                  </option>
-                  <option value="Other">Other</option>
-                </select>
-              </label>
-            </div>
-
-            {error && (
-              <p className="lead-action-error" role="alert">
-                {error}
-              </p>
-            )}
-          </div>
-
-          <footer className="lead-action-dialog-footer">
-            <button
-              type="button"
-              className="lead-action-secondary"
-              onClick={onClose}
-              disabled={saving}
-            >
-              Cancel
-            </button>
-
-            <button
-              type="submit"
-              className="lead-action-primary"
-              disabled={saving}
-            >
-              {saving && (
-                <LoaderCircle
-                  size={16}
-                  className="lead-action-spinner"
-                />
-              )}
-              {saving ? "Saving Lead..." : "Save Lead"}
-            </button>
-          </footer>
-        </form>
-      </section>
-    </div>
-  );
-}
-
-
 export default function LeadActions({
   columns,
   filteredLeads,
@@ -533,7 +336,12 @@ export default function LeadActions({
   const [notice, setNotice] = useState(null);
   const [convertingLeadId, setConvertingLeadId] = useState("");
   const selectedRows = filteredLeads.filter((lead) => selectedIds.includes(lead.Id));
-  const [showNewLead, setShowNewLead] = useState(false);
+  // "" = closed, "new" = create form, otherwise the Id of the Lead being edited.
+  const [leadForm, setLeadForm] = useState("");
+  const [deleteError, setDeleteError] = useState("");
+  const noticeTimer = useRef(null);
+
+  useEffect(() => () => window.clearTimeout(noticeTimer.current), []);
 
 
   useEffect(() => {
@@ -554,17 +362,22 @@ export default function LeadActions({
   }, []);
 
   function notify(message, variant = "error") {
+    window.clearTimeout(noticeTimer.current);
     setNotice({ message, variant });
-    window.setTimeout(() => setNotice(null), 6000);
+    noticeTimer.current = window.setTimeout(() => setNotice(null), 6000);
   }
 
   function closeMenu() {
     setMenuOpen(false);
   }
-  const SALESFORCE_BASE_URL =
-    "https://codmsoftwarelimited4--zeroclick.sandbox.my.salesforce.com";
 
-  function navigateToEdit() {
+  function openCreateForm() {
+    closeMenu();
+    setLeadForm("new");
+  }
+
+  // Same selection rules and messages as the LWC exportCsv.handleEdit.
+  function openEditForm() {
     closeMenu();
     if (!selectedIds.length) {
       notify("Please select at least one record to edit.");
@@ -574,40 +387,43 @@ export default function LeadActions({
       notify("Please select only one record. Multiple records cannot be edited at the same time.");
       return;
     }
-    onClearSelection();
-    window.open(
-      `${SALESFORCE_BASE_URL}/lightning/r/Lead/${encodeURIComponent(selectedIds[0])}/edit`,
-      "_self"
-    );
+    setLeadForm(selectedIds[0]);
   }
 
-  //   function navigateToNew() {
-  //   closeMenu();
-  //   onClearSelection();
+  function handleLeadSaved() {
+    onClearSelection();
+    onRefresh();
+  }
 
-  //   const salesforceBaseUrl =
-  //     "https://codmsoftwarelimited4--zeroclick.sandbox.my.salesforce.com";
-
-  //   window.open(
-  //     `${salesforceBaseUrl}/lightning/o/Lead/new`,
-  //     "_self"
-  //   );
-  // }
-
-
-
-
+  function openDeleteDialog() {
+    closeMenu();
+    if (!selectedIds.length) {
+      notify("No records selected.");
+      return;
+    }
+    setDeleteError("");
+    setDialog("delete");
+  }
 
   async function deleteSelected() {
+    if (busy) return;
     setBusy(true);
+    setDeleteError("");
     try {
       await leadActionRequest("delete", "POST", { ids: selectedIds });
       setDialog("");
       onClearSelection();
       onRefresh();
-      notify("Selected records deleted successfully.", "success");
+      notify(`${selectedIds.length} Lead${selectedIds.length === 1 ? "" : "s"} deleted successfully.`, "success");
     } catch (cause) {
-      notify(cause instanceof Error ? cause.message : "Unable to delete selected Leads.");
+      const message = cause instanceof Error ? cause.message : "";
+      // LeadController.deleteLeads throws AuraHandledException, whose getMessage()
+      // reaches the REST response as the generic "Script-thrown exception".
+      setDeleteError(
+        !message || message === "Script-thrown exception"
+          ? "Salesforce could not delete the selected Leads. You may not have delete access to one or more of them, or they may be locked. No records were deleted."
+          : message
+      );
     } finally {
       setBusy(false);
     }
@@ -688,33 +504,9 @@ export default function LeadActions({
         </button>
         {menuOpen && (
           <div className="lead-actions-menu" role="menu">
-            {/* {access.canCreate && <ActionItem icon={Plus} role="menuitem" onClick={navigateToNew}>Create New Lead</ActionItem>} */}
-            {showNewLead && (
-              <ActionNewLead
-                onClose={() => setShowNewLead(false)}
-                notify={notify}
-                onCreated={() => {
-                  onClearSelection();
-                  onRefresh();
-                }}
-              />
-            )}
-
-            {access.canCreate && (
-              <ActionItem
-                icon={Plus}
-                role="menuitem"
-                onClick={() => {
-                  closeMenu();
-                  onClearSelection();
-                  setShowNewLead(true);
-                }}
-              >
-                Create New Lead
-              </ActionItem>
-            )}
-            {access.canEdit && <ActionItem icon={Pencil} role="menuitem" onClick={navigateToEdit}>Edit</ActionItem>}
-            {access.canDelete && <ActionItem icon={Trash2} role="menuitem" danger onClick={() => { closeMenu(); if (!selectedIds.length) notify("No records selected."); else setDialog("delete"); }}>Delete</ActionItem>}
+            {access.canCreate && <ActionItem icon={Plus} role="menuitem" onClick={openCreateForm}>Create New Lead</ActionItem>}
+            {access.canEdit && <ActionItem icon={Pencil} role="menuitem" onClick={openEditForm}>Edit</ActionItem>}
+            {access.canDelete && <ActionItem icon={Trash2} role="menuitem" danger onClick={openDeleteDialog}>Delete</ActionItem>}
             <div className="lead-actions-divider" />
             <ActionItem icon={Download} role="menuitem" onClick={startExport}>Export CSV</ActionItem>
             <ActionItem icon={ArrowRightLeft} role="menuitem" onClick={startConversion}>Convert Lead</ActionItem>
@@ -739,7 +531,20 @@ export default function LeadActions({
               </button>
             </header>
             <div className="lead-action-dialog-body">
-              {dialog === "delete" && <p>Are you sure you want to delete <strong>{selectedIds.length}</strong> selected record(s)?</p>}
+              {dialog === "delete" && (
+                <>
+                  <p>Are you sure you want to delete <strong>{selectedIds.length}</strong> selected record(s)? This moves them to the Salesforce Recycle Bin.</p>
+                  {selectedRows.length > 0 && (
+                    <ul className="lead-delete-list">
+                      {selectedRows.slice(0, 5).map((lead) => (
+                        <li key={lead.Id}>{lead.Name || "Unnamed Lead"}{lead.Company ? ` — ${lead.Company}` : ""}</li>
+                      ))}
+                      {selectedIds.length > 5 && <li>and {selectedIds.length - 5} more…</li>}
+                    </ul>
+                  )}
+                  {deleteError && <p className="lead-action-error" role="alert">{deleteError}</p>}
+                </>
+              )}
               {dialog === "export" && <p>{selectedIds.length ? `Do you want to export the ${selectedIds.length} selected record(s)?` : "Do you want to export all records matching the current search and filters?"}</p>}
               {dialog === "export-all" && <p>Are you sure you want to export <strong>{filteredLeads.length}</strong> matching record(s)?</p>}
               {busy && <p role="status">{dialog === "delete" ? "Deleting selected Leads..." : "Sending the CSV to your email..."}</p>}
@@ -756,6 +561,16 @@ export default function LeadActions({
             </footer>
           </section>
         </div>
+      )}
+
+      {leadForm && (
+        <LeadFormDialog
+          key={leadForm}
+          leadId={leadForm === "new" ? "" : leadForm}
+          onClose={() => setLeadForm("")}
+          onSaved={handleLeadSaved}
+          notify={notify}
+        />
       )}
 
       {convertingLeadId && (

@@ -104,7 +104,7 @@ function emptyFilters() {
   };
 }
 
-export default function LeadFilters({ leads, onChange }) {
+export default function LeadFilters({ leads, leadsLoading = false, leadsError = "", onChange }) {
   const [isOpen, setIsOpen] = useState(false);
   const [activeFilter, setActiveFilter] = useState("company");
   const [filters, setFilters] = useState(emptyFilters);
@@ -164,58 +164,12 @@ export default function LeadFilters({ leads, onChange }) {
           }
         }));
 
-        // let owners = [];
-        // let ownerLoadError = "";
-        // try {
-        //   const currentUser = await uiApiRequest("chatter/users/me", "GET");
-        //   if (currentUser.id) {
-        //     const soql = `SELECT Id, Name FROM User WHERE ManagerId = '${currentUser.id}' AND IsActive = true ORDER BY Name`;
-        //     const response = await uiApiRequest(`query?q=${encodeURIComponent(soql)}`, "GET");
-        //     owners = (response.records ?? []).map((user) => ({ label: user.Name, value: user.Id }));
-        //   }
-        // } catch (cause) {
-        //   ownerLoadError = cause instanceof Error ? cause.message : "Unable to load lead owners.";
-        // }
-
-
-        let owners = [];
-        let ownerLoadError = "";
-
-        try {
-          const soql =
-            "SELECT Id, Name FROM User WHERE IsActive = true ORDER BY Name LIMIT 200";
-
-          const response = await uiApiRequest(
-            `query?q=${encodeURIComponent(soql)}`,
-            "GET"
-          );
-
-          console.log("Owner query response:", response);
-
-          if (!Array.isArray(response.records)) {
-            throw new Error("Owner query response does not contain a records array.");
-          }
-
-          owners = response.records.map((user) => ({
-            label: user.Name,
-            value: user.Id,
-          }));
-
-        } catch (cause) {
-          console.error("Error loading Owner options:", cause);
-          ownerLoadError =
-            cause instanceof Error
-              ? cause.message
-              : "Unable to load lead owners.";
-        }
-
+        // Owner options are derived from the loaded Leads' Owner relationship
+        // (see leadDerived.owners). The REST `query` endpoint previously used
+        // here is not routed by the UI bundle runtime, so it always failed.
         if (active) {
-          setOptions(Object.fromEntries([...results, ["owners", owners]]));
-          const errors = [
-            ...optionErrors,
-            ...(ownerLoadError ? [`Owner filter: ${ownerLoadError}`] : []),
-          ];
-          if (errors.length) setLoadError(`Some filter options are unavailable. ${errors.join(" ")}`);
+          setOptions(Object.fromEntries(results));
+          if (optionErrors.length) setLoadError(`Some filter options are unavailable. ${optionErrors.join(" ")}`);
         }
       } catch (cause) {
         if (active) {
@@ -240,13 +194,20 @@ export default function LeadFilters({ leads, onChange }) {
     technologies: [...new Set(leads.flatMap((lead) => String(lead.Technology__c ?? "").split(";")))]
       .map((value) => value.trim()).filter(Boolean).sort((a, b) => a.localeCompare(b))
       .map((value) => ({ label: value, value })),
+    owners: [...new Map(
+      leads
+        .filter((lead) => lead.OwnerId)
+        .map((lead) => [lead.OwnerId, lead.OwnerName || "Unknown owner"])
+    ).entries()]
+      .map(([value, label]) => ({ label, value }))
+      .sort((a, b) => a.label.localeCompare(b.label)),
   }), [leads]);
 
   const resolvedOptions = {
     categories: options.categories.length ? options.categories : leadDerived.categories,
     funding: options.funding.length ? options.funding : leadDerived.funding,
     technologies: options.technologies.length ? options.technologies : leadDerived.technologies,
-    owners: options.owners,
+    owners: leadDerived.owners,
   };
 
   const selectedCount = filters.categories.length
@@ -410,7 +371,18 @@ export default function LeadFilters({ leads, onChange }) {
           </label>
         );
       case "owner":
-        return <>{renderOptions("owner", resolvedOptions.owners)}</>;
+        if (leadsLoading) {
+          return <p className="lead-filter-hint" role="status">Loading Lead owners…</p>;
+        }
+        if (leadsError) {
+          return <p className="lead-filter-warning" role="alert">Lead owners are unavailable because the Leads could not be loaded.</p>;
+        }
+        return (
+          <>
+            <p className="lead-filter-description">Owners of the Leads you can access</p>
+            {renderOptions("owner", resolvedOptions.owners)}
+          </>
+        );
       case "date":
         return (
           <>

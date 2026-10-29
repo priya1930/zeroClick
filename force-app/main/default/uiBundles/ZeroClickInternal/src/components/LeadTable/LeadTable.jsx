@@ -5,10 +5,14 @@ import { executeGraphQL } from "../../api/graphqlClient";
 import { readLeadColumns } from "../../api/leadColumns";
 import LeadFilters, { matchesRegion } from "./LeadFilters";
 import LeadActions from "./LeadActions";
+import LeadHoverCard, { clearLeadHoverCache, useLeadHoverCard } from "./LeadHoverCard";
 import { getCountryCode, matchesContinent } from "./locationUtils";
 import "./LeadTable.css";
 
 const PAGE_SIZE = 10;
+// Cells that open a hover card, as in the LWC dataTable (Company → company
+// information slider, Lead Score → lead score slider).
+const HOVER_COLUMNS = { Company: "company", LeadScore__c: "score" };
 const FILTER_FIELDS = [
   "Industry",
   "Funding_Stage__c",
@@ -49,6 +53,10 @@ function buildLeadsQuery(columns) {
               node {
                 Id
                 ${fields}
+                Owner {
+                  ... on User { Name { value } }
+                  ... on Group { Name { value } }
+                }
               }
             }
             pageInfo { endCursor hasNextPage }
@@ -63,7 +71,7 @@ function mapLead(node, columns) {
     const field = node[key];
     lead[key] = field && typeof field === "object" ? field.value ?? "" : field ?? "";
     return lead;
-  }, { Id: node.Id });
+  }, { Id: node.Id, OwnerName: node.Owner?.Name?.value ?? "" });
 }
 
 export function matchesFilters(lead, filters) {
@@ -183,6 +191,7 @@ export default function LeadTable() {
   const [error, setError] = useState("");
   const [selectedIds, setSelectedIds] = useState([]);
   const [refreshVersion, setRefreshVersion] = useState(0);
+  const hoverCard = useLeadHoverCard();
 
   useEffect(() => {
     let cancelled = false;
@@ -324,6 +333,8 @@ export default function LeadTable() {
   }
 
   function refreshLeads() {
+    hoverCard.close();
+    clearLeadHoverCache();
     setRefreshVersion((current) => current + 1);
   }
 
@@ -348,6 +359,8 @@ export default function LeadTable() {
         <div className="lead-toolbar-actions">
           <LeadFilters
             leads={leads}
+            leadsLoading={loading}
+            leadsError={error}
             onChange={(nextFilters) => {
               setFilters(nextFilters);
               setPage(1);
@@ -443,13 +456,28 @@ export default function LeadTable() {
                         href={`/lightning/r/Lead/${lead.Id}/view`}
                         target="_blank"
                         rel="noreferrer"
+                        aria-haspopup="dialog"
+                        {...hoverCard.bind(lead.Id, "lead")}
                       >
                         {lead.Name || "Unnamed Lead"}
                       </a>
                     </td>
                     {columns.filter(({ key }) => key !== "Name").map(({ key }) => (
                       <td key={key}>
-                        {key === "Email" && lead[key]
+                        {HOVER_COLUMNS[key] && lead[key] !== ""
+                          ? (
+                            <span
+                              className="lead-hover-trigger"
+                              tabIndex={0}
+                              aria-haspopup="dialog"
+                              {...hoverCard.bind(lead.Id, HOVER_COLUMNS[key])}
+                            >
+                              {lead[key]}
+                            </span>
+                          )
+                          : key === "OwnerId"
+                            ? lead.OwnerName || lead[key] || "—"
+                            : key === "Email" && lead[key]
                           ? <a href={`mailto:${lead[key]}`}>{lead[key]}</a>
                           : key === "Phone" && lead[key]
                             ? <a href={`tel:${lead[key]}`}>{lead[key]}</a>
@@ -477,6 +505,18 @@ export default function LeadTable() {
               </tbody>
             </table>
           </div>
+
+          {hoverCard.card && (
+            <LeadHoverCard
+              key={`${hoverCard.card.leadId}-${hoverCard.card.variant}`}
+              leadId={hoverCard.card.leadId}
+              variant={hoverCard.card.variant}
+              anchor={hoverCard.card.anchor}
+              onMouseEnter={hoverCard.keepOpen}
+              onMouseLeave={hoverCard.scheduleClose}
+              onClose={hoverCard.close}
+            />
+          )}
 
           <div className="lead-pagination">
             <span>

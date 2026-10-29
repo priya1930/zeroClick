@@ -19,6 +19,8 @@ import {
 	type LeadColumn,
 } from "../api/leadColumns";
 import { taskRestRequest, uiApiRequest } from "../api/salesforce";
+import { getLeadObjectInfo, getLeadPicklists, isConflictError, updateLead } from "../api/leadRecords";
+import PermissionAssignment from "../components/settings/PermissionAssignment";
 import "./WorkspacePages.css";
 
 type GraphField<T> = { value?: T | null } | null;
@@ -35,6 +37,7 @@ type LeadRecord = {
 	Status: GraphField<string>;
 	LeadSource: GraphField<string>;
 	CreatedDate: GraphField<string>;
+	LastModifiedDate: GraphField<string>;
 	LeadScore__c: GraphField<number>;
 	Lead_Score__c: GraphField<number>;
 };
@@ -66,6 +69,7 @@ type Lead = {
 	status: string;
 	leadSource: string;
 	createdDate: string;
+	lastModifiedDate: string;
 	LeadScore__c: number;
 	Lead_Score__c: number;
 };
@@ -95,6 +99,7 @@ const LEADS_QUERY = `
 							Status { value }
 							LeadSource { value }
 							CreatedDate { value }
+							LastModifiedDate { value }
 							LeadScore__c { value }
                             Lead_Score__c { value } 
 
@@ -115,10 +120,10 @@ async function loadConnection<T>(query: string, objectName: string): Promise<T[]
 	let after: string | null = null;
 
 	while (true) {
-		const data = await executeGraphQL<{
+		const data: { uiapi?: { query?: Record<string, Connection<T> | undefined> } } = await executeGraphQL<{
 			uiapi?: { query?: Record<string, Connection<T> | undefined> };
 		}, { after: string | null }>(query, { after });
-		const connection = data.uiapi?.query?.[objectName];
+		const connection: Connection<T> | undefined = data.uiapi?.query?.[objectName];
 		if (!connection) {
 			throw new Error(`Salesforce returned no ${objectName} query data.`);
 		}
@@ -142,6 +147,7 @@ function asLead(record: LeadRecord): Lead {
 		status: fieldValue(record.Status) ?? "",
 		leadSource: fieldValue(record.LeadSource) ?? "",
 		createdDate: fieldValue(record.CreatedDate) ?? "",
+		lastModifiedDate: fieldValue(record.LastModifiedDate) ?? "",
 		LeadScore__c: fieldValue(record.LeadScore__c) ?? 0,
 		Lead_Score__c: fieldValue(record.Lead_Score__c) ?? 0,
 	};
@@ -808,19 +814,45 @@ function matchesDateFilter(value: string, filter: string): boolean {
 	}
 }
 
+type KanbanNotice = { variant: "success" | "error"; message: string };
+
 export function KanbanPage() {
 	const [leads, setLeads] = useState<Lead[]>([]);
 	const [search, setSearch] = useState("");
 	const [dateFilter, setDateFilter] = useState("All time");
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState("");
+	const [notice, setNotice] = useState<KanbanNotice | null>(null);
+	// Active Lead Status values for the default record type; null when unknown
+	// (Salesforce still validates every update).
+	const [activeStatuses, setActiveStatuses] = useState<Set<string> | null>(null);
+	const [draggingId, setDraggingId] = useState<string | null>(null);
+	const [dragOverStatus, setDragOverStatus] = useState<string | null>(null);
+	const [pendingIds, setPendingIds] = useState<Set<string>>(() => new Set());
+	const pendingRef = useRef<Set<string>>(new Set());
+	const noticeTimer = useRef<number | undefined>(undefined);
+
+	useEffect(() => () => window.clearTimeout(noticeTimer.current), []);
+
+	function showNotice(next: KanbanNotice) {
+		window.clearTimeout(noticeTimer.current);
+		setNotice(next);
+		noticeTimer.current = window.setTimeout(() => setNotice(null), 6000);
+	}
 
 	async function loadLeads() {
 		setLoading(true);
 		setError("");
 		try {
-			const records = await loadConnection<LeadRecord>(LEADS_QUERY, "Lead");
+			const [records, statuses] = await Promise.all([
+				loadConnection<LeadRecord>(LEADS_QUERY, "Lead"),
+				getLeadObjectInfo()
+					.then((objectInfo) => getLeadPicklists(objectInfo.defaultRecordTypeId))
+					.then((picklists) => new Set((picklists.Status?.values ?? []).map(({ value }) => value)))
+					.catch(() => null),
+			]);
 			setLeads(records.map(asLead));
+			setActiveStatuses(statuses && statuses.size ? statuses : null);
 		} catch (cause) {
 			setError(cause instanceof Error ? cause.message : "Unable to load leads.");
 		} finally {
@@ -835,22 +867,97 @@ export function KanbanPage() {
 			&& matchesDateFilter(lead.createdDate, dateFilter);
 	}), [leads, search, dateFilter]);
 
+	const draggingLead = draggingId ? leads.find((lead) => lead.id === draggingId) ?? null : null;
+
+	function isAcceptedStatus(status: string) {
+		return !activeStatuses || activeStatuses.has(status);
+	}
+
+	// Render code passes the pendingIds state; event handlers pass pendingRef.current,
+	// which is updated synchronously and blocks a second drop of the same card.
+	function canDrop(lead: Lead | null, status: string, pending: Set<string> = pendingIds) {
+		return Boolean(lead) && lead!.status !== status && isAcceptedStatus(status) && !pending.has(lead!.id);
+	}
+
+	function setPending(leadId: string, pending: boolean) {
+		const next = new Set(pendingRef.current);
+		if (pending) next.add(leadId);
+		else next.delete(leadId);
+		pendingRef.current = next;
+		setPendingIds(next);
+	}
+
+	// Same flow as the LWC leadKanbanBoard.handleDrop, but the card moves
+	// immediately and is restored if Salesforce rejects the update.
 	async function moveLead(lead: Lead, status: string) {
-		if (lead.status === status) return;
-		setError("");
+		if (!canDrop(lead, status, pendingRef.current)) return;
+		const previousStatus = lead.status;
+		setPending(lead.id, true);
+		setLeads((current) => current.map((item) => item.id === lead.id ? { ...item, status } : item));
 		try {
-			await uiApiRequest(`ui-api/records/${encodeURIComponent(lead.id)}`, "PATCH", { fields: { Status: status } });
-			setLeads((current) => current.map((item) => item.id === lead.id ? { ...item, status } : item));
+			const saved = await updateLead(lead.id, { Status: status }, lead.lastModifiedDate || null);
+			const savedStatus = typeof saved.fields.Status === "string" ? saved.fields.Status : status;
+			setLeads((current) => current.map((item) => item.id === lead.id
+				? { ...item, status: savedStatus, lastModifiedDate: saved.lastModifiedDate ?? item.lastModifiedDate }
+				: item));
+			showNotice({ variant: "success", message: `${lead.name || "Lead"} moved from ${previousStatus || "no status"} to ${savedStatus}.` });
 		} catch (cause) {
-			setError(cause instanceof Error ? cause.message : "Unable to update lead status.");
+			setLeads((current) => current.map((item) => item.id === lead.id && item.status === status
+				? { ...item, status: previousStatus }
+				: item));
+			if (isConflictError(cause)) {
+				showNotice({ variant: "error", message: `${lead.name || "This Lead"} was changed in Salesforce by someone else, so it was not moved. The board has been refreshed.` });
+				void loadLeads();
+			} else {
+				showNotice({ variant: "error", message: `Unable to move ${lead.name || "the Lead"} to ${status}: ${cause instanceof Error ? cause.message : "Salesforce rejected the update."}` });
+			}
+		} finally {
+			setPending(lead.id, false);
 		}
+	}
+
+	function handleDragStart(event: DragEvent<HTMLElement>, lead: Lead) {
+		if (pendingRef.current.has(lead.id)) {
+			event.preventDefault();
+			return;
+		}
+		event.dataTransfer.setData("text/plain", lead.id);
+		event.dataTransfer.effectAllowed = "move";
+		setDraggingId(lead.id);
+	}
+
+	function handleDragEnd() {
+		setDraggingId(null);
+		setDragOverStatus(null);
+	}
+
+	function handleDragOver(event: DragEvent<HTMLElement>, status: string) {
+		if (!canDrop(draggingLead, status, pendingRef.current)) {
+			event.dataTransfer.dropEffect = "none";
+			return;
+		}
+		event.preventDefault();
+		event.dataTransfer.dropEffect = "move";
+		if (dragOverStatus !== status) setDragOverStatus(status);
+	}
+
+	function handleDragLeave(event: DragEvent<HTMLElement>, status: string) {
+		if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+		if (dragOverStatus === status) setDragOverStatus(null);
 	}
 
 	function handleDrop(event: DragEvent<HTMLElement>, status: string) {
 		event.preventDefault();
-		const id = event.dataTransfer.getData("text/plain");
-		const lead = leads.find((item) => item.id === id);
-		if (lead) void moveLead(lead, status);
+		const id = event.dataTransfer.getData("text/plain") || draggingId;
+		const lead = leads.find((item) => item.id === id) ?? null;
+		setDraggingId(null);
+		setDragOverStatus(null);
+		if (!lead || lead.status === status) return;
+		if (!isAcceptedStatus(status)) {
+			showNotice({ variant: "error", message: `${status} is not an active Lead Status in Salesforce, so Leads cannot be moved there.` });
+			return;
+		}
+		void moveLead(lead, status);
 	}
 
 	return (
@@ -858,27 +965,59 @@ export function KanbanPage() {
 			<div className="kanban-toolbar">
 				<input type="search" aria-label="Search leads" placeholder="Search leads…" value={search} onChange={(event) => setSearch(event.target.value)} />
 				<select aria-label="Filter leads by date" value={dateFilter} onChange={(event) => setDateFilter(event.target.value)}>{DATE_FILTERS.map((option) => <option key={option}>{option}</option>)}</select>
-				{/* <button className="workspace-icon-button" type="button" aria-label="Refresh leads" onClick={() => void loadLeads()}><RefreshCw size={17} /></button> */}
+				<button className="workspace-icon-button" type="button" aria-label="Refresh leads" title="Refresh leads" disabled={loading || pendingIds.size > 0} onClick={() => void loadLeads()}><RefreshCw size={17} /></button>
 			</div>
 			{error && <PageError message={error} onRetry={() => void loadLeads()} />}
+			{notice && (
+				notice.variant === "success"
+					? <p className="workspace-success kanban-notice" role="status"><Check size={16} aria-hidden="true" />{notice.message}</p>
+					: <div className="workspace-error kanban-notice" role="alert"><AlertCircle size={18} aria-hidden="true" /><p>{notice.message}</p></div>
+			)}
 			{loading ? <p className="workspace-state" role="status">Loading Salesforce leads…</p> : (
-				<div className="kanban-board">
+				<div className={`kanban-board${draggingLead ? " is-dragging" : ""}`}>
 					{KANBAN_STATUSES.map((status) => {
 						const columnLeads = filteredLeads.filter((lead) => lead.status === status);
+						const accepted = isAcceptedStatus(status);
+						const dropTarget = canDrop(draggingLead, status);
+						const columnClass = [
+							"kanban-column",
+							!accepted ? "is-unavailable" : "",
+							dropTarget ? "is-drop-target" : "",
+							dropTarget && dragOverStatus === status ? "is-drag-over" : "",
+						].filter(Boolean).join(" ");
 						return (
-							<section className="kanban-column" key={status} onDragOver={(event) => event.preventDefault()} onDrop={(event) => handleDrop(event, status)}>
+							<section
+								className={columnClass}
+								key={status}
+								aria-label={`${status} leads`}
+								onDragOver={(event) => handleDragOver(event, status)}
+								onDragLeave={(event) => handleDragLeave(event, status)}
+								onDrop={(event) => handleDrop(event, status)}
+							>
 								<div className="kanban-column-heading"><h2>{status}</h2><span>{columnLeads.length}</span></div>
-								{columnLeads.map((lead) => (
-									<div className="kanban-lead-card" key={lead.id} draggable onDragStart={(event) => event.dataTransfer.setData("text/plain", lead.id)}>
-										<a href={`/lightning/r/Lead/${lead.id}/view`} target="_blank" rel="noreferrer">{lead.name || "Unnamed Lead"}</a>
-										<p><b>Company:</b>{lead.company || "No company"}</p>
-										{lead.email && <p>	<b>Email: </b>{lead.email}</p>}
-										{lead.phone && <p><b>Phone: </b>{lead.phone}</p>}
-										{/* {lead.status && <span className="kanban-lead-status">{lead.status}</span>} */}
-										{lead.leadSource && <p><b>lead Source: </b>{lead.leadSource}</p>}
-										{lead.LeadScore__c !== undefined && <p><b>Lead Score: </b>{lead.LeadScore__c}</p>}
-									</div>
-								))}
+								{!accepted && <p className="kanban-column-hint">Not an active Lead Status — Leads can't be moved here.</p>}
+								{columnLeads.map((lead) => {
+									const saving = pendingIds.has(lead.id);
+									return (
+										<div
+											className={`kanban-lead-card${saving ? " is-saving" : ""}${draggingId === lead.id ? " is-dragging" : ""}`}
+											key={lead.id}
+											draggable={!saving}
+											aria-busy={saving}
+											onDragStart={(event) => handleDragStart(event, lead)}
+											onDragEnd={handleDragEnd}
+										>
+											<a href={`/lightning/r/Lead/${lead.id}/view`} target="_blank" rel="noreferrer" draggable={false}>{lead.name || "Unnamed Lead"}</a>
+											<p><b>Company:</b>{lead.company || "No company"}</p>
+											{lead.email && <p>	<b>Email: </b>{lead.email}</p>}
+											{lead.phone && <p><b>Phone: </b>{lead.phone}</p>}
+											{/* {lead.status && <span className="kanban-lead-status">{lead.status}</span>} */}
+											{lead.leadSource && <p><b>lead Source: </b>{lead.leadSource}</p>}
+											{lead.LeadScore__c !== undefined && <p><b>Lead Score: </b>{lead.LeadScore__c}</p>}
+											{saving && <p className="kanban-card-saving" role="status"><LoaderCircle size={13} className="workspace-spin" aria-hidden="true" />Saving to Salesforce…</p>}
+										</div>
+									);
+								})}
 								{columnLeads.length === 0 && <p className="kanban-empty">No leads in this stage.</p>}
 							</section>
 						);
@@ -1087,7 +1226,7 @@ export function SettingsPage() {
 	}
 
 	return (
-		<WorkspacePage title="Settings" description="Configure lead-list columns and workspace preferences.">
+		<WorkspacePage title="Settings" description="Configure lead-list columns, workspace preferences, and team permissions.">
 			{error && <PageError message={error} />}
 			<section className="workspace-card field-settings">
 				<div className="workspace-section-heading">
@@ -1157,6 +1296,7 @@ export function SettingsPage() {
 				{saved && <p>Saved.</p>}
 				{/* <p className="workspace-footnote">Preferences are stored in this browser and apply to the Leads table. The LWC saves preferences through Apex; this UI bundle cannot access that Apex method without changing server-side code.</p> */}
 			</section>
+			<PermissionAssignment />
 			{/* <section className="workspace-card settings-card">
 				<div><h2>Salesforce-backed data</h2><p className="workspace-muted">Lead and task records are read and updated through Salesforce UI API using your current permissions.</p></div>
 			</section> */}
