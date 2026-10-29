@@ -99,6 +99,43 @@ global with sharing class LeadActionRestController {
                 return;
             }
 
+            if (route == 'export') {
+                // String fileName = (String) body.get('fileName');
+                // String csvContent = (String) body.get('csvContent');
+                // if (String.isBlank(fileName) || !fileName.matches('[A-Za-z0-9_-]+\\.csv')) {
+                //     respond(400, new Map<String, String>{ 'message' => 'A valid CSV file name is required.' });
+                //     return;
+                // }
+                String fileName = (String) body.get('fileName');
+String csvContent = (String) body.get('csvContent');
+
+if (
+    String.isBlank(fileName) ||
+    !Pattern.matches('^[A-Za-z0-9_-]+\\.csv$', fileName)
+) {
+    respond(400, new Map<String, String>{
+        'message' => 'A valid CSV file name is required.'
+    });
+    return;
+}
+                if (String.isBlank(csvContent)) {
+                    respond(400, new Map<String, String>{ 'message' => 'CSV content is required.' });
+                    return;
+                }
+
+                ContentVersion exportFile = new ContentVersion(
+                    Title = fileName.substring(0, fileName.length() - 4),
+                    PathOnClient = fileName,
+                    VersionData = Blob.valueOf(csvContent),
+                    IsMajorVersion = true
+                );
+                insert exportFile;
+                CSVUtils.sendSuccessExportEmail(String.valueOf(exportFile.Id));
+
+                respond(200, new Map<String, Boolean>{ 'success' => true });
+                return;
+            }
+
             respond(404, new Map<String, String>{ 'message' => 'Unknown Lead action route.' });
         } catch (Exception error) {
             respond(400, new Map<String, String>{ 'message' => error.getMessage() });

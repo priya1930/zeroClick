@@ -34,6 +34,7 @@ function downloadCsv(columns, rows, fileName) {
   link.download = fileName;
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 0);
+  return content;
 }
 
 function ActionItem({ icon: Icon, children, danger = false, ...props }) {
@@ -612,15 +613,35 @@ export default function LeadActions({
     }
   }
 
-  function exportRows(rows, fileName) {
+  async function exportRows(rows, fileName) {
     if (!rows.length) {
       setDialog("");
       notify("No records are available to export.", "error");
       return;
     }
-    downloadCsv(columns, rows, fileName);
-    setDialog("");
-    notify(`Exported ${rows.length} Lead${rows.length === 1 ? "" : "s"}.`, "success");
+
+    let csvContent;
+    try {
+      csvContent = downloadCsv(columns, rows, fileName);
+    } catch (cause) {
+      setDialog("");
+      notify(cause instanceof Error ? cause.message : "Unable to download the CSV export.");
+      return;
+    }
+
+    setBusy(true);
+    try {
+      await leadActionRequest("export", "POST", { fileName, csvContent });
+      notify(`Exported ${rows.length} Lead${rows.length === 1 ? "" : "s"} and emailed the CSV to you.`, "success");
+    } catch (cause) {
+      notify(
+        `CSV downloaded, but the email could not be sent: ${cause instanceof Error ? cause.message : "Please try again."}`,
+        "error"
+      );
+    } finally {
+      setBusy(false);
+      setDialog("");
+    }
   }
 
   function startExport() {
@@ -696,7 +717,7 @@ export default function LeadActions({
             {access.canDelete && <ActionItem icon={Trash2} role="menuitem" danger onClick={() => { closeMenu(); if (!selectedIds.length) notify("No records selected."); else setDialog("delete"); }}>Delete</ActionItem>}
             <div className="lead-actions-divider" />
             <ActionItem icon={Download} role="menuitem" onClick={startExport}>Export CSV</ActionItem>
-            {/* <ActionItem icon={ArrowRightLeft} role="menuitem" onClick={startConversion}>Convert Lead</ActionItem> */}
+            <ActionItem icon={ArrowRightLeft} role="menuitem" onClick={startConversion}>Convert Lead</ActionItem>
           </div>
         )}
       </div>
@@ -713,7 +734,7 @@ export default function LeadActions({
                   {dialog === "delete" ? "Confirm Delete" : dialog === "export" ? "Export Confirmation" : "Confirm Export All"}
                 </h2>
               </div>
-              <button type="button" className="lead-action-close" onClick={() => setDialog("")} aria-label="Close dialog">
+              <button type="button" className="lead-action-close" onClick={() => setDialog("")} aria-label="Close dialog" disabled={busy}>
                 <X size={18} />
               </button>
             </header>
@@ -721,17 +742,17 @@ export default function LeadActions({
               {dialog === "delete" && <p>Are you sure you want to delete <strong>{selectedIds.length}</strong> selected record(s)?</p>}
               {dialog === "export" && <p>{selectedIds.length ? `Do you want to export the ${selectedIds.length} selected record(s)?` : "Do you want to export all records matching the current search and filters?"}</p>}
               {dialog === "export-all" && <p>Are you sure you want to export <strong>{filteredLeads.length}</strong> matching record(s)?</p>}
-              {busy && <p role="status">Deleting selected Leads...</p>}
+              {busy && <p role="status">{dialog === "delete" ? "Deleting selected Leads..." : "Sending the CSV to your email..."}</p>}
             </div>
             <footer className="lead-action-dialog-footer">
               <button type="button" className="lead-action-secondary" onClick={() => setDialog("")} disabled={busy}>Cancel</button>
               {dialog === "delete" && <button type="button" className="lead-action-danger" onClick={deleteSelected} disabled={busy}>{busy ? "Deleting..." : "Yes, Delete"}</button>}
               {dialog === "export" && (
                 selectedIds.length
-                  ? <button type="button" className="lead-action-primary" onClick={() => exportRows(selectedRows, "Selected_Leads.csv")}>Export Selected</button>
-                  : <button type="button" className="lead-action-primary" onClick={exportAll}>Export All</button>
+                  ? <button type="button" className="lead-action-primary" onClick={() => exportRows(selectedRows, "Selected_Leads.csv")} disabled={busy}>{busy ? "Exporting..." : "Export Selected"}</button>
+                  : <button type="button" className="lead-action-primary" onClick={exportAll} disabled={busy}>Export All</button>
               )}
-              {dialog === "export-all" && <button type="button" className="lead-action-primary" onClick={() => exportRows(filteredLeads, "LeadData.csv")}>Yes, Export</button>}
+              {dialog === "export-all" && <button type="button" className="lead-action-primary" onClick={() => exportRows(filteredLeads, "LeadData.csv")} disabled={busy}>{busy ? "Exporting..." : "Yes, Export"}</button>}
             </footer>
           </section>
         </div>
