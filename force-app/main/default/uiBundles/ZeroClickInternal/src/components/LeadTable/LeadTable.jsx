@@ -1,10 +1,11 @@
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import State from "country-state-city/lib/state";
 import { executeGraphQL } from "../../api/graphqlClient";
 import { readLeadColumns } from "../../api/leadColumns";
 import LeadFilters, { matchesRegion } from "./LeadFilters";
 import LeadActions from "./LeadActions";
+import LeadSidePanel, { CompanyPanelTrigger, LeadScorePanelTrigger } from "./LeadSidePanel";
 import { getCountryCode, matchesContinent } from "./locationUtils";
 import "./LeadTable.css";
 
@@ -183,6 +184,8 @@ export default function LeadTable() {
   const [error, setError] = useState("");
   const [selectedIds, setSelectedIds] = useState([]);
   const [refreshVersion, setRefreshVersion] = useState(0);
+  const [panel, setPanel] = useState(null);
+  const closePanel = useCallback(() => setPanel(null), []);
 
   useEffect(() => {
     let cancelled = false;
@@ -205,7 +208,12 @@ export default function LeadTable() {
         let hasNextPage = true;
 
         while (hasNextPage) {
-          const data = await executeGraphQL(query, { after });
+          // After an action (create, edit, delete, convert) bypass the SDK's query cache.
+          const data = await executeGraphQL(
+            query,
+            { after },
+            refreshVersion > 0 ? { cacheControl: "no-cache" } : undefined
+          );
           const connection = data?.uiapi?.query?.Lead;
 
           if (!connection) {
@@ -449,7 +457,11 @@ export default function LeadTable() {
                     </td>
                     {columns.filter(({ key }) => key !== "Name").map(({ key }) => (
                       <td key={key}>
-                        {key === "Email" && lead[key]
+                        {key === "Company"
+                          ? <CompanyPanelTrigger lead={lead} active={panel?.type === "company" && panel.lead.Id === lead.Id} onOpen={setPanel} />
+                          : key === "LeadScore__c"
+                            ? <LeadScorePanelTrigger lead={lead} scoreKey={key} active={panel?.type === "insights" && panel.lead.Id === lead.Id} onOpen={setPanel} />
+                            : key === "Email" && lead[key]
                           ? <a href={`mailto:${lead[key]}`}>{lead[key]}</a>
                           : key === "Phone" && lead[key]
                             ? <a href={`tel:${lead[key]}`}>{lead[key]}</a>
@@ -512,6 +524,8 @@ export default function LeadTable() {
           </div>
         </>
       )}
+
+      <LeadSidePanel panel={panel} scoreKey="LeadScore__c" onClose={closePanel} />
     </section>
   );
 }
