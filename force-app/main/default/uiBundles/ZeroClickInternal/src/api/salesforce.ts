@@ -5,21 +5,40 @@ type UiApiRecord = {
 	[key: string]: unknown;
 };
 
+type RecordErrorOutput = {
+	errors?: { message?: string }[];
+	fieldErrors?: Record<string, { message?: string }[]>;
+};
+
+// UI API record saves put validation-rule and field errors under `output`; the top-level message is generic.
+function getRecordErrorMessages(payload: object): string[] {
+	if (!("output" in payload) || typeof payload.output !== "object" || payload.output === null) return [];
+	const output = payload.output as RecordErrorOutput;
+	return [
+		...(output.errors ?? []),
+		...Object.values(output.fieldErrors ?? {}).flat(),
+	].map(({ message }) => message ?? "").filter(Boolean);
+}
+
 function getErrorMessage(payload: unknown, fallback: string): string {
 	if (Array.isArray(payload)) {
 		const messages = payload
-			.map((item) => {
-				if (typeof item === "object" && item !== null && "message" in item) {
-					return String(item.message);
+			.flatMap((item) => {
+				if (typeof item === "object" && item !== null) {
+					const details = getRecordErrorMessages(item);
+					if (details.length) return details;
+					if ("message" in item) return [String(item.message)];
 				}
-				return "";
+				return [];
 			})
 			.filter(Boolean);
 		if (messages.length) return messages.join("; ");
 	}
 
-	if (typeof payload === "object" && payload !== null && "message" in payload) {
-		return String(payload.message);
+	if (typeof payload === "object" && payload !== null) {
+		const details = getRecordErrorMessages(payload);
+		if (details.length) return details.join("; ");
+		if ("message" in payload) return String(payload.message);
 	}
 
 	return fallback;
@@ -116,6 +135,26 @@ export function leadActionRequest<T>(
 	body?: unknown
 ): Promise<T> {
 	return apexRestRequest("react/leads/actions", path, method, body);
+}
+
+export function settingsRequest<T>(
+	path: string,
+	method: "GET" | "POST",
+	body?: unknown
+): Promise<T> {
+	return apexRestRequest("react/settings", path, method, body);
+}
+
+export function integrationRequest<T>(
+	path: string,
+	method: "GET" | "POST",
+	body?: unknown
+): Promise<T> {
+	return apexRestRequest("react/integrations", path, method, body);
+}
+
+export function profileRequest<T>(path: string): Promise<T> {
+	return apexRestRequest("react/profile", path, "GET");
 }
 
 export function asCompositeRecord(

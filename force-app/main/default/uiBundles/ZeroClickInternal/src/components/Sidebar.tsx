@@ -2,10 +2,8 @@ import {
 	Columns3,
 	PanelLeftClose,
 	PanelLeftOpen,
-	Settings,
 	StickyNote,
 	Upload,
-	UserRound,
 	UsersRound,
 	Zap,
 	type LucideIcon,
@@ -23,8 +21,6 @@ const navigationItems: { label: string; path: string; icon: LucideIcon }[] = [
 	{ label: "Sticky Notes", path: "/sticky-notes", icon: StickyNote },
 	{ label: "Kanban View", path: "/kanban", icon: Columns3 },
 	{ label: "Integrations", path: "/integrations", icon: Zap },
-	{ label: "Profile", path: "/profile", icon: UserRound },
-	{ label: "Settings", path: "/settings", icon: Settings },
 ];
 
 export default function Sidebar({ collapsed, onToggle }: SidebarProps) {

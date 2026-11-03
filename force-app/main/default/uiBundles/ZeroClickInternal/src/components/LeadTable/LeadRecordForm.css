@@ -1,0 +1,90 @@
+.lead-record-dialog {
+  width: min(760px, 100%);
+}
+
+.lead-record-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #706e6b;
+}
+
+.lead-record-section {
+  margin: 0 0 18px;
+}
+
+.lead-record-section h3 {
+  margin: 0 0 4px;
+  padding: 6px 10px;
+  border-radius: 4px;
+  background: #f3f3f3;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.lead-record-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--lead-record-columns, 2), minmax(0, 1fr));
+  gap: 2px 18px;
+}
+
+.lead-record-group {
+  min-width: 0;
+  margin: 10px 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.lead-record-group legend {
+  padding: 0;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.lead-record-group .lead-field-label {
+  margin-top: 6px;
+}
+
+.lead-record-dialog .lead-field-label select,
+.lead-record-dialog .lead-field-label textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 36px;
+  padding: 7px 9px;
+  border: 1px solid #c9c9c9;
+  border-radius: 5px;
+  background: #fff;
+  font: inherit;
+}
+
+.lead-record-dialog .lead-field-label textarea {
+  resize: vertical;
+}
+
+.lead-record-dialog .lead-field-label.is-checkbox input {
+  width: 18px;
+  min-height: 18px;
+  margin: 0;
+  accent-color: #0176d3;
+}
+
+.lead-record-readonly {
+  min-height: 20px;
+  padding: 7px 0;
+  border-bottom: 1px solid #e5e5e5;
+  color: #444;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.lead-record-required {
+  margin-right: 3px;
+  color: #ba0517;
+  text-decoration: none;
+}
+
+@media (max-width: 640px) {
+  .lead-record-grid {
+    grid-template-columns: 1fr;
+  }
+}

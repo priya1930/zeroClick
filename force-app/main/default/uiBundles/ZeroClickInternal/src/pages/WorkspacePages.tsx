@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
-import { AlertCircle, Check, LoaderCircle, RefreshCw, Trash2, Upload, StickyNote, Plus } from "lucide-react";
+import { AlertCircle, Check, LoaderCircle, Trash2, Upload, StickyNote, Plus } from "lucide-react";
 import { executeGraphQL } from "../api/graphqlClient";
 import {
 	CSV_PREVIEW_PAGE_SIZE,
@@ -14,30 +14,17 @@ import {
 	LEAD_COLUMNS,
 	FIXED_LEAD_COLUMN_KEYS,
 	MAX_LEAD_COLUMNS,
+	normalizeLeadColumns,
 	readLeadColumns,
 	saveLeadColumns,
 	type LeadColumn,
 } from "../api/leadColumns";
-import { taskRestRequest, uiApiRequest } from "../api/salesforce";
+import { settingsRequest, taskRestRequest, uiApiRequest } from "../api/salesforce";
+import LeadKanbanBoard from "../components/LeadKanbanBoard/LeadKanbanBoard";
+import Integrations from "../components/Integrations/Integrations";
 import "./WorkspacePages.css";
 
 type GraphField<T> = { value?: T | null } | null;
-type Connection<T> = {
-	edges: { node: T }[];
-	pageInfo: { endCursor: string | null; hasNextPage: boolean };
-};
-type LeadRecord = {
-	Id: string;
-	Name: GraphField<string>;
-	Company: GraphField<string>;
-	Email: GraphField<string>;
-	Phone: GraphField<string>;
-	Status: GraphField<string>;
-	LeadSource: GraphField<string>;
-	CreatedDate: GraphField<string>;
-	LeadScore__c: GraphField<number>;
-	Lead_Score__c: GraphField<number>;
-};
 type TaskApiRecord = {
 	Id: string;
 	Subject__c?: string | null;
@@ -57,18 +44,6 @@ type AssigneeApiRecord = {
 	Title?: string | null;
 	Department?: string | null;
 };
-type Lead = {
-	id: string;
-	name: string;
-	company: string;
-	email: string;
-	phone: string;
-	status: string;
-	leadSource: string;
-	createdDate: string;
-	LeadScore__c: number;
-	Lead_Score__c: number;
-};
 type Note = {
 	id: string;
 	title: string;
@@ -80,71 +55,24 @@ type Note = {
 	ownerName: string;
 };
 type Assignee = { id: string; name: string; title: string; department: string };
-const LEADS_QUERY = `
-	query WorkspaceLeads($after: String) {
-		uiapi {
-			query {
-				Lead(first: 200, after: $after) {
-					edges {
-						node {
-							Id
-							Name { value }
-							Company { value }
-							Email { value }
-							Phone { value }
-							Status { value }
-							LeadSource { value }
-							CreatedDate { value }
-							LeadScore__c { value }
-                            Lead_Score__c { value } 
-
-						}
-					}
-					pageInfo { endCursor hasNextPage }
-				}
-			}
-		}
-	}`;
+type TeamMemberApiRecord = { id: string; name?: string | null; role?: string | null; department?: string | null };
+type TeamMembersResponse = { users?: TeamMemberApiRecord[]; roles?: string[]; departments?: string[] };
+type TeamMember = { id: string; name: string; role: string; department: string; initials: string };
+type PermissionKey = "create" | "edit" | "delete" | "exportCsv" | "convertLead";
+type Permissions = Record<PermissionKey, boolean>;
+type SavedFieldsResponse = { fields?: LeadColumn[]; selected?: unknown };
+const PERMISSION_OPTIONS: { key: PermissionKey; label: string }[] = [
+	{ key: "create", label: "Create" },
+	{ key: "edit", label: "Edit" },
+	{ key: "delete", label: "Delete" },
+	{ key: "exportCsv", label: "Export CSV" },
+	{ key: "convertLead", label: "Convert Lead" },
+];
+const NO_PERMISSIONS: Permissions = { create: false, edit: false, delete: false, exportCsv: false, convertLead: false };
+const ALL_PERMISSIONS: Permissions = { create: true, edit: true, delete: true, exportCsv: true, convertLead: true };
 
 function fieldValue<T>(field: GraphField<T>): T | null {
 	return field?.value ?? null;
-}
-
-async function loadConnection<T>(query: string, objectName: string): Promise<T[]> {
-	const rows: T[] = [];
-	let after: string | null = null;
-
-	while (true) {
-		const data = await executeGraphQL<{
-			uiapi?: { query?: Record<string, Connection<T> | undefined> };
-		}, { after: string | null }>(query, { after });
-		const connection = data.uiapi?.query?.[objectName];
-		if (!connection) {
-			throw new Error(`Salesforce returned no ${objectName} query data.`);
-		}
-
-		rows.push(...connection.edges.map(({ node }) => node));
-		if (!connection.pageInfo.hasNextPage) return rows;
-		if (!connection.pageInfo.endCursor) {
-			throw new Error(`Salesforce pagination returned no ${objectName} cursor.`);
-		}
-		after = connection.pageInfo.endCursor;
-	}
-}
-
-function asLead(record: LeadRecord): Lead {
-	return {
-		id: record.Id,
-		name: fieldValue(record.Name) ?? "",
-		company: fieldValue(record.Company) ?? "",
-		email: fieldValue(record.Email) ?? "",
-		phone: fieldValue(record.Phone) ?? "",
-		status: fieldValue(record.Status) ?? "",
-		leadSource: fieldValue(record.LeadSource) ?? "",
-		createdDate: fieldValue(record.CreatedDate) ?? "",
-		LeadScore__c: fieldValue(record.LeadScore__c) ?? 0,
-		Lead_Score__c: fieldValue(record.Lead_Score__c) ?? 0,
-	};
 }
 
 function asNote(record: TaskApiRecord): Note {
@@ -235,6 +163,8 @@ export function CsvUploadPage() {
 		.filter((job) => !["Completed", "Failed", "Aborted"].includes(job.status))
 		.map((job) => job.jobId), [jobs]);
 
+	
+
 	const loadJobs = useCallback(async () => {
 		try {
 			const data = await csvImportRequest<BatchJob[]>("jobs");
@@ -244,6 +174,7 @@ export function CsvUploadPage() {
 			setJobsError(cause instanceof Error ? cause.message : "Unable to load CSV import jobs.");
 		} finally {
 			setIsLoadingJobs(false);
+			console.log(isLoadingJobs);
 		}
 	}, []);
 	const checkPermission = useCallback(async () => {
@@ -388,6 +319,7 @@ export function CsvUploadPage() {
 			const { jobId } = await csvImportRequest<{ jobId: string }>("", "POST", {
 				csvBody: serializeCsv(headers, rows),
 			});
+			console.log(`CSV import job started: ${jobId}`);
 			clearPreview();
 			setImportMessage(`CSV import successful.`);
 			setIsLoadingJobs(true);
@@ -683,15 +615,15 @@ export function StickyNotesPage() {
 		}
 	}
 
-	function editNote(note: Note) {
-		setEditingId(note.id);
-		setTitle(note.title);
-		setDescription(note.description);
-		setDueDate(note.dueDate);
-		setStatus(note.status);
-		setPriority(note.priority);
-		setAssigneeId(note.ownerId);
-	}
+	// function editNote(note: Note) {
+	// 	setEditingId(note.id);
+	// 	setTitle(note.title);
+	// 	setDescription(note.description);
+	// 	setDueDate(note.dueDate);
+	// 	setStatus(note.status);
+	// 	setPriority(note.priority);
+	// 	setAssigneeId(note.ownerId);
+	// }
 
 	async function changeStatus(note: Note, nextStatus: string) {
 		setError("");
@@ -781,130 +713,16 @@ export function StickyNotesPage() {
 	);
 }
 
-// const KANBAN_STATUSES = ["New", "Contacted", "Engaged", "Unqualified"];
-const KANBAN_STATUSES = ["Open", "Contacted", "Engaged", "Unqualified", "New"];
-const DATE_FILTERS = ["All time", "This week", "Last week", "This month", "Last month", "This year", "Last year"];
-function matchesDateFilter(value: string, filter: string): boolean {
-	if (filter === "All time" || !value) return true;
-	const date = new Date(value);
-	const now = new Date();
-	const startOfWeek = new Date(now);
-	startOfWeek.setDate(now.getDate() - ((now.getDay() + 6) % 7));
-	startOfWeek.setHours(0, 0, 0, 0);
-	const startOfLastWeek = new Date(startOfWeek);
-	startOfLastWeek.setDate(startOfWeek.getDate() - 7);
-	const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-	const lastMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-	const yearStart = new Date(now.getFullYear(), 0, 1);
-	const lastYearStart = new Date(now.getFullYear() - 1, 0, 1);
-	switch (filter) {
-		case "This week": return date >= startOfWeek;
-		case "Last week": return date >= startOfLastWeek && date < startOfWeek;
-		case "This month": return date >= monthStart;
-		case "Last month": return date >= lastMonthStart && date < monthStart;
-		case "This year": return date >= yearStart;
-		case "Last year": return date >= lastYearStart && date < yearStart;
-		default: return true;
-	}
-}
-
 export function KanbanPage() {
-	const [leads, setLeads] = useState<Lead[]>([]);
-	const [search, setSearch] = useState("");
-	const [dateFilter, setDateFilter] = useState("All time");
-	const [loading, setLoading] = useState(true);
-	const [error, setError] = useState("");
-
-	async function loadLeads() {
-		setLoading(true);
-		setError("");
-		try {
-			const records = await loadConnection<LeadRecord>(LEADS_QUERY, "Lead");
-			setLeads(records.map(asLead));
-		} catch (cause) {
-			setError(cause instanceof Error ? cause.message : "Unable to load leads.");
-		} finally {
-			setLoading(false);
-		}
-	}
-
-	useEffect(() => { void loadLeads(); }, []);
-	const filteredLeads = useMemo(() => leads.filter((lead) => {
-		const term = search.trim().toLowerCase();
-		return (!term || `${lead.name} ${lead.company}`.toLowerCase().includes(term))
-			&& matchesDateFilter(lead.createdDate, dateFilter);
-	}), [leads, search, dateFilter]);
-
-	async function moveLead(lead: Lead, status: string) {
-		if (lead.status === status) return;
-		setError("");
-		try {
-			await uiApiRequest(`ui-api/records/${encodeURIComponent(lead.id)}`, "PATCH", { fields: { Status: status } });
-			setLeads((current) => current.map((item) => item.id === lead.id ? { ...item, status } : item));
-		} catch (cause) {
-			setError(cause instanceof Error ? cause.message : "Unable to update lead status.");
-		}
-	}
-
-	function handleDrop(event: DragEvent<HTMLElement>, status: string) {
-		event.preventDefault();
-		const id = event.dataTransfer.getData("text/plain");
-		const lead = leads.find((item) => item.id === id);
-		if (lead) void moveLead(lead, status);
-	}
-
 	return (
 		<WorkspacePage title="Kanban View" description="Search, filter, and move leads through their Salesforce statuses.">
-			<div className="kanban-toolbar">
-				<input type="search" aria-label="Search leads" placeholder="Search leads…" value={search} onChange={(event) => setSearch(event.target.value)} />
-				<select aria-label="Filter leads by date" value={dateFilter} onChange={(event) => setDateFilter(event.target.value)}>{DATE_FILTERS.map((option) => <option key={option}>{option}</option>)}</select>
-				{/* <button className="workspace-icon-button" type="button" aria-label="Refresh leads" onClick={() => void loadLeads()}><RefreshCw size={17} /></button> */}
-			</div>
-			{error && <PageError message={error} onRetry={() => void loadLeads()} />}
-			{loading ? <p className="workspace-state" role="status">Loading Salesforce leads…</p> : (
-				<div className="kanban-board">
-					{KANBAN_STATUSES.map((status) => {
-						const columnLeads = filteredLeads.filter((lead) => lead.status === status);
-						return (
-							<section className="kanban-column" key={status} onDragOver={(event) => event.preventDefault()} onDrop={(event) => handleDrop(event, status)}>
-								<div className="kanban-column-heading"><h2>{status}</h2><span>{columnLeads.length}</span></div>
-								{columnLeads.map((lead) => (
-									<div className="kanban-lead-card" key={lead.id} draggable onDragStart={(event) => event.dataTransfer.setData("text/plain", lead.id)}>
-										<a href={`/lightning/r/Lead/${lead.id}/view`} target="_blank" rel="noreferrer">{lead.name || "Unnamed Lead"}</a>
-										<p><b>Company:</b>{lead.company || "No company"}</p>
-										{lead.email && <p>	<b>Email: </b>{lead.email}</p>}
-										{lead.phone && <p><b>Phone: </b>{lead.phone}</p>}
-										{/* {lead.status && <span className="kanban-lead-status">{lead.status}</span>} */}
-										{lead.leadSource && <p><b>lead Source: </b>{lead.leadSource}</p>}
-										{lead.LeadScore__c !== undefined && <p><b>Lead Score: </b>{lead.LeadScore__c}</p>}
-									</div>
-								))}
-								{columnLeads.length === 0 && <p className="kanban-empty">No leads in this stage.</p>}
-							</section>
-						);
-					})}
-				</div>
-			)}
+			<LeadKanbanBoard />
 		</WorkspacePage>
 	);
 }
 
 export function IntegrationsPage() {
-	return (
-		<div>
-			integrations page
-		</div>
-		// <WorkspacePage title="Integrations" description="Manage external CRM connections for your ZeroClick workspace.">
-		// 	<section className="workspace-card integration-limitation">
-		// 		<div className="integration-mark" aria-hidden="true">↗</div>
-		// 		<div>
-		// 			<h2>Integration setup is managed by Salesforce</h2>
-		// 			<p className="workspace-muted">Provider availability, OAuth redirect URLs, connection status, and disconnect actions are served by the existing Apex integration handlers. Those Apex actions are not callable from this UI-bundle runtime, so no connection status is shown or changed here.</p>
-		// 			<p className="workspace-muted">Use the Salesforce LWC integration page for connection management. This bundle does not store provider secrets or simulate a successful connection.</p>
-		// 		</div>
-		// 	</section>
-		// </WorkspacePage>
-	);
+	return <Integrations />;
 }
 
 type CurrentUserProfile = {
@@ -982,6 +800,276 @@ export function ProfilePage() {
 	);
 }
 
+function asTeamMember(record: TeamMemberApiRecord): TeamMember {
+	const name = record.name ?? "";
+	const initials = name.trim().split(/\s+/).map((part) => part[0] ?? "").join("").slice(0, 2).toUpperCase();
+	return {
+		id: record.id,
+		name: name || "Unknown",
+		role: record.role || "No Role",
+		department: record.department || "No Department",
+		initials: initials || "??",
+	};
+}
+
+function PermissionAssignment() {
+	const [users, setUsers] = useState<TeamMember[]>([]);
+	const [roles, setRoles] = useState<string[]>([]);
+	const [departments, setDepartments] = useState<string[]>([]);
+	const [search, setSearch] = useState("");
+	const [roleFilter, setRoleFilter] = useState("");
+	const [deptFilter, setDeptFilter] = useState("");
+	const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+	const [permissions, setPermissions] = useState<Permissions>(NO_PERMISSIONS);
+	const [originalPermissions, setOriginalPermissions] = useState<Permissions>(NO_PERMISSIONS);
+	const [loading, setLoading] = useState(true);
+	const [loadingAccess, setLoadingAccess] = useState(false);
+	const [saving, setSaving] = useState(false);
+	const [error, setError] = useState("");
+	const [message, setMessage] = useState("");
+	const accessRequest = useRef(0);
+
+	useEffect(() => {
+		let cancelled = false;
+		settingsRequest<TeamMembersResponse>("team-members", "GET")
+			.then((data) => {
+				if (cancelled) return;
+				setUsers((data.users ?? []).map(asTeamMember));
+				setRoles([...(data.roles ?? [])].sort());
+				setDepartments([...(data.departments ?? [])].sort());
+			})
+			.catch((cause: unknown) => {
+				if (!cancelled) setError(cause instanceof Error ? cause.message : "Failed to load team members.");
+			})
+			.finally(() => {
+				if (!cancelled) setLoading(false);
+			});
+		return () => { cancelled = true; };
+	}, []);
+
+	const term = search.trim().toLowerCase();
+	const filteredUsers = users.filter((user) =>
+		(!term || user.name.toLowerCase().includes(term)) &&
+		(!roleFilter || user.role === roleFilter) &&
+		(!deptFilter || user.department === deptFilter)
+	);
+	const selectedCount = selectedIds.size;
+	const hasChanges = selectedCount > 0 &&
+		PERMISSION_OPTIONS.some(({ key }) => permissions[key] !== originalPermissions[key]);
+
+	function applyPermissions(next: Permissions) {
+		setPermissions(next);
+		setOriginalPermissions(next);
+	}
+
+	// One member loads their saved access; several start blank so the same access is applied to all.
+	function syncPermissions(nextSelected: Set<string>) {
+		const requestId = ++accessRequest.current;
+		setLoadingAccess(false);
+		if (nextSelected.size !== 1) {
+			applyPermissions(NO_PERMISSIONS);
+			return;
+		}
+		const [userId] = nextSelected;
+		setLoadingAccess(true);
+		settingsRequest<Partial<Permissions>>(`access/${encodeURIComponent(userId)}`, "GET")
+			.then((access) => {
+				if (requestId !== accessRequest.current) return;
+				applyPermissions({
+					create: Boolean(access.create),
+					edit: Boolean(access.edit),
+					delete: Boolean(access.delete),
+					exportCsv: Boolean(access.exportCsv),
+					convertLead: Boolean(access.convertLead),
+				});
+			})
+			.catch((cause: unknown) => {
+				if (requestId !== accessRequest.current) return;
+				setError(cause instanceof Error ? cause.message : "Failed to load permissions.");
+			})
+			.finally(() => {
+				if (requestId === accessRequest.current) setLoadingAccess(false);
+			});
+	}
+
+	function changeSelection(nextSelected: Set<string>) {
+		setSelectedIds(nextSelected);
+		setError("");
+		setMessage("");
+		syncPermissions(nextSelected);
+	}
+
+	function toggleUser(userId: string, checked: boolean) {
+		const next = new Set(selectedIds);
+		if (checked) next.add(userId);
+		else next.delete(userId);
+		changeSelection(next);
+	}
+
+	function selectAll() {
+		changeSelection(new Set([...selectedIds, ...filteredUsers.map(({ id }) => id)]));
+	}
+
+	function clearFilters() {
+		setSearch("");
+		setRoleFilter("");
+		setDeptFilter("");
+	}
+
+	function resetAll() {
+		changeSelection(new Set());
+		clearFilters();
+	}
+
+	function updatePermissions(next: Permissions) {
+		setPermissions(next);
+		setMessage("");
+	}
+
+	async function savePermissions() {
+		const userIds = [...selectedIds];
+		if (!userIds.length || !hasChanges) return;
+		setSaving(true);
+		setError("");
+		setMessage("");
+		try {
+			await settingsRequest("access", "POST", {
+				userIds,
+				canCreate: permissions.create,
+				canEdit: permissions.edit,
+				canDelete: permissions.delete,
+				canExportCsv: permissions.exportCsv,
+				canConvertLead: permissions.convertLead,
+			});
+			setOriginalPermissions(permissions);
+			setMessage(`Permissions updated for ${userIds.length} member(s).`);
+		} catch (cause) {
+			setError(cause instanceof Error ? cause.message : "Failed to update permissions.");
+		} finally {
+			setSaving(false);
+		}
+	}
+
+	return (
+		<section className="workspace-card field-settings">
+			<div className="workspace-section-heading">
+				<div>
+					<h2>Permission Assignment</h2>
+					<p className="workspace-muted">Choose team members, then grant or revoke their Lead actions.</p>
+				</div>
+			</div>
+			{error && <PageError message={error} />}
+			<div className="permission-filters">
+				<input type="search" aria-label="Search members" placeholder="Search members…"
+					value={search} onChange={(event) => setSearch(event.target.value)} />
+				<select aria-label="Filter by role" value={roleFilter} onChange={(event) => setRoleFilter(event.target.value)}>
+					<option value="">All roles</option>
+					{roles.map((role) => <option key={role} value={role}>{role}</option>)}
+				</select>
+				<select aria-label="Filter by department" value={deptFilter} onChange={(event) => setDeptFilter(event.target.value)}>
+					<option value="">All departments</option>
+					{departments.map((department) => <option key={department} value={department}>{department}</option>)}
+				</select>
+				<button type="button" className="workspace-button" onClick={clearFilters}>Clear</button>
+			</div>
+			{loading ? (
+				<div className="workspace-state" role="status">Loading team members…</div>
+			) : (
+				<div className="lead-fieldset-panels">
+					<div className="lead-fieldset-panel">
+						<h3>Team Members <span>{selectedCount} of {filteredUsers.length} selected</span></h3>
+						<div className="permission-list-actions">
+							<button type="button" className="workspace-link-button" onClick={selectAll}
+								disabled={!filteredUsers.length}>Select All</button>
+							<button type="button" className="workspace-link-button"
+								onClick={() => changeSelection(new Set())}>Clear</button>
+						</div>
+						<div className="lead-fieldset-list">
+							{filteredUsers.map((user) => (
+								<label key={user.id} className="permission-item">
+									<input type="checkbox" checked={selectedIds.has(user.id)}
+										onChange={(event) => toggleUser(user.id, event.target.checked)} />
+									<span className="permission-avatar" aria-hidden="true">{user.initials}</span>
+									<span className="permission-user">
+										<strong>{user.name}</strong>
+										<small>{user.role}</small>
+									</span>
+								</label>
+							))}
+							{filteredUsers.length === 0 && <p className="workspace-muted">No users found.</p>}
+						</div>
+					</div>
+					<div className="lead-fieldset-panel">
+						<h3>Permissions</h3>
+						{selectedCount === 0 ? (
+							<p className="workspace-muted">Select members to assign permissions.</p>
+						) : (
+							<>
+								<p className="workspace-muted">
+									{loadingAccess ? "Loading current permissions…" : `Applying to ${selectedCount} member(s).`}
+								</p>
+								<div className="lead-fieldset-list">
+									{PERMISSION_OPTIONS.map(({ key, label }) => (
+										<label key={key} className="permission-item">
+											<input type="checkbox" checked={permissions[key]} disabled={loadingAccess}
+												onChange={(event) => updatePermissions({ ...permissions, [key]: event.target.checked })} />
+											<span>{label}</span>
+										</label>
+									))}
+								</div>
+								<div className="permission-list-actions">
+									<button type="button" className="workspace-button" disabled={loadingAccess}
+										onClick={() => updatePermissions(ALL_PERMISSIONS)}>
+										<Check size={14} aria-hidden="true" />Grant All
+									</button>
+									<button type="button" className="workspace-button" disabled={loadingAccess}
+										onClick={() => updatePermissions(NO_PERMISSIONS)}>
+										Revoke All
+									</button>
+								</div>
+							</>
+						)}
+					</div>
+				</div>
+			)}
+			<div className="workspace-form-actions">
+				<button type="button" className="workspace-button" disabled={saving} onClick={resetAll}>
+					Cancel
+				</button>
+				<button type="button" className="workspace-button workspace-button-primary"
+					disabled={!hasChanges || saving || loadingAccess} onClick={() => void savePermissions()}>
+					{saving ? "Saving…" : "Save"}
+				</button>
+			</div>
+			{message && <p className="workspace-success" role="status"><Check size={16} />{message}</p>}
+		</section>
+	);
+}
+
+async function loadUiApiLeadFields(): Promise<LeadColumn[]> {
+	const objectInfo = await uiApiRequest<{
+		fields?: Record<string, { label?: string; dataType?: string }>;
+	}>("ui-api/object-info/Lead", "GET");
+	if (!objectInfo.fields || Object.keys(objectInfo.fields).length === 0) {
+		throw new Error("Salesforce returned no Lead field metadata.");
+	}
+	const supportedTypes = new Set([
+		"Boolean", "Currency", "Date", "DateTime", "Double", "Email",
+		"EncryptedString", "Int", "Long", "MultiPicklist", "Percent",
+		"Phone", "Picklist", "Reference", "String", "TextArea", "Time", "Url",
+	]);
+	const fields = Object.entries(objectInfo.fields ?? {})
+		.filter(([apiName, field]) =>
+			/^[A-Za-z][A-Za-z0-9_]*$/.test(apiName) &&
+			(!field.dataType || supportedTypes.has(field.dataType)) &&
+			Boolean(field.label)
+		)
+		.map(([apiName, field]) => ({ apiName, label: field.label || apiName }));
+	return [...new Map(
+		[...LEAD_COLUMNS, ...fields].map((field) => [field.apiName, field])
+	).values()];
+}
+
 export function SettingsPage() {
 	const [availableFields, setAvailableFields] = useState<LeadColumn[]>(LEAD_COLUMNS);
 	const [selected, setSelected] = useState<LeadColumn[]>(() => readLeadColumns(LEAD_COLUMNS));
@@ -990,34 +1078,36 @@ export function SettingsPage() {
 	const [draggedField, setDraggedField] = useState<string | null>(null);
 	const [error, setError] = useState("");
 	const [saved, setSaved] = useState(false);
+	const [saving, setSaving] = useState(false);
+	const [serverBacked, setServerBacked] = useState(false);
 
 	useEffect(() => {
 		let cancelled = false;
 		async function loadFields() {
 			try {
-				const objectInfo = await uiApiRequest<{
-					fields?: Record<string, { label?: string; dataType?: string }>;
-				}>("ui-api/object-info/Lead", "GET");
-				if (!objectInfo.fields || Object.keys(objectInfo.fields).length === 0) {
-					throw new Error("Salesforce returned no Lead field metadata.");
+				let combinedFields: LeadColumn[];
+				let savedFields: LeadColumn[];
+				let fromServer = false;
+				try {
+					// Same source as the LWC: the zeroClickDashboardFields field set and the user's saved columns.
+					const data = await settingsRequest<SavedFieldsResponse>("fields", "GET");
+					if (!data.fields?.length) throw new Error("The Lead field set returned no fields.");
+					combinedFields = [...new Map(
+						[...LEAD_COLUMNS.filter(({ apiName }) => FIXED_LEAD_COLUMN_KEYS.includes(apiName)), ...data.fields]
+							.map((field) => [field.apiName, field])
+					).values()];
+					const serverSelection = Array.isArray(data.selected) && data.selected.length > 0
+						? normalizeLeadColumns(data.selected, combinedFields)
+						: [];
+					savedFields = serverSelection.length ? serverSelection : readLeadColumns(combinedFields);
+					fromServer = true;
+				} catch {
+					combinedFields = await loadUiApiLeadFields();
+					savedFields = readLeadColumns(combinedFields);
 				}
-				const supportedTypes = new Set([
-					"Boolean", "Currency", "Date", "DateTime", "Double", "Email",
-					"EncryptedString", "Int", "Long", "MultiPicklist", "Percent",
-					"Phone", "Picklist", "Reference", "String", "TextArea", "Time", "Url",
-				]);
-				const fields = Object.entries(objectInfo.fields ?? {})
-					.filter(([apiName, field]) =>
-						/^[A-Za-z][A-Za-z0-9_]*$/.test(apiName) &&
-						(!field.dataType || supportedTypes.has(field.dataType)) &&
-						Boolean(field.label)
-					)
-					.map(([apiName, field]) => ({ apiName, label: field.label || apiName }));
-				const combinedFields = [...new Map(
-					[...LEAD_COLUMNS, ...fields].map((field) => [field.apiName, field])
-				).values()];
 				if (cancelled) return;
-				const savedFields = readLeadColumns(combinedFields);
+				if (fromServer) saveLeadColumns(savedFields);
+				setServerBacked(fromServer);
 				setAvailableFields(combinedFields);
 				setSelected(savedFields);
 				setInitialSelected(savedFields);
@@ -1074,20 +1164,33 @@ export function SettingsPage() {
 		markChanged(selected.filter((field) => field.apiName !== apiName));
 	}
 
-	function saveFields() {
+	async function saveFields() {
+		if (selected.length > MAX_LEAD_COLUMNS) {
+			setError(`You can save only up to ${MAX_LEAD_COLUMNS} fields.`);
+			return;
+		}
 		setError("");
+		setSaving(true);
 		try {
+			if (serverBacked) {
+				await settingsRequest("fields", "POST", {
+					selectedFields: selected.map(({ apiName, label }) => ({ apiName, label })),
+				});
+			}
 			saveLeadColumns(selected);
 			setInitialSelected(selected);
 			setSaved(true);
 		} catch (cause) {
 			setSaved(false);
-			setError(cause instanceof Error ? cause.message : "Unable to save lead table preferences.");
+			setError(cause instanceof Error ? cause.message : "Failed to save selected fields.");
+		} finally {
+			setSaving(false);
 		}
 	}
 
 	return (
 		<WorkspacePage title="Settings" description="Configure lead-list columns and workspace preferences.">
+			<PermissionAssignment />
 			{error && <PageError message={error} />}
 			<section className="workspace-card field-settings">
 				<div className="workspace-section-heading">
@@ -1143,18 +1246,17 @@ export function SettingsPage() {
 				)}
 				<div className="workspace-form-actions">
 					<button type="button" className="workspace-button"
-						disabled={!isDirty || loadingFields}
+						disabled={!isDirty || loadingFields || saving}
 						onClick={() => { markChanged([...initialSelected]); setSaved(false); }}>
 						Cancel
 					</button>
 					<button type="button" className="workspace-button workspace-button-primary"
-						disabled={!isDirty || loadingFields || selected.length > MAX_LEAD_COLUMNS}
-						onClick={saveFields}>
-						Save
+						disabled={!isDirty || loadingFields || saving || selected.length > MAX_LEAD_COLUMNS}
+						onClick={() => void saveFields()}>
+						{saving ? "Saving…" : "Save"}
 					</button>
 				</div>
-				{saved && <p className="workspace-success" role="status"><Check size={16} />Saved.</p>}
-				{saved && <p>Saved.</p>}
+				{saved && <p className="workspace-success" role="status"><Check size={16} />Selected fields saved successfully.</p>}
 				{/* <p className="workspace-footnote">Preferences are stored in this browser and apply to the Leads table. The LWC saves preferences through Apex; this UI bundle cannot access that Apex method without changing server-side code.</p> */}
 			</section>
 			{/* <section className="workspace-card settings-card">

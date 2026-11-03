@@ -1,10 +1,12 @@
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import State from "country-state-city/lib/state";
 import { executeGraphQL } from "../../api/graphqlClient";
 import { readLeadColumns } from "../../api/leadColumns";
 import LeadFilters, { matchesRegion } from "./LeadFilters";
 import LeadActions from "./LeadActions";
+import CountryFlag from "./CountryFlag";
+import LeadSidePanel, { CompanyPanelTrigger, LeadScorePanelTrigger } from "./LeadSidePanel";
 import { getCountryCode, matchesContinent } from "./locationUtils";
 import "./LeadTable.css";
 
@@ -112,7 +114,7 @@ export function matchesFilters(lead, filters) {
 
   if (
     filters.company.region !== "ALL" &&
-    !matchesRegion(countryValues[1] || countryValues[2] || "", filters.company.region, lead.Region__c)
+    !matchesRegion(lead.CountryCode || lead.Country_Name__c || lead.Country || "", filters.company.region, lead.Region__c)
   ) {
     return false;
   }
@@ -183,6 +185,8 @@ export default function LeadTable() {
   const [error, setError] = useState("");
   const [selectedIds, setSelectedIds] = useState([]);
   const [refreshVersion, setRefreshVersion] = useState(0);
+  const [panel, setPanel] = useState(null);
+  const closePanel = useCallback(() => setPanel(null), []);
 
   useEffect(() => {
     let cancelled = false;
@@ -205,7 +209,12 @@ export default function LeadTable() {
         let hasNextPage = true;
 
         while (hasNextPage) {
-          const data = await executeGraphQL(query, { after });
+          // After an action (create, edit, delete, convert) bypass the SDK's query cache.
+          const data = await executeGraphQL(
+            query,
+            { after },
+            refreshVersion > 0 ? { cacheControl: "no-cache" } : undefined
+          );
           const connection = data?.uiapi?.query?.Lead;
 
           if (!connection) {
@@ -449,15 +458,19 @@ export default function LeadTable() {
                     </td>
                     {columns.filter(({ key }) => key !== "Name").map(({ key }) => (
                       <td key={key}>
-                        {key === "Email" && lead[key]
+                        {key === "Company"
+                          ? <CompanyPanelTrigger lead={lead} active={panel?.type === "company" && panel.lead.Id === lead.Id} onOpen={setPanel} />
+                          : key === "LeadScore__c"
+                            ? <LeadScorePanelTrigger lead={lead} scoreKey={key} active={panel?.type === "insights" && panel.lead.Id === lead.Id} onOpen={setPanel} />
+                            : key === "Email" && lead[key]
                           ? <a href={`mailto:${lead[key]}`}>{lead[key]}</a>
                           : key === "Phone" && lead[key]
                             ? <a href={`tel:${lead[key]}`}>{lead[key]}</a>
                             : key === "Country" && lead[key]
-                              // ? <span className="lead-country"><ReactCountryFlag countryCode={countryCode(lead[key])} svg title={lead[key]} aria-label={lead[key]} />{lead[key]}</span>
-                              // : key === "Status"
-                              ? <span className="lead-status">{lead[key] || "—"}</span>
-                              : lead[key] || "—"}
+                              ? <span className="lead-country"><CountryFlag code={getCountryCode(lead.CountryCode || lead[key])} />{lead[key]}</span>
+                              : key === "Status" && lead[key]
+                                ? <span className="lead-status">{lead[key]}</span>
+                                : lead[key] || "—"}
                       </td>
                     ))}
                   </tr>
@@ -512,6 +525,8 @@ export default function LeadTable() {
           </div>
         </>
       )}
+
+      <LeadSidePanel panel={panel} scoreKey="LeadScore__c" onClose={closePanel} />
     </section>
   );
 }

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Outlet, useLocation } from "react-router";
 import { AgentforceConversationClient } from "./components/AgentforceConversationClient";
+import ProfileMenu from "./components/ProfileMenu";
 import Sidebar from "./components/Sidebar";
 import "./styles/appLayout.css";
 
@@ -43,8 +44,13 @@ export default function AppLayout() {
 					collapsed={isSidebarCollapsed}
 					onToggle={() => setIsSidebarCollapsed((collapsed) => !collapsed)}
 				/>
-				<div id="main-content" ref={mainContentRef} className="app-main">
-					<Outlet />
+				<div className="app-main">
+					<div className="app-profile-corner">
+						<ProfileMenu />
+					</div>
+					<div id="main-content" ref={mainContentRef}>
+						<Outlet />
+					</div>
 				</div>
 			</div>
 			<AgentforceConversationClient agentId="<USER_AGENT_ID_18_CHAR_0Xx...>" />

@@ -1,6 +1,8 @@
 import { Country, State } from "country-state-city";
-import { useEffect, useMemo, useState } from "react";
-import { CONTINENTS, getContinentsForCountry } from "./locationUtils";
+import { ChevronDown } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import CountryFlag from "./CountryFlag";
+import { getContinentsForCountry, getRegionForCountry } from "./locationUtils";
 
 const MAX_CITY_RESULTS = 100;
 const COUNTRIES = Country.getAllCountries().map(({ isoCode, name }) => ({
@@ -12,6 +14,121 @@ function normalized(value) {
   return String(value ?? "").trim().toLocaleLowerCase();
 }
 
+// A native <select> can only show text, so the country list is a searchable listbox with flags.
+function CountryPicker({ id, options, value, disabled, placeholder, onSelect }) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [activeIndex, setActiveIndex] = useState(0);
+  const rootRef = useRef(null);
+  const buttonRef = useRef(null);
+  const listRef = useRef(null);
+  const listId = `${id}-listbox`;
+  const selected = options.find(({ code }) => code === value);
+  const term = normalized(query);
+  const items = [
+    { code: "", label: "All countries" },
+    ...options.filter(({ label }) => !term || normalized(label).includes(term)),
+  ];
+
+  useEffect(() => {
+    if (!open) return undefined;
+    function closeOnOutsideClick(event) {
+      if (!rootRef.current?.contains(event.target)) setOpen(false);
+    }
+    document.addEventListener("pointerdown", closeOnOutsideClick);
+    return () => document.removeEventListener("pointerdown", closeOnOutsideClick);
+  }, [open]);
+
+  useEffect(() => {
+    listRef.current?.children[activeIndex]?.scrollIntoView({ block: "nearest" });
+  }, [activeIndex, open]);
+
+  function openPicker() {
+    setQuery("");
+    setActiveIndex(Math.max(0, items.findIndex(({ code }) => code === value)));
+    setOpen(true);
+  }
+
+  function choose(code) {
+    onSelect(code);
+    setOpen(false);
+    buttonRef.current?.focus();
+  }
+
+  function handleKeyDown(event) {
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      setActiveIndex((index) => Math.min(index + 1, items.length - 1));
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      setActiveIndex((index) => Math.max(index - 1, 0));
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      if (items[activeIndex]) choose(items[activeIndex].code);
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      setOpen(false);
+      buttonRef.current?.focus();
+    }
+  }
+
+  return (
+    <div className="lead-country-picker" ref={rootRef}>
+      <button
+        ref={buttonRef}
+        id={id}
+        type="button"
+        className="lead-country-picker-button"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        disabled={disabled}
+        onClick={() => (open ? setOpen(false) : openPicker())}
+      >
+        <CountryFlag code={selected?.code} />
+        <span>{selected ? selected.label : placeholder}</span>
+        <ChevronDown size={15} aria-hidden="true" />
+      </button>
+      {open && (
+        <div className="lead-country-picker-popup">
+          <input
+            type="search"
+            role="combobox"
+            aria-label="Search countries"
+            aria-expanded="true"
+            aria-controls={listId}
+            aria-activedescendant={items[activeIndex] ? `${listId}-${items[activeIndex].code || "all"}` : undefined}
+            placeholder="Search countries"
+            value={query}
+            autoFocus
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setActiveIndex(0);
+            }}
+            onKeyDown={handleKeyDown}
+          />
+          <ul id={listId} ref={listRef} role="listbox" className="lead-country-picker-list">
+            {items.map(({ code, label }, index) => (
+              <li
+                key={code || "all"}
+                id={`${listId}-${code || "all"}`}
+                role="option"
+                aria-selected={code === value}
+                className={index === activeIndex ? "is-active" : undefined}
+                onPointerEnter={() => setActiveIndex(index)}
+                onClick={() => choose(code)}
+              >
+                <CountryFlag code={code} />
+                {label}
+              </li>
+            ))}
+          </ul>
+          {items.length === 1 && term && <p className="lead-country-picker-empty">No countries match “{query}”.</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function CompanyLocationFields({ company, onChange }) {
   const [citySearch, setCitySearch] = useState("");
   const [cities, setCities] = useState([]);
@@ -20,12 +137,16 @@ function CompanyLocationFields({ company, onChange }) {
   const selectedStates = company.states ?? [];
   const selectedCities = company.cities ?? [];
 
+  // The region buttons list the countries in that region, including "Africa & Middle East".
+  const selectedRegion = company.region && company.region !== "ALL" ? company.region : "";
   const inferredContinent = company.continent
-    || (CONTINENTS.includes(company.region) ? company.region : "")
-    || getContinentsForCountry(company.countryCode)[0]
+    || selectedRegion
+    || getRegionForCountry(company.countryCode)
     || "";
   const countryOptions = COUNTRIES.filter(({ code }) =>
-    !inferredContinent || getContinentsForCountry(code).includes(inferredContinent)
+    !inferredContinent || (company.continent
+      ? getContinentsForCountry(code).includes(company.continent)
+      : getRegionForCountry(code) === inferredContinent)
   );
   const selectedCountry = countryOptions.find(({ code }) => code === company.countryCode);
   const states = useMemo(
@@ -87,8 +208,8 @@ function CompanyLocationFields({ company, onChange }) {
     });
   }
 
-  function selectCountry(event) {
-    const country = COUNTRIES.find(({ code }) => code === event.target.value);
+  function selectCountry(countryCode) {
+    const country = COUNTRIES.find(({ code }) => code === countryCode);
     if (!country) {
       const nextCompany = { ...company, country: "", countryCode: "", states: [] };
       if (Object.prototype.hasOwnProperty.call(company, "cities")) nextCompany.cities = [];
@@ -136,18 +257,14 @@ function CompanyLocationFields({ company, onChange }) {
       </select> */}
 
       <label className="lead-filter-label" htmlFor="lead-country-select">Country</label>
-      <select
+      <CountryPicker
         id="lead-country-select"
-        className="lead-filter-search"
+        options={countryOptions}
         value={company.countryCode}
         disabled={!inferredContinent}
-        onChange={selectCountry}
-      >
-        <option value="">{inferredContinent ? "All countries" : "Select a continent first"}</option>
-        {countryOptions.map(({ code, label }) => (
-          <option key={code} value={code}>{label}</option>
-        ))}
-      </select>
+        placeholder={inferredContinent ? "All countries" : "Select a continent first"}
+        onSelect={selectCountry}
+      />
 
       {inferredContinent && countryOptions.length === 0 && (
         <p className="lead-filter-empty">No countries are available for this continent.</p>
