@@ -145,6 +145,18 @@ export function settingsRequest<T>(
 	return apexRestRequest("react/settings", path, method, body);
 }
 
+export function integrationRequest<T>(
+	path: string,
+	method: "GET" | "POST",
+	body?: unknown
+): Promise<T> {
+	return apexRestRequest("react/integrations", path, method, body);
+}
+
+export function profileRequest<T>(path: string): Promise<T> {
+	return apexRestRequest("react/profile", path, "GET");
+}
+
 export function asCompositeRecord(
 	objectApiName: string,
 	fields: Record<string, unknown>

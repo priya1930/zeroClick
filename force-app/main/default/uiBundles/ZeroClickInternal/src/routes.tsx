@@ -8,10 +8,10 @@ import {
 	CsvUploadPage,
 	IntegrationsPage,
 	KanbanPage,
-	ProfilePage,
 	SettingsPage,
 	StickyNotesPage,
 } from "./pages/WorkspacePages";
+import ProfilePage from "./pages/ProfilePage";
 
 export const routes: RouteObject[] = [
   {
@@ -46,12 +46,12 @@ export const routes: RouteObject[] = [
       {
         path: "profile",
         element: <ProfilePage />,
-        handle: { showInNavigation: true, label: "Profile" }
+        handle: { showInNavigation: false, label: "Profile" }
       },
       {
         path: "settings",
         element: <SettingsPage />,
-        handle: { showInNavigation: true, label: "Settings" }
+        handle: { showInNavigation: false, label: "Settings" }
       },
       {
         path: "search",

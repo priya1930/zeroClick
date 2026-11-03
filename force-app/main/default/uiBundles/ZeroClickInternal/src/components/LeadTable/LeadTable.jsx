@@ -5,6 +5,7 @@ import { executeGraphQL } from "../../api/graphqlClient";
 import { readLeadColumns } from "../../api/leadColumns";
 import LeadFilters, { matchesRegion } from "./LeadFilters";
 import LeadActions from "./LeadActions";
+import CountryFlag from "./CountryFlag";
 import LeadSidePanel, { CompanyPanelTrigger, LeadScorePanelTrigger } from "./LeadSidePanel";
 import { getCountryCode, matchesContinent } from "./locationUtils";
 import "./LeadTable.css";
@@ -113,7 +114,7 @@ export function matchesFilters(lead, filters) {
 
   if (
     filters.company.region !== "ALL" &&
-    !matchesRegion(countryValues[1] || countryValues[2] || "", filters.company.region, lead.Region__c)
+    !matchesRegion(lead.CountryCode || lead.Country_Name__c || lead.Country || "", filters.company.region, lead.Region__c)
   ) {
     return false;
   }
@@ -466,10 +467,10 @@ export default function LeadTable() {
                           : key === "Phone" && lead[key]
                             ? <a href={`tel:${lead[key]}`}>{lead[key]}</a>
                             : key === "Country" && lead[key]
-                              // ? <span className="lead-country"><ReactCountryFlag countryCode={countryCode(lead[key])} svg title={lead[key]} aria-label={lead[key]} />{lead[key]}</span>
-                              // : key === "Status"
-                              ? <span className="lead-status">{lead[key] || "—"}</span>
-                              : lead[key] || "—"}
+                              ? <span className="lead-country"><CountryFlag code={getCountryCode(lead.CountryCode || lead[key])} />{lead[key]}</span>
+                              : key === "Status" && lead[key]
+                                ? <span className="lead-status">{lead[key]}</span>
+                                : lead[key] || "—"}
                       </td>
                     ))}
                   </tr>

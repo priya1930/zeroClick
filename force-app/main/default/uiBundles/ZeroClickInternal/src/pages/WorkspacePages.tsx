@@ -21,6 +21,7 @@ import {
 } from "../api/leadColumns";
 import { settingsRequest, taskRestRequest, uiApiRequest } from "../api/salesforce";
 import LeadKanbanBoard from "../components/LeadKanbanBoard/LeadKanbanBoard";
+import Integrations from "../components/Integrations/Integrations";
 import "./WorkspacePages.css";
 
 type GraphField<T> = { value?: T | null } | null;
@@ -721,21 +722,7 @@ export function KanbanPage() {
 }
 
 export function IntegrationsPage() {
-	return (
-		<div>
-			integrations page
-		</div>
-		// <WorkspacePage title="Integrations" description="Manage external CRM connections for your ZeroClick workspace.">
-		// 	<section className="workspace-card integration-limitation">
-		// 		<div className="integration-mark" aria-hidden="true">↗</div>
-		// 		<div>
-		// 			<h2>Integration setup is managed by Salesforce</h2>
-		// 			<p className="workspace-muted">Provider availability, OAuth redirect URLs, connection status, and disconnect actions are served by the existing Apex integration handlers. Those Apex actions are not callable from this UI-bundle runtime, so no connection status is shown or changed here.</p>
-		// 			<p className="workspace-muted">Use the Salesforce LWC integration page for connection management. This bundle does not store provider secrets or simulate a successful connection.</p>
-		// 		</div>
-		// 	</section>
-		// </WorkspacePage>
-	);
+	return <Integrations />;
 }
 
 type CurrentUserProfile = {

@@ -54,6 +54,24 @@ export function matchesContinent(lead, continent) {
   return normalized(lead.Region__c) === normalized(continent);
 }
 
-export function matchesRegion(_country, region, storedRegion) {
-  return Boolean(normalized(storedRegion) && normalized(storedRegion) === normalized(region));
+// countries-list puts the Middle East in Asia; the region filter groups it with Africa.
+const AFRICA_AND_MIDDLE_EAST = "Africa & Middle East";
+const MIDDLE_EAST_CODES = new Set([
+  "AE", "BH", "IL", "IQ", "IR", "JO", "KW", "LB", "OM", "PS", "QA", "SA", "SY", "TR", "YE",
+]);
+
+// The region-filter name ("Europe", "Africa & Middle East", ...) for a country name or code.
+export function getRegionForCountry(value) {
+  const code = getCountryCode(value);
+  if (!code) return "";
+  if (MIDDLE_EAST_CODES.has(code)) return AFRICA_AND_MIDDLE_EAST;
+  const continent = getContinentsForCountry(code)[0] ?? "";
+  return continent === "Africa" ? AFRICA_AND_MIDDLE_EAST : continent;
+}
+
+// A lead matches when its stored Region__c says so, or when its country is in that region.
+export function matchesRegion(country, region, storedRegion) {
+  if (!normalized(region)) return false;
+  if (normalized(storedRegion) === normalized(region)) return true;
+  return getRegionForCountry(country) === region;
 }

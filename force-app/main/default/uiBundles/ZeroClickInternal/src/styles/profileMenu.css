@@ -1,0 +1,154 @@
+.app-main {
+	position: relative;
+}
+
+/* Just the avatar in the page's top-right corner; it takes no space from the page. */
+.app-profile-corner {
+	position: absolute;
+	z-index: 40;
+	top: 14px;
+	right: clamp(16px, 3vw, 40px);
+}
+
+.profile-menu {
+	position: relative;
+}
+
+.profile-trigger {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	padding: 4px 12px 4px 4px;
+	border: 0;
+	border-radius: 999px;
+	background: #eef1f5;
+	color: #53647a;
+	cursor: pointer;
+}
+
+.profile-trigger:hover,
+.profile-trigger[aria-expanded="true"] {
+	background: #e3e8ef;
+}
+
+.profile-trigger:focus-visible {
+	outline: 2px solid #1686ed;
+	outline-offset: 2px;
+}
+
+.profile-chevron {
+	transition: transform 150ms ease;
+}
+
+.profile-chevron.is-open {
+	transform: rotate(180deg);
+}
+
+.profile-avatar {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	border-radius: 50%;
+	background: #e6f1fd;
+	color: #087be0;
+	font-weight: 700;
+	object-fit: cover;
+}
+
+.profile-avatar.is-small {
+	width: 40px;
+	height: 40px;
+	font-size: 14px;
+}
+
+.profile-avatar.is-large {
+	width: 52px;
+	height: 52px;
+	font-size: 17px;
+}
+
+.profile-dropdown {
+	position: absolute;
+	top: calc(100% + 8px);
+	right: 0;
+	width: min(320px, calc(100vw - 32px));
+	padding: 8px 0;
+	border: 1px solid #e4eaf2;
+	border-radius: 14px;
+	background: #fff;
+	box-shadow: 0 14px 40px rgb(21 44 76 / 16%);
+}
+
+.profile-summary {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	padding: 14px 18px;
+}
+
+.profile-summary > div {
+	display: flex;
+	min-width: 0;
+	flex-direction: column;
+	gap: 3px;
+}
+
+.profile-summary strong {
+	color: #15243a;
+	font-size: 16px;
+}
+
+.profile-title {
+	color: #087be0;
+	font-size: 14px;
+	font-weight: 600;
+}
+
+.profile-email {
+	overflow: hidden;
+	color: #68778b;
+	font-size: 13px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.profile-divider {
+	height: 1px;
+	margin: 6px 0;
+	background: #e9eef4;
+}
+
+.profile-item {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	padding: 11px 18px;
+	color: #53647a;
+	font-size: 15px;
+	text-decoration: none;
+}
+
+.profile-item:hover,
+.profile-item:focus-visible {
+	background: #f2f6fb;
+	color: #15243a;
+	outline: none;
+}
+
+/* On phones the page heading reaches the corner, so the button shrinks to just the avatar. */
+@media (max-width: 640px) {
+	.profile-trigger {
+		padding: 2px;
+	}
+
+	.profile-trigger .profile-avatar.is-small {
+		width: 34px;
+		height: 34px;
+		font-size: 12px;
+	}
+
+	.profile-chevron {
+		display: none;
+	}
+}
