@@ -17,27 +17,32 @@
 .profile-trigger {
 	display: inline-flex;
 	align-items: center;
-	gap: 8px;
-	padding: 4px 12px 4px 4px;
-	border: 0;
+	gap: 4px;
+	padding: 2px 7px 2px 2px;
+	border: 1px solid var(--zc-border);
 	border-radius: 999px;
-	background: #eef1f5;
-	color: #53647a;
+	background: var(--zc-surface);
+	color: var(--zc-text-muted);
 	cursor: pointer;
+	box-shadow: var(--zc-shadow-sm);
+	transition: border-color 160ms ease, background-color 160ms ease, box-shadow 160ms ease;
 }
 
 .profile-trigger:hover,
 .profile-trigger[aria-expanded="true"] {
-	background: #e3e8ef;
+	border-color: var(--zc-accent-border);
+	background: var(--zc-accent-softer);
 }
 
 .profile-trigger:focus-visible {
-	outline: 2px solid #1686ed;
-	outline-offset: 2px;
+	outline: none;
+	box-shadow: 0 0 0 3px var(--zc-accent-ring);
 }
 
 .profile-chevron {
-	transition: transform 150ms ease;
+	width: 14px;
+	height: 14px;
+	transition: transform 180ms var(--zc-ease);
 }
 
 .profile-chevron.is-open {
@@ -50,16 +55,18 @@
 	align-items: center;
 	justify-content: center;
 	border-radius: 50%;
-	background: #e6f1fd;
-	color: #087be0;
+	background: var(--zc-accent-soft);
+	color: var(--zc-accent);
 	font-weight: 700;
 	object-fit: cover;
 }
 
+/* flex: none overrides the old 56px .profile-avatar flex-basis in WorkspacePages.css */
 .profile-avatar.is-small {
-	width: 40px;
-	height: 40px;
-	font-size: 14px;
+	flex: none;
+	width: 28px;
+	height: 28px;
+	font-size: 11px;
 }
 
 .profile-avatar.is-large {
@@ -74,9 +81,9 @@
 	right: 0;
 	width: min(320px, calc(100vw - 32px));
 	padding: 8px 0;
-	border: 1px solid #e4eaf2;
+	border: 1px solid var(--zc-border);
 	border-radius: 14px;
-	background: #fff;
+	background: var(--zc-surface);
 	box-shadow: 0 14px 40px rgb(21 44 76 / 16%);
 }
 
@@ -95,19 +102,19 @@
 }
 
 .profile-summary strong {
-	color: #15243a;
+	color: var(--zc-text);
 	font-size: 16px;
 }
 
 .profile-title {
-	color: #087be0;
+	color: var(--zc-accent);
 	font-size: 14px;
 	font-weight: 600;
 }
 
 .profile-email {
 	overflow: hidden;
-	color: #68778b;
+	color: var(--zc-text-muted);
 	font-size: 13px;
 	text-overflow: ellipsis;
 	white-space: nowrap;
@@ -116,7 +123,7 @@
 .profile-divider {
 	height: 1px;
 	margin: 6px 0;
-	background: #e9eef4;
+	background: var(--zc-border);
 }
 
 .profile-item {
@@ -124,15 +131,15 @@
 	align-items: center;
 	gap: 14px;
 	padding: 11px 18px;
-	color: #53647a;
+	color: var(--zc-text-muted);
 	font-size: 15px;
 	text-decoration: none;
 }
 
 .profile-item:hover,
 .profile-item:focus-visible {
-	background: #f2f6fb;
-	color: #15243a;
+	background: var(--zc-surface-muted);
+	color: var(--zc-text);
 	outline: none;
 }
 
@@ -143,9 +150,9 @@
 	}
 
 	.profile-trigger .profile-avatar.is-small {
-		width: 34px;
-		height: 34px;
-		font-size: 12px;
+		width: 28px;
+		height: 28px;
+		font-size: 11px;
 	}
 
 	.profile-chevron {

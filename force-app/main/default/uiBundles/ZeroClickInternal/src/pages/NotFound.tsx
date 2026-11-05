@@ -2,13 +2,16 @@ import { Link } from 'react-router';
 
 export default function NotFound() {
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+    <div className="flex min-h-[70vh] items-center justify-center px-4 py-12">
       <div className="text-center">
-        <h1 className="text-4xl font-bold text-gray-900 mb-4">404</h1>
-        <p className="text-lg text-gray-600 mb-8">Page not found</p>
+        <p className="mb-3 inline-flex rounded-full bg-[var(--zc-accent-soft)] px-3 py-1 text-xs font-semibold text-[var(--zc-accent-strong)]">
+          Error
+        </p>
+        <h1 className="mb-2 text-5xl font-bold tracking-tight text-[var(--zc-text)]">404</h1>
+        <p className="mb-8 text-base text-[var(--zc-text-muted)]">Page not found</p>
         <Link
           to="/"
-          className="inline-block px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors"
+          className="inline-flex h-9 items-center rounded-lg bg-[var(--zc-accent)] px-4 text-sm font-semibold text-[var(--zc-accent-contrast)] shadow-sm transition-colors hover:bg-[var(--zc-accent-hover)]"
         >
           Go to Home
         </Link>

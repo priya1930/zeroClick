@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowRightLeft,
   ChevronDown,
@@ -7,14 +7,16 @@ import {
   Pencil,
   Plus,
   Trash2,
+  TriangleAlert,
   X,
 } from "lucide-react";
 import { leadActionRequest } from "../../api/salesforce";
 import LeadRecordForm from "./LeadRecordForm";
-
-
+import { useAnimatedClose } from "../../hooks/useAnimatedClose";
 
 const EMPTY_ACCESS = { canCreate: false, canEdit: false, canDelete: false };
+// Grace period before the menu closes after the cursor leaves it.
+const MENU_LEAVE_DELAY_MS = 300;
 
 function csvCell(value) {
   return `"${String(value ?? "").replace(/"/g, '""')}"`;
@@ -45,7 +47,7 @@ function ActionItem({ icon: Icon, children, danger = false, ...props }) {
       className={`lead-action-item${danger ? " is-danger" : ""}`}
       {...props}
     >
-      <Icon size={16} aria-hidden="true" />
+      <Icon size={15} aria-hidden="true" />
       {children}
     </button>
   );
@@ -67,6 +69,7 @@ function LeadConversionDialog({ leadId, onClose, onConverted, notify }) {
   const [contactId, setContactId] = useState("");
   const [contacts, setContacts] = useState([]);
   const [convertedAccountId, setConvertedAccountId] = useState("");
+  const [closing, requestClose] = useAnimatedClose(onClose);
 
   useEffect(() => {
     let active = true;
@@ -176,7 +179,7 @@ function LeadConversionDialog({ leadId, onClose, onConverted, notify }) {
   const titles = ["Lead details", "Account and Contact", "Lead qualification", "Review", "Converted"];
 
   return (
-    <div className="lead-action-backdrop" role="presentation">
+    <div className={`lead-action-backdrop${closing ? " is-closing" : ""}`} role="presentation">
       <section
         className="lead-action-dialog lead-conversion-dialog"
         role="dialog"
@@ -188,7 +191,7 @@ function LeadConversionDialog({ leadId, onClose, onConverted, notify }) {
             <h2 id="lead-conversion-title">Lead Conversion</h2>
             <p>Step {step + 1} of 5: {titles[step]}</p>
           </div>
-          <button type="button" className="lead-action-close" onClick={onClose} aria-label="Close conversion dialog">
+          <button type="button" className="lead-action-close" onClick={requestClose} aria-label="Close conversion dialog" disabled={saving}>
             <X size={18} />
           </button>
         </header>
@@ -311,7 +314,7 @@ function LeadConversionDialog({ leadId, onClose, onConverted, notify }) {
           ) : (
             <>
               {convertedAccountId && <a className="lead-action-primary" href={`/lightning/r/Account/${encodeURIComponent(convertedAccountId)}/view`} target="_blank" rel="noreferrer">Open Account</a>}
-              <button type="button" className="lead-action-secondary" onClick={onClose}>Close</button>
+              <button type="button" className="lead-action-secondary" onClick={requestClose}>Close</button>
             </>
           )}
         </footer>
@@ -338,6 +341,12 @@ export default function LeadActions({
   const selectedRows = filteredLeads.filter((lead) => selectedIds.includes(lead.Id));
   // null = closed, "" = Create New Lead, a Lead Id = Edit that Lead
   const [recordFormId, setRecordFormId] = useState(null);
+  const menuRef = useRef(null);
+  const menuLeaveTimer = useRef(null);
+  // Blocks a second delete/export while one is already running.
+  const busyRef = useRef(false);
+  const [menuClosing, requestMenuClose] = useAnimatedClose(() => setMenuOpen(false));
+  const [dialogClosing, requestDialogClose] = useAnimatedClose(() => setDialog(""));
 
 
   useEffect(() => {
@@ -362,9 +371,52 @@ export default function LeadActions({
     window.setTimeout(() => setNotice(null), 6000);
   }
 
+  // Picking an action closes the menu at once (a dialog usually opens next);
+  // dismissing it (outside click, Escape, mouse leave) plays the exit animation.
   function closeMenu() {
+    window.clearTimeout(menuLeaveTimer.current);
     setMenuOpen(false);
   }
+
+  function dismissMenu() {
+    window.clearTimeout(menuLeaveTimer.current);
+    if (menuOpen) requestMenuClose();
+  }
+
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    function handlePointerDown(event) {
+      if (menuRef.current && !menuRef.current.contains(event.target)) dismissMenu();
+    }
+    function handleKeyDown(event) {
+      if (event.key === "Escape") {
+        dismissMenu();
+        menuRef.current?.querySelector(".lead-actions-trigger")?.focus();
+      }
+    }
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [menuOpen]);
+
+  useEffect(() => () => window.clearTimeout(menuLeaveTimer.current), []);
+
+  function closeDialog() {
+    if (!busy) requestDialogClose();
+  }
+
+  // Escape closes the confirmation dialogs (not while a request is running).
+  useEffect(() => {
+    if (!dialog) return undefined;
+    function handleKeyDown(event) {
+      if (event.key === "Escape") closeDialog();
+    }
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [dialog, busy]);
   function openCreate() {
     closeMenu();
     onClearSelection();
@@ -394,21 +446,25 @@ export default function LeadActions({
 
 
   async function deleteSelected() {
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
     try {
       await leadActionRequest("delete", "POST", { ids: selectedIds });
-      setDialog("");
+      requestDialogClose();
       onClearSelection();
       onRefresh();
       notify("Selected records deleted successfully.", "success");
     } catch (cause) {
       notify(cause instanceof Error ? cause.message : "Unable to delete selected Leads.");
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   }
 
   async function exportRows(rows, fileName) {
+    if (busyRef.current) return;
     if (!rows.length) {
       setDialog("");
       notify("No records are available to export.", "error");
@@ -424,6 +480,7 @@ export default function LeadActions({
       return;
     }
 
+    busyRef.current = true;
     setBusy(true);
     try {
       await leadActionRequest("export", "POST", { fileName, csvContent });
@@ -434,8 +491,9 @@ export default function LeadActions({
         "error"
       );
     } finally {
+      busyRef.current = false;
       setBusy(false);
-      setDialog("");
+      requestDialogClose();
     }
   }
 
@@ -468,21 +526,31 @@ export default function LeadActions({
 
   return (
     <>
-      <div className="lead-actions" onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) closeMenu();
-      }}>
+      <div
+        className="lead-actions"
+        ref={menuRef}
+        onMouseEnter={() => window.clearTimeout(menuLeaveTimer.current)}
+        onMouseLeave={() => {
+          if (!menuOpen) return;
+          window.clearTimeout(menuLeaveTimer.current);
+          menuLeaveTimer.current = window.setTimeout(dismissMenu, MENU_LEAVE_DELAY_MS);
+        }}
+        onBlur={(event) => {
+          if (menuOpen && !event.currentTarget.contains(event.relatedTarget)) dismissMenu();
+        }}
+      >
         <button
           type="button"
-          className="lead-actions-trigger"
+          className={`lead-actions-trigger${menuOpen && !menuClosing ? " is-open" : ""}`}
           aria-haspopup="menu"
-          aria-expanded={menuOpen}
-          onClick={() => setMenuOpen((open) => !open)}
+          aria-expanded={menuOpen && !menuClosing}
+          onClick={() => (menuOpen ? dismissMenu() : setMenuOpen(true))}
         >
           Actions
-          <ChevronDown size={15} aria-hidden="true" />
+          <ChevronDown className="lead-actions-chevron" size={15} aria-hidden="true" />
         </button>
         {menuOpen && (
-          <div className="lead-actions-menu" role="menu">
+          <div className={`lead-actions-menu${menuClosing ? " is-closing" : ""}`} role="menu">
             {access.canCreate && <ActionItem icon={Plus} role="menuitem" onClick={openCreate}>Create New Lead</ActionItem>}
             {access.canEdit && <ActionItem icon={Pencil} role="menuitem" onClick={openEdit}>Edit</ActionItem>}
             {access.canDelete && <ActionItem icon={Trash2} role="menuitem" danger onClick={() => { closeMenu(); if (!selectedIds.length) notify("No records selected."); else setDialog("delete"); }}>Delete</ActionItem>}
@@ -497,33 +565,57 @@ export default function LeadActions({
       {notice && <p className={`lead-action-notice is-${notice.variant}`} role={notice.variant === "error" ? "alert" : "status"}>{notice.message}</p>}
 
       {dialog && (
-        <div className="lead-action-backdrop" role="presentation">
-          <section className="lead-action-dialog" role="dialog" aria-modal="true" aria-labelledby="lead-action-dialog-title">
+        <div
+          className={`lead-action-backdrop${dialogClosing ? " is-closing" : ""}`}
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) closeDialog();
+          }}
+        >
+          <section
+            className={`lead-action-dialog lead-confirm-dialog${dialog === "delete" ? " is-danger" : ""}`}
+            role={dialog === "delete" ? "alertdialog" : "dialog"}
+            aria-modal="true"
+            aria-labelledby="lead-action-dialog-title"
+            aria-describedby="lead-action-dialog-description"
+            aria-busy={busy}
+          >
             <header className="lead-action-dialog-header">
-              <div>
+              <div className="lead-confirm-heading">
+                {dialog === "delete" ? (
+                  <span className="lead-confirm-icon is-danger" aria-hidden="true"><TriangleAlert size={18} /></span>
+                ) : (
+                  <span className="lead-confirm-icon" aria-hidden="true"><Download size={18} /></span>
+                )}
                 <h2 id="lead-action-dialog-title">
                   {dialog === "delete" ? "Confirm Delete" : dialog === "export" ? "Export Confirmation" : "Confirm Export All"}
                 </h2>
               </div>
-              <button type="button" className="lead-action-close" onClick={() => setDialog("")} aria-label="Close dialog" disabled={busy}>
+              <button type="button" className="lead-action-close" onClick={closeDialog} aria-label="Close dialog" disabled={busy}>
                 <X size={18} />
               </button>
             </header>
-            <div className="lead-action-dialog-body">
+            <div className="lead-action-dialog-body" id="lead-action-dialog-description">
               {dialog === "delete" && <p>Are you sure you want to delete <strong>{selectedIds.length}</strong> selected record(s)?</p>}
               {dialog === "export" && <p>{selectedIds.length ? `Do you want to export the ${selectedIds.length} selected record(s)?` : "Do you want to export all records matching the current search and filters?"}</p>}
               {dialog === "export-all" && <p>Are you sure you want to export <strong>{filteredLeads.length}</strong> matching record(s)?</p>}
-              {busy && <p role="status">{dialog === "delete" ? "Deleting selected Leads..." : "Sending the CSV to your email..."}</p>}
+              {busy && <p className="lead-action-status" role="status">{dialog === "delete" ? "Deleting selected Leads..." : "Sending the CSV to your email..."}</p>}
             </div>
             <footer className="lead-action-dialog-footer">
-              <button type="button" className="lead-action-secondary" onClick={() => setDialog("")} disabled={busy}>Cancel</button>
-              {dialog === "delete" && <button type="button" className="lead-action-danger" onClick={deleteSelected} disabled={busy}>{busy ? "Deleting..." : "Yes, Delete"}</button>}
+              {/* Focus starts on Cancel so a stray Enter never confirms a delete. */}
+              <button type="button" className="lead-action-secondary" onClick={closeDialog} disabled={busy} autoFocus>Cancel</button>
+              {dialog === "delete" && (
+                <button type="button" className="lead-action-danger" onClick={deleteSelected} disabled={busy}>
+                  {busy ? <LoaderCircle size={15} className="lead-action-spinner" aria-hidden="true" /> : <Trash2 size={15} aria-hidden="true" />}
+                  {busy ? "Deleting..." : "Yes, Delete"}
+                </button>
+              )}
               {dialog === "export" && (
                 selectedIds.length
-                  ? <button type="button" className="lead-action-primary" onClick={() => exportRows(selectedRows, "Selected_Leads.csv")} disabled={busy}>{busy ? "Exporting..." : "Export Selected"}</button>
+                  ? <button type="button" className="lead-action-primary" onClick={() => exportRows(selectedRows, "Selected_Leads.csv")} disabled={busy}>{busy && <LoaderCircle size={15} className="lead-action-spinner" aria-hidden="true" />}{busy ? "Exporting..." : "Export Selected"}</button>
                   : <button type="button" className="lead-action-primary" onClick={exportAll} disabled={busy}>Export All</button>
               )}
-              {dialog === "export-all" && <button type="button" className="lead-action-primary" onClick={() => exportRows(filteredLeads, "LeadData.csv")} disabled={busy}>{busy ? "Exporting..." : "Yes, Export"}</button>}
+              {dialog === "export-all" && <button type="button" className="lead-action-primary" onClick={() => exportRows(filteredLeads, "LeadData.csv")} disabled={busy}>{busy && <LoaderCircle size={15} className="lead-action-spinner" aria-hidden="true" />}{busy ? "Exporting..." : "Yes, Export"}</button>}
             </footer>
           </section>
         </div>

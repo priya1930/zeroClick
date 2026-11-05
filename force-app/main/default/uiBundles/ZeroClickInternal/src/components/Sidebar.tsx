@@ -15,12 +15,24 @@ type SidebarProps = {
 	onToggle: () => void;
 };
 
-const navigationItems: { label: string; path: string; icon: LucideIcon }[] = [
-	{ label: "Leads", path: "/", icon: UsersRound },
-	{ label: "CSV Upload", path: "/csv-upload", icon: Upload },
-	{ label: "Sticky Notes", path: "/sticky-notes", icon: StickyNote },
-	{ label: "Kanban View", path: "/kanban", icon: Columns3 },
-	{ label: "Integrations", path: "/integrations", icon: Zap },
+type NavigationItem = { label: string; path: string; icon: LucideIcon };
+
+const navigationGroups: { label: string; items: NavigationItem[] }[] = [
+	{
+		label: "Sales",
+		items: [
+			{ label: "Leads", path: "/", icon: UsersRound },
+			{ label: "Kanban View", path: "/kanban", icon: Columns3 },
+			{ label: "Sticky Notes", path: "/sticky-notes", icon: StickyNote },
+			{ label: "CSV Upload", path: "/csv-upload", icon: Upload },
+		],
+	},
+	{
+		label: "Workspace",
+		items: [
+			{ label: "Integrations", path: "/integrations", icon: Zap },
+		],
+	},
 ];
 
 export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
@@ -42,27 +54,32 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
 					aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
 					aria-expanded={!collapsed}
 				>
-					{collapsed ? <PanelLeftOpen size={19} /> : <PanelLeftClose size={19} />}
+					{collapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
 				</button>
 			</div>
 
 			<nav className="sidebar-nav" aria-label="Main navigation">
-				{navigationItems.map(({ label, path, icon: Icon }) => {
-					const active = location.pathname === path;
+				{navigationGroups.map((group) => (
+					<div key={group.label} className="sidebar-group">
+						{!collapsed && <p className="sidebar-group-label">{group.label}</p>}
+						{group.items.map(({ label, path, icon: Icon }) => {
+							const active = location.pathname === path;
 
-					return (
-						<Link
-							key={path}
-							to={path}
-							className={`sidebar-link${active ? " is-active" : ""}`}
-							aria-current={active ? "page" : undefined}
-							title={collapsed ? label : undefined}
-						>
-							<Icon className="sidebar-link-icon" size={20} aria-hidden="true" />
-							{!collapsed && <span>{label}</span>}
-						</Link>
-					);
-				})}
+							return (
+								<Link
+									key={path}
+									to={path}
+									className={`sidebar-link${active ? " is-active" : ""}`}
+									aria-current={active ? "page" : undefined}
+									title={collapsed ? label : undefined}
+								>
+									<Icon className="sidebar-link-icon" size={16} aria-hidden="true" />
+									{!collapsed && <span>{label}</span>}
+								</Link>
+							);
+						})}
+					</div>
+				))}
 			</nav>
 		</aside>
 	);

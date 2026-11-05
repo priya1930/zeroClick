@@ -13,7 +13,7 @@ import {
   type KeyboardEvent,
   type UIEvent,
 } from 'react';
-import { Search } from 'lucide-react';
+import { CalendarDays, Search, Trash2, X } from 'lucide-react';
 import { executeGraphQL } from '../../api/graphqlClient';
 import { uiApiRequest } from '../../api/salesforce';
 import { Spinner } from '../ui/spinner';
@@ -235,18 +235,13 @@ export default function LeadKanbanBoard() {
     });
   }, [leads, searchKey, appliedRange, loadedCount, draggingId]);
 
-  const activeFilters = useMemo(() => {
-    const badges: string[] = [];
-    if (searchKey) badges.push(`Search: "${searchKey}"`);
+  // Text on the date chip, e.g. "All time", "This Month", "2024-04-01 → 2024-04-30".
+  const dateChipLabel = useMemo(() => {
     if (appliedRange.filter === 'CUSTOM') {
-      if (appliedRange.from && appliedRange.to) {
-        badges.push(`Date: ${appliedRange.from} → ${appliedRange.to}`);
-      }
-    } else if (appliedRange.filter) {
-      badges.push(`Date: ${appliedRange.filter.replace(/_/g, ' ')}`);
+      return appliedRange.from && appliedRange.to ? `${appliedRange.from} → ${appliedRange.to}` : 'Custom range';
     }
-    return badges;
-  }, [searchKey, appliedRange]);
+    return DATE_OPTIONS.find(opt => opt.value === appliedRange.filter && opt.value)?.label ?? 'All time';
+  }, [appliedRange]);
 
   const hasActiveFilters = !!(selectedDateFilter || fromDate || toDate);
 
@@ -264,7 +259,10 @@ export default function LeadKanbanBoard() {
     setIsFilterPanelOpen(true);
   }
 
-  function handleWrapperMouseLeave() {
+  function handleWrapperMouseLeave(event: { currentTarget: HTMLElement }) {
+    // Keep the card open while a date field inside it is in use (its picker sits outside the card).
+    const active = document.activeElement;
+    if (active instanceof HTMLInputElement && event.currentTarget.contains(active)) return;
     // Delay close so moving between button ↔ popup doesn't snap shut
     closeTimer.current = setTimeout(() => {
       setIsFilterPanelOpen(false);
@@ -317,6 +315,15 @@ export default function LeadKanbanBoard() {
       applyRange({ filter: 'CUSTOM', from: nextFrom, to: nextTo });
       setIsCustomDate(false);
     }
+  }
+
+  // Clears only the date filter (the chip's ✕ and trash); the search text stays.
+  function clearDateFilter() {
+    setSelectedDateFilter('');
+    setFromDate('');
+    setToDate('');
+    setIsCustomDate(false);
+    applyRange(NO_DATE_RANGE);
   }
 
   function clearAllFilters() {
@@ -418,125 +425,107 @@ export default function LeadKanbanBoard() {
     <div className="lead-kanban">
       <Toaster />
 
-      {/* Kanban Header */}
+      {/* Kanban Header: the same search bar and filter chips as the Leads page (styles/controls.css) */}
       <div className="kanbanHeader">
-        <div className="header-right">
-          {/* Hover wrapper keeps panel open while cursor is anywhere inside */}
+        <label className="lead-search-field">
+          <Search size={15} aria-hidden="true" />
+          <input
+            className="lead-search"
+            type="search"
+            aria-label="Search leads"
+            placeholder="Search by name, company, email..."
+            value={searchKey}
+            onChange={event => handleSearchInput(event.target.value)}
+            onKeyDown={handleKeyDown}
+          />
+        </label>
+
+        <div className="lead-filter-bar" role="group" aria-label="Kanban filters">
+          {/* Hover wrapper keeps the card open while the cursor is anywhere inside */}
           <div
-            className="filter-hover-wrapper"
-            onMouseEnter={cancelClose}
+            className="lead-filter-chip-wrap"
+            onMouseEnter={handleTriggerMouseEnter}
             onMouseLeave={handleWrapperMouseLeave}
           >
-            <button
-              type="button"
-              className="filter-trigger-btn"
-              aria-expanded={isFilterPanelOpen}
-              onMouseEnter={handleTriggerMouseEnter}
-              onClick={() => setIsFilterPanelOpen(open => !open)}
-            >
-              <span className="filter-icon-wrap">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <line x1="4" y1="6" x2="20" y2="6" />
-                  <line x1="8" y1="12" x2="16" y2="12" />
-                  <line x1="11" y1="18" x2="13" y2="18" />
-                </svg>
-              </span>
-              {isFilterPanelOpen ? 'Close' : 'Filters'}
-              {activeFilters.length > 0 && (
-                <span className="filter-count-badge">{activeFilters.length}</span>
+            <div className={`lead-filter-chip${hasActiveFilters ? ' is-applied' : ''}${isFilterPanelOpen ? ' is-open' : ''}`}>
+              <button
+                type="button"
+                className="lead-filter-chip-main"
+                aria-expanded={isFilterPanelOpen}
+                aria-haspopup="dialog"
+                title="Created date"
+                onClick={() => setIsFilterPanelOpen(open => !open)}
+              >
+                <CalendarDays size={14} aria-hidden="true" />
+                <span>{dateChipLabel}</span>
+              </button>
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  className="lead-filter-chip-clear"
+                  aria-label="Clear Created date filter"
+                  title="Clear filter"
+                  onClick={clearDateFilter}
+                >
+                  <X size={12} strokeWidth={2.5} aria-hidden="true" />
+                </button>
               )}
-            </button>
+            </div>
 
             {isFilterPanelOpen && (
-              <div className="filter-popup">
-                <div className="sidebar-body">
-                  <div className="sidebar-section">
-                    <p className="sidebar-section-label">Date Range</p>
-                    <p className="sidebar-section-sublabel">Select a preset or a custom range</p>
-                    <div className="date-pills-grid">
-                      {DATE_OPTIONS.map(opt => (
-                        <button
-                          key={opt.value}
-                          type="button"
-                          className={`date-pill${selectedDateFilter === opt.value ? ' date-pill-active' : ''}`}
-                          aria-pressed={selectedDateFilter === opt.value}
-                          onClick={() => handleDatePillClick(opt.value)}
-                        >
-                          {opt.label}
-                        </button>
-                      ))}
-                    </div>
-
-                    {isCustomDate && (
-                      <div className="custom-date-container">
-                        <label className="customdate">
-                          From
-                          <input
-                            type="date"
-                            value={fromDate}
-                            onChange={event => handleCustomDateChange(event.target.value, toDate)}
-                          />
-                        </label>
-                        <label className="customdate">
-                          To
-                          <input
-                            type="date"
-                            value={toDate}
-                            onChange={event => handleCustomDateChange(fromDate, event.target.value)}
-                          />
-                        </label>
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                <div className="sidebar-footer">
+              <div className="lead-filter-editor" role="dialog" aria-label="Created date filter">
+                <div className="lead-filter-editor-header">
+                  <h3>Created date</h3>
                   {hasActiveFilters && (
-                    <button type="button" className="btn-reset" onClick={clearAllFilters}>
-                      Clear Filters
+                    <button
+                      type="button"
+                      className="lead-filter-remove"
+                      aria-label="Clear Created date filter"
+                      title="Clear filter"
+                      onClick={clearDateFilter}
+                    >
+                      <Trash2 size={15} aria-hidden="true" />
                     </button>
+                  )}
+                </div>
+                <div className="lead-filter-editor-body">
+                  <div className="lead-filter-options">
+                    {DATE_OPTIONS.map(opt => (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        className={`lead-filter-option${selectedDateFilter === opt.value ? ' is-selected' : ''}`}
+                        aria-pressed={selectedDateFilter === opt.value}
+                        onClick={() => handleDatePillClick(opt.value)}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {isCustomDate && (
+                    <div className="lead-filter-date-range">
+                      <label>
+                        From
+                        <input
+                          type="date"
+                          value={fromDate}
+                          onChange={event => handleCustomDateChange(event.target.value, toDate)}
+                        />
+                      </label>
+                      <label>
+                        To
+                        <input
+                          type="date"
+                          value={toDate}
+                          onChange={event => handleCustomDateChange(fromDate, event.target.value)}
+                        />
+                      </label>
+                    </div>
                   )}
                 </div>
               </div>
             )}
-          </div>
-
-          {activeFilters.length > 0 && (
-            <div className="active-badge-row">
-              {activeFilters.map(label => (
-                <span key={label} className="filter-badge">{label}</span>
-              ))}
-              <button type="button" className="clear-all-btn" onClick={clearAllFilters}>
-                Clear All
-              </button>
-            </div>
-          )}
-        </div>
-
-        <div className="sidebar-sectionContainer">
-          <div className="sidebar-section">
-            <div className="search-wrapper">
-              <input
-                className="search-input"
-                type="text"
-                aria-label="Search leads"
-                placeholder="Search for leads..."
-                value={searchKey}
-                onChange={event => handleSearchInput(event.target.value)}
-                onKeyDown={handleKeyDown}
-              />
-              {searchKey && (
-                <button
-                  type="button"
-                  className="clear-btn"
-                  aria-label="Clear search"
-                  onClick={() => handleSearchInput('')}
-                >
-                  ✕
-                </button>
-              )}
-              <Search className="search-icon" size={14} aria-hidden="true" />
-            </div>
           </div>
         </div>
       </div>

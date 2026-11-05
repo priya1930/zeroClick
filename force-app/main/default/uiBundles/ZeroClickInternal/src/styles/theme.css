@@ -1,0 +1,288 @@
+/*
+ * ZeroClick design tokens. --zc-accent and --zc-accent-contrast are set at runtime
+ * from the user's theme choice (see src/theme/theme.ts); everything else derives from them.
+ */
+:root {
+	--zc-accent: #18181b;
+	--zc-accent-contrast: #ffffff;
+	--zc-accent-hover: color-mix(in srgb, var(--zc-accent) 84%, #000);
+	--zc-accent-strength: 88%;
+	--zc-accent-strong: color-mix(in srgb, var(--zc-accent) var(--zc-accent-strength), #000);
+	--zc-accent-soft: color-mix(in srgb, var(--zc-accent) 9%, #fff);
+	--zc-accent-softer: color-mix(in srgb, var(--zc-accent) 4%, #fff);
+	--zc-accent-border: color-mix(in srgb, var(--zc-accent) 35%, #fff);
+	--zc-accent-ring: color-mix(in srgb, var(--zc-accent) 22%, transparent);
+
+	--zc-bg: #f2f2f4;
+	--zc-surface: #ffffff;
+	--zc-surface-muted: #f7f7f8;
+	--zc-surface-hover: #fafafb;
+	--zc-border: #e8e8ec;
+	--zc-border-strong: #d6d6dc;
+	--zc-text: #18181b;
+	--zc-text-muted: #6b6b76;
+	--zc-text-subtle: #9d9da8;
+
+	--zc-danger: #d92d20;
+	--zc-danger-soft: #fef3f2;
+	--zc-danger-border: #fecdca;
+	--zc-success: #067647;
+	--zc-success-soft: #ecfdf3;
+	--zc-success-border: #abefc6;
+	--zc-warning: #b54708;
+	--zc-warning-soft: #fffaeb;
+
+	--zc-radius-sm: 5px;
+	--zc-radius: 7px;
+	--zc-radius-lg: 10px;
+	--zc-shadow-sm: 0 1px 2px rgb(16 16 24 / 5%);
+	--zc-shadow: 0 1px 3px rgb(16 16 24 / 6%), 0 1px 2px rgb(16 16 24 / 4%);
+	--zc-shadow-lg: 0 12px 32px rgb(16 16 24 / 12%), 0 2px 6px rgb(16 16 24 / 6%);
+	--zc-font: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+	--zc-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+html {
+	scroll-behavior: smooth;
+}
+
+body {
+	font-family: var(--zc-font);
+	font-size: 13px;
+	accent-color: var(--zc-accent);
+	-webkit-font-smoothing: antialiased;
+	text-rendering: optimizeLegibility;
+}
+
+/* Thin, quiet scrollbars everywhere */
+* {
+	scrollbar-width: thin;
+	scrollbar-color: var(--zc-border-strong) transparent;
+}
+
+/* ---------- Motion ---------- */
+
+@keyframes zc-fade-in {
+	from { opacity: 0; }
+	to { opacity: 1; }
+}
+
+@keyframes zc-pop-in {
+	from { opacity: 0; transform: translateY(-4px) scale(0.98); }
+	to { opacity: 1; transform: none; }
+}
+
+@keyframes zc-fade-out {
+	from { opacity: 1; }
+	to { opacity: 0; }
+}
+
+@keyframes zc-pop-out {
+	from { opacity: 1; transform: none; }
+	to { opacity: 0; transform: translateY(-4px) scale(0.98); }
+}
+
+@keyframes zc-chip-in {
+	from { opacity: 0; transform: scale(0.92); }
+	to { opacity: 1; transform: none; }
+}
+
+@keyframes zc-chip-out {
+	from { opacity: 1; transform: none; }
+	to { opacity: 0; transform: scale(0.85); }
+}
+
+@keyframes zc-shimmer {
+	from { background-position: 100% 0; }
+	to { background-position: -100% 0; }
+}
+
+/* Shared press feedback for buttons across the app */
+.workspace-button:active:not(:disabled),
+.lead-filter-chip-main:active,
+.lead-filter-add:active,
+.lead-page-actions button:active:not(:disabled) {
+	transform: translateY(1px);
+}
+
+/* Each page fades in on navigation. Opacity only and "backwards" fill: a filled animation
+   would keep a stacking context and trap fixed panels and menus underneath the page chrome. */
+#main-content > * {
+	animation: zc-fade-in 240ms var(--zc-ease) backwards;
+}
+
+.lead-actions-menu,
+.lead-filter-popover,
+.lead-filter-menu,
+.lead-filter-editor,
+.profile-dropdown,
+.lead-country-picker-popup {
+	transform-origin: top;
+	animation: zc-pop-in 160ms var(--zc-ease) both;
+}
+
+.lead-action-backdrop,
+.csv-modal-backdrop {
+	animation: zc-fade-in 160ms ease-out both;
+}
+
+.lead-action-dialog,
+.csv-edit-modal {
+	animation: zc-pop-in 200ms var(--zc-ease) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	html {
+		scroll-behavior: auto;
+	}
+
+	*,
+	*::before,
+	*::after {
+		animation-duration: 1ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 1ms !important;
+	}
+}
+
+::selection {
+	background: var(--zc-accent-soft);
+	color: var(--zc-text);
+}
+
+/* ---------- Theme picker ---------- */
+
+.theme-picker {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+}
+
+.theme-swatch {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: var(--zc-text);
+	font: inherit;
+	cursor: pointer;
+}
+
+.theme-swatch-dot {
+	display: grid;
+	width: 18px;
+	height: 18px;
+	flex: 0 0 18px;
+	place-items: center;
+	border-radius: 50%;
+	background: var(--swatch);
+	color: #fff;
+	box-shadow: inset 0 0 0 1px rgb(0 0 0 / 10%);
+	transition: transform 120ms ease, box-shadow 120ms ease;
+}
+
+.theme-swatch:hover .theme-swatch-dot {
+	transform: scale(1.08);
+}
+
+.theme-swatch.is-selected .theme-swatch-dot {
+	box-shadow: 0 0 0 2px var(--zc-surface), 0 0 0 4px var(--swatch);
+}
+
+.theme-swatch:focus-visible {
+	outline: none;
+}
+
+.theme-swatch:focus-visible .theme-swatch-dot,
+.theme-swatch-custom:focus-within .theme-swatch-dot {
+	box-shadow: 0 0 0 2px var(--zc-surface), 0 0 0 4px var(--zc-accent-border);
+}
+
+.theme-swatch-custom .theme-swatch-dot {
+	background: conic-gradient(#ef4444, #f59e0b, #22c55e, #06b6d4, #6366f1, #d946ef, #ef4444);
+}
+
+.theme-swatch-custom.is-selected .theme-swatch-dot {
+	background: var(--swatch);
+}
+
+.theme-color-input {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	opacity: 0;
+	cursor: pointer;
+}
+
+.theme-picker.is-full {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(108px, 1fr));
+	gap: 8px;
+}
+
+.theme-picker.is-full .theme-swatch {
+	min-height: 34px;
+	padding: 6px 9px;
+	border: 1px solid var(--zc-border);
+	border-radius: var(--zc-radius);
+	background: var(--zc-surface);
+	font-size: 12.5px;
+	font-weight: 500;
+	transition: border-color 160ms ease, background-color 160ms ease;
+}
+
+.theme-picker.is-full .theme-swatch:hover {
+	border-color: var(--zc-border-strong);
+	background: var(--zc-surface-muted);
+}
+
+.theme-picker.is-full .theme-swatch.is-selected {
+	border-color: var(--zc-accent);
+	background: var(--zc-accent-softer);
+}
+
+.theme-picker.is-full .theme-swatch.is-selected .theme-swatch-dot {
+	box-shadow: inset 0 0 0 1px rgb(0 0 0 / 10%);
+}
+
+.theme-hex-field {
+	display: flex;
+	min-height: 34px;
+	align-items: center;
+	gap: 8px;
+	padding: 0 10px;
+	border: 1px solid var(--zc-border);
+	border-radius: var(--zc-radius);
+	background: var(--zc-surface);
+}
+
+.theme-hex-field:focus-within {
+	border-color: var(--zc-accent);
+	box-shadow: 0 0 0 3px var(--zc-accent-ring);
+}
+
+.theme-hex-preview {
+	width: 18px;
+	height: 18px;
+	flex: 0 0 18px;
+	border-radius: 5px;
+	box-shadow: inset 0 0 0 1px rgb(0 0 0 / 10%);
+}
+
+.theme-hex-field input {
+	width: 100%;
+	min-width: 0;
+	border: 0;
+	background: transparent;
+	color: var(--zc-text);
+	font: inherit;
+	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+	font-size: 13px;
+	text-transform: uppercase;
+	outline: none;
+}

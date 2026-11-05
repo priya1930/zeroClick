@@ -1,5 +1,30 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
-import { AlertCircle, Check, LoaderCircle, Trash2, Upload, StickyNote, Plus } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type ReactNode } from "react";
+import {
+	AlertCircle,
+	ArrowDown,
+	ArrowUp,
+	Building2,
+	CalendarDays,
+	Check,
+	ChevronDown,
+	CircleDot,
+	Clock,
+	Flag,
+	LoaderCircle,
+	Minus,
+	Palette,
+	Pin,
+	Plus,
+	RotateCcw,
+	Search,
+	StickyNote,
+	Trash2,
+	TriangleAlert,
+	Upload,
+	UserRound,
+	X,
+	type LucideIcon,
+} from "lucide-react";
 import { executeGraphQL } from "../api/graphqlClient";
 import {
 	CSV_PREVIEW_PAGE_SIZE,
@@ -22,6 +47,10 @@ import {
 import { settingsRequest, taskRestRequest, uiApiRequest } from "../api/salesforce";
 import LeadKanbanBoard from "../components/LeadKanbanBoard/LeadKanbanBoard";
 import Integrations from "../components/Integrations/Integrations";
+import ThemePicker from "../components/ThemePicker";
+import { useAnimatedClose } from "../hooks/useAnimatedClose";
+import DateField, { parseIsoDate } from "../components/forms/DateField";
+import PopoverSelect, { type SelectOption } from "../components/forms/PopoverSelect";
 import "./WorkspacePages.css";
 
 type GraphField<T> = { value?: T | null } | null;
@@ -91,17 +120,27 @@ function asNote(record: TaskApiRecord): Note {
 function WorkspacePage({
 	title,
 	description,
+	icon,
+	actions,
 	children,
 }: {
 	title: string;
 	description: string;
+	/** Optional icon tile shown before the title. */
+	icon?: ReactNode;
+	/** Optional buttons aligned to the right of the heading. */
+	actions?: ReactNode;
 	children: ReactNode;
 }) {
 	return (
 		<main className="workspace-page">
-			<header className="workspace-heading">
-				<h1>{title}</h1>
-				<p>{description}</p>
+			<header className={`workspace-heading${icon || actions ? " has-extras" : ""}`}>
+				{icon && <span className="workspace-heading-icon" aria-hidden="true">{icon}</span>}
+				<div className="workspace-heading-text">
+					<h1>{title}</h1>
+					<p>{description}</p>
+				</div>
+				{actions && <div className="workspace-heading-actions">{actions}</div>}
 			</header>
 			{children}
 		</main>
@@ -521,6 +560,74 @@ export function CsvUploadPage() {
 	);
 }
 
+const NOTE_PRIORITIES = ["High", "Medium", "Normal", "Low"];
+const NOTE_STATUSES = ["Not Started", "In Progress", "Waiting on someone", "Complete"];
+const NOTE_TITLE_MAX = 80;
+const NOTE_DESCRIPTION_MAX = 500;
+
+const NOTE_PRIORITY_ICONS: Record<string, LucideIcon | undefined> = {
+	high: ArrowUp,
+	medium: Minus,
+	low: ArrowDown,
+};
+
+// Matches the card colours in WorkspacePages.css (.note-priority-* / .note-status.is-*).
+const NOTE_PRIORITY_TONES: Record<string, string> = {
+	high: "#c62828",
+	medium: "#b45309",
+	normal: "#1d5fc2",
+	low: "#4b5563",
+};
+const NOTE_STATUS_TONES: Record<string, string> = {
+	"not-started": "#8a8f9c",
+	"in-progress": "#1d5fc2",
+	"waiting-on-someone": "#d97706",
+	complete: "#15803d",
+};
+
+type NoteFormErrors = Partial<Record<"title" | "description" | "dueDate", string>>;
+
+// "Waiting on someone" -> "waiting-on-someone", used to colour the status pill.
+function statusSlug(status: string): string {
+	return status.toLowerCase().replace(/[^a-z]+/g, "-");
+}
+
+function noteInitials(name: string): string {
+	const parts = name.trim().split(/\s+/).filter(Boolean);
+	if (!parts.length) return "—";
+	return (parts[0][0] + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
+}
+
+// "2026-10-22" -> "Thursday 22 October" (in the viewer's locale).
+function formatNoteDate(value: string): string {
+	const date = parseIsoDate(value);
+	return date ? date.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" }) : value;
+}
+
+/** "overdue" / "today" for open notes, so the card can flag them. */
+function noteDueState(dueDate: string, status: string): "overdue" | "today" | "" {
+	const date = parseIsoDate(dueDate);
+	if (!date || status === "Complete") return "";
+	const today = new Date();
+	today.setHours(0, 0, 0, 0);
+	if (date.getTime() < today.getTime()) return "overdue";
+	if (date.getTime() === today.getTime()) return "today";
+	return "";
+}
+
+// Custom validation replaces the browser's built-in "required" bubbles.
+function validateNote(values: { title: string; description: string; dueDate: string }): NoteFormErrors {
+	const errors: NoteFormErrors = {};
+	const title = values.title.trim();
+	if (!title) errors.title = "Add a title so the note is easy to find.";
+	else if (title.length > NOTE_TITLE_MAX) errors.title = `Keep the title to ${NOTE_TITLE_MAX} characters or fewer.`;
+	if (values.description.length > NOTE_DESCRIPTION_MAX) {
+		errors.description = `Keep the description to ${NOTE_DESCRIPTION_MAX} characters or fewer.`;
+	}
+	if (values.dueDate && !parseIsoDate(values.dueDate)) errors.dueDate = "Pick a valid date.";
+	return errors;
+}
+
 export function StickyNotesPage() {
 	const [notes, setNotes] = useState<Note[]>([]);
 	const [assignees, setAssignees] = useState<Assignee[]>([]);
@@ -536,6 +643,53 @@ export function StickyNotesPage() {
 	const [loading, setLoading] = useState(true);
 	const [saving, setSaving] = useState(false);
 	const [error, setError] = useState("");
+	// The create/edit form lives in a popup instead of sitting on the page.
+	const [formOpen, setFormOpen] = useState(false);
+	const [formClosing, requestFormClose] = useAnimatedClose(() => setFormOpen(false));
+	const [formErrors, setFormErrors] = useState<NoteFormErrors>({});
+	const [submitAttempted, setSubmitAttempted] = useState(false);
+	// Board search and filters (client-side over the loaded notes).
+	const [noteSearch, setNoteSearch] = useState("");
+	const [statusFilter, setStatusFilter] = useState("");
+	const [priorityFilter, setPriorityFilter] = useState("");
+	// Delete confirmation.
+	const [pendingDelete, setPendingDelete] = useState<Note | null>(null);
+	const [deleting, setDeleting] = useState(false);
+	const [deleteClosing, requestDeleteClose] = useAnimatedClose(() => setPendingDelete(null));
+
+	function openNewNote() {
+		setEditingId("");
+		setTitle("");
+		setDescription("");
+		setDueDate("");
+		setPriority("Medium");
+		setStatus("Not Started");
+		setAssigneeId("");
+		setError("");
+		setFormErrors({});
+		setSubmitAttempted(false);
+		setFormOpen(true);
+	}
+
+	function closeForm() {
+		if (!saving) requestFormClose();
+	}
+
+	function closeDeleteDialog() {
+		if (!deleting) requestDeleteClose();
+	}
+
+	// Escape closes the open dialog, unless a dropdown inside it is open (Escape closes that first).
+	useEffect(() => {
+		if (!formOpen && !pendingDelete) return undefined;
+		function handleKeyDown(event: KeyboardEvent) {
+			if (event.key !== "Escape" || document.querySelector("[data-radix-popper-content-wrapper]")) return;
+			if (pendingDelete) closeDeleteDialog();
+			else closeForm();
+		}
+		document.addEventListener("keydown", handleKeyDown);
+		return () => document.removeEventListener("keydown", handleKeyDown);
+	}, [formOpen, pendingDelete, saving, deleting]);
 
 	async function loadNotes() {
 		setLoading(true);
@@ -552,7 +706,6 @@ export function StickyNotesPage() {
 			setLoading(false);
 		}
 	}
-
 
 	async function loadAssignees() {
 		setAssigneesLoading(true);
@@ -581,11 +734,28 @@ export function StickyNotesPage() {
 		}
 	}
 
-
 	useEffect(() => { void loadNotes(); void loadAssignees(); }, []);
 
-	async function saveNote(event: React.FormEvent<HTMLFormElement>) {
+	// Re-check a field as the user fixes it, once they have tried to submit.
+	function revalidate(next: Partial<{ title: string; description: string; dueDate: string }>) {
+		if (submitAttempted) setFormErrors(validateNote({ title, description, dueDate, ...next }));
+	}
+
+	function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
 		event.preventDefault();
+		setSubmitAttempted(true);
+		const errors = validateNote({ title, description, dueDate });
+		setFormErrors(errors);
+		const firstInvalid = (["title", "description", "dueDate"] as const).find((key) => errors[key]);
+		if (firstInvalid) {
+			document.getElementById(`note-${firstInvalid}`)?.focus();
+			return;
+		}
+		void saveNote();
+	}
+
+	async function saveNote() {
+		if (saving) return;
 		setSaving(true);
 		setError("");
 		try {
@@ -607,6 +777,7 @@ export function StickyNotesPage() {
 			setDueDate("");
 			setAssigneeId("");
 			setEditingId("");
+			requestFormClose();
 			await loadNotes();
 		} catch (cause) {
 			setError(cause instanceof Error ? cause.message : "Unable to create the task.");
@@ -636,77 +807,320 @@ export function StickyNotesPage() {
 	}
 
 	async function deleteNote(note: Note) {
-		if (!window.confirm(`Delete "${note.title}"?`)) return;
+		if (deleting) return;
+		setDeleting(true);
 		try {
 			await taskRestRequest(`?taskId=${encodeURIComponent(note.id)}`, "DELETE");
 			setNotes((current) => current.filter((item) => item.id !== note.id));
 		} catch (cause) {
 			setError(cause instanceof Error ? cause.message : "Unable to delete the task.");
+		} finally {
+			setDeleting(false);
+			requestDeleteClose();
 		}
 	}
 
+	function choosePriorityWithKeys(event: React.KeyboardEvent<HTMLDivElement>) {
+		const step = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 0;
+		if (!step) return;
+		event.preventDefault();
+		const index = (NOTE_PRIORITIES.indexOf(priority) + step + NOTE_PRIORITIES.length) % NOTE_PRIORITIES.length;
+		setPriority(NOTE_PRIORITIES[index]);
+		event.currentTarget.querySelector<HTMLButtonElement>(`[data-value="${NOTE_PRIORITIES[index]}"]`)?.focus();
+	}
+
+	const assigneeOptions: SelectOption[] = [
+		{ value: "", label: "Me (current user)", description: "Notes are assigned to you by default", leading: <span className="zc-avatar is-me" aria-hidden="true">ME</span> },
+		...assignees.map((assignee) => ({
+			value: assignee.id,
+			label: assignee.name,
+			description: assignee.title || assignee.department || undefined,
+			leading: <span className="zc-avatar" aria-hidden="true">{noteInitials(assignee.name)}</span>,
+		})),
+	];
+	const statusOptions: SelectOption[] = NOTE_STATUSES.map((value) => ({
+		value,
+		label: value,
+		leading: <span className="zc-dot" style={{ "--dot": NOTE_STATUS_TONES[statusSlug(value)] } as CSSProperties} aria-hidden="true" />,
+	}));
+
+	const searchTerm = noteSearch.trim().toLowerCase();
+	const visibleNotes = notes.filter((note) =>
+		(!searchTerm || `${note.title} ${note.description} ${note.ownerName}`.toLowerCase().includes(searchTerm))
+		&& (!statusFilter || note.status === statusFilter)
+		&& (!priorityFilter || note.priority === priorityFilter)
+	);
+	const filtersActive = Boolean(searchTerm || statusFilter || priorityFilter);
+	const dueDateState = noteDueState(dueDate, status);
+
 	return (
-		<WorkspacePage title="Sticky Notes" description="Create and manage task notes, due dates, priorities, and statuses.">
-			<form className="workspace-card note-form" onSubmit={(event) => void saveNote(event)}>
-				<div className="workspace-section-heading"><div><h2>{editingId ? "Edit note" : "Create a note"}</h2></div><StickyNote size={21} /></div>
-				<label>Title<input required maxLength={80} value={title} onChange={(event) => setTitle(event.target.value)} /></label>
-				<label>Description<textarea maxLength={500} rows={3} value={description} onChange={(event) => setDescription(event.target.value)} /></label>
-				<div className="workspace-form-row">
-					<label>Due date<input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} /></label>
-					<label>Priority<select value={priority} onChange={(event) => setPriority(event.target.value)}><option>High</option><option>Medium</option><option>Normal</option><option>Low</option></select></label>
-					<label>Status<select value={status} onChange={(event) => setStatus(event.target.value)}><option>Not Started</option><option>In Progress</option><option>Waiting on someone</option><option>Complete</option></select></label>
-				</div>
-
-				<label>
-					Assign to
-					<select
-						value={assigneeId}
-						onChange={(event) => setAssigneeId(event.target.value)}
-						disabled={assigneesLoading || assignees.length === 0}
-					>
-						<option value="">
-							{assigneesLoading
-								? "Loading users…"
-								: assigneeError
-									? "Unable to load users"
-									: assignees.length > 0
-										? "Current user"
-										: "No users available"}
-						</option>
-
-						{assignees.map((assignee) => (
-							<option key={assignee.id} value={assignee.id}>
-								{assignee.name}
-								{assignee.title
-									? ` · ${assignee.title}`
-									: assignee.department
-										? ` · ${assignee.department}`
-										: ""}
-							</option>
-						))}
-					</select>
+		<WorkspacePage
+			title="Sticky Notes"
+			description={loading
+				? "Loading your board…"
+				: filtersActive
+					? `Showing ${visibleNotes.length} of ${notes.length} ${notes.length === 1 ? "task" : "tasks"}`
+					: `${notes.length} ${notes.length === 1 ? "task" : "tasks"} pinned`}
+			icon={<Pin size={20} />}
+			actions={
+				<button className="workspace-button workspace-button-primary note-post-button" type="button" onClick={openNewNote}>
+					<Plus size={16} aria-hidden="true" />Post a Note
+				</button>
+			}
+		>
+			<div className="note-toolbar">
+				<label className="lead-search-field">
+					<Search size={15} aria-hidden="true" />
+					<input className="lead-search" type="search" aria-label="Search notes" placeholder="Search notes, descriptions, owners…"
+						value={noteSearch} onChange={(event) => setNoteSearch(event.target.value)} />
 				</label>
-				{assigneeError && <p className="workspace-muted" role="alert">Unable to load assignees: {assigneeError}</p>}
-
-				<div className="workspace-form-actions">
-					{editingId && <button className="workspace-button" type="button" onClick={() => { setEditingId(""); setTitle(""); setDescription(""); setDueDate(""); setAssigneeId(""); }}>Cancel edit</button>}
-					<button className="workspace-button workspace-button-primary" type="submit" disabled={saving}>{saving ? <LoaderCircle className="workspace-spin" size={16} /> : editingId ? <Check size={16} /> : <Plus size={16} />}{editingId ? "Save changes" : "Create note"}</button>
+				<div className="lead-filter-bar" role="group" aria-label="Note filters">
+					<div className={`lead-filter-chip lead-filter-select${statusFilter ? " is-applied" : ""}`}>
+						<CircleDot size={14} aria-hidden="true" />
+						<select aria-label="Filter by status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+							<option value="">All statuses</option>
+							{NOTE_STATUSES.map((value) => <option key={value} value={value}>{value}</option>)}
+						</select>
+						{statusFilter
+							? <button type="button" className="lead-filter-chip-clear" aria-label="Clear status filter" title="Clear filter"
+								onClick={() => setStatusFilter("")}><X size={12} strokeWidth={2.5} aria-hidden="true" /></button>
+							: <ChevronDown className="lead-filter-select-caret" size={13} aria-hidden="true" />}
+					</div>
+					<div className={`lead-filter-chip lead-filter-select${priorityFilter ? " is-applied" : ""}`}>
+						<Flag size={14} aria-hidden="true" />
+						<select aria-label="Filter by priority" value={priorityFilter} onChange={(event) => setPriorityFilter(event.target.value)}>
+							<option value="">All priorities</option>
+							{NOTE_PRIORITIES.map((value) => <option key={value} value={value}>{value}</option>)}
+						</select>
+						{priorityFilter
+							? <button type="button" className="lead-filter-chip-clear" aria-label="Clear priority filter" title="Clear filter"
+								onClick={() => setPriorityFilter("")}><X size={12} strokeWidth={2.5} aria-hidden="true" /></button>
+							: <ChevronDown className="lead-filter-select-caret" size={13} aria-hidden="true" />}
+					</div>
+					<button type="button" className="lead-filter-reset" disabled={!filtersActive}
+						onClick={() => { setNoteSearch(""); setStatusFilter(""); setPriorityFilter(""); }}>
+						<RotateCcw size={13} aria-hidden="true" />Clear
+					</button>
 				</div>
-			</form>
-			{error && <PageError message={error} onRetry={() => void loadNotes()} />}
-			{loading ? <p className="workspace-state" role="status">Loading Salesforce tasks…</p> : (
-				<div className="note-grid">
-					{notes.map((note) => (
-						<article className={`note-card note-priority-${note.priority.toLowerCase()}`} key={note.id}>
-							<div className="note-card-top"><span className="note-priority">{note.priority}</span><div className="note-card-actions">
+			</div>
 
-								<button className="workspace-icon-button" type="button" aria-label={`Delete ${note.title}`} onClick={() => void deleteNote(note)}><Trash2 size={16} /></button></div></div>
-							<h2>{note.title || "Untitled note"}</h2>
-							<p>{note.description || "No description."}</p>
-							<div className="note-card-meta">{note.dueDate && <span>Due {note.dueDate}</span>}{note.ownerName && <span>Assigned to {note.ownerName}</span>}<select aria-label={`Status for ${note.title}`} value={note.status} onChange={(event) => void changeStatus(note, event.target.value)}><option>Not Started</option><option>In Progress</option><option>Waiting on someone</option><option>Complete</option></select></div>
-						</article>
-					))}
-					{notes.length === 0 && <div className="workspace-empty"><div className="workspace-empty-icon"><StickyNote size={24} /></div><h2>No tasks yet</h2><p>Create a note to track follow-ups and ideas.</p></div>}
+			{formOpen && (
+				<div
+					className={`lead-action-backdrop${formClosing ? " is-closing" : ""}`}
+					role="presentation"
+					onMouseDown={(event) => {
+						if (event.target === event.currentTarget) closeForm();
+					}}
+				>
+					<section className="lead-action-dialog note-dialog" role="dialog" aria-modal="true" aria-labelledby="note-dialog-title">
+						<header className="lead-action-dialog-header">
+							<div className="note-dialog-heading">
+								<span className="note-dialog-icon" aria-hidden="true"><StickyNote size={18} /></span>
+								<div>
+									<h2 id="note-dialog-title">{editingId ? "Edit note" : "Post a note"}</h2>
+									<p>Pin a task to the board with a due date, priority and owner.</p>
+								</div>
+							</div>
+							<button type="button" className="lead-action-close" onClick={closeForm} disabled={saving} aria-label="Close note form">
+								<X size={18} aria-hidden="true" />
+							</button>
+						</header>
+						<form className="note-form" noValidate onSubmit={handleSubmit} aria-busy={saving}>
+							<div className="lead-action-dialog-body note-form-body">
+								<div className="zc-form-grid">
+									<div className="zc-field is-wide">
+										<div className="zc-label-row">
+											<label className="zc-label" htmlFor="note-title">Title<span className="zc-required" aria-hidden="true">*</span></label>
+											<span className={`zc-counter${title.length > NOTE_TITLE_MAX - 10 ? " is-near-limit" : ""}`} aria-hidden="true">{title.length}/{NOTE_TITLE_MAX}</span>
+										</div>
+										<input id="note-title" className="zc-input" value={title} maxLength={NOTE_TITLE_MAX} autoFocus
+											placeholder="e.g. Follow up on the pricing proposal"
+											aria-required="true" aria-invalid={Boolean(formErrors.title)} aria-describedby={formErrors.title ? "note-title-error" : undefined}
+											onChange={(event) => { setTitle(event.target.value); revalidate({ title: event.target.value }); }} />
+										{formErrors.title && <p id="note-title-error" className="zc-field-error"><AlertCircle size={13} aria-hidden="true" />{formErrors.title}</p>}
+									</div>
+
+									<div className="zc-field is-wide">
+										<div className="zc-label-row">
+											<label className="zc-label" htmlFor="note-description">Description<span className="zc-optional">(optional)</span></label>
+											<span className={`zc-counter${description.length > NOTE_DESCRIPTION_MAX - 50 ? " is-near-limit" : ""}`} aria-hidden="true">{description.length}/{NOTE_DESCRIPTION_MAX}</span>
+										</div>
+										<textarea id="note-description" className="zc-textarea" rows={3} value={description} maxLength={NOTE_DESCRIPTION_MAX}
+											placeholder="Add details, context or next steps"
+											aria-invalid={Boolean(formErrors.description)} aria-describedby={formErrors.description ? "note-description-error" : undefined}
+											onChange={(event) => { setDescription(event.target.value); revalidate({ description: event.target.value }); }} />
+										{formErrors.description && <p id="note-description-error" className="zc-field-error"><AlertCircle size={13} aria-hidden="true" />{formErrors.description}</p>}
+									</div>
+
+									<div className="zc-field">
+										<span className="zc-label" id="note-dueDate-label">Due date<span className="zc-optional">(optional)</span></span>
+										<DateField id="note-dueDate" value={dueDate} labelledBy="note-dueDate-label"
+											invalid={Boolean(formErrors.dueDate)}
+											describedBy={formErrors.dueDate ? "note-dueDate-error" : dueDateState ? "note-dueDate-hint" : undefined}
+											onChange={(next) => { setDueDate(next); revalidate({ dueDate: next }); }} />
+										{formErrors.dueDate
+											? <p id="note-dueDate-error" className="zc-field-error"><AlertCircle size={13} aria-hidden="true" />{formErrors.dueDate}</p>
+											: dueDateState === "overdue"
+												? <p id="note-dueDate-hint" className="zc-field-hint"><Clock size={12} aria-hidden="true" />This date is in the past.</p>
+												: dueDateState === "today"
+													? <p id="note-dueDate-hint" className="zc-field-hint"><Clock size={12} aria-hidden="true" />Due today.</p>
+													: null}
+									</div>
+
+									<div className="zc-field">
+										<span className="zc-label" id="note-status-label">Status</span>
+										<PopoverSelect id="note-status" labelledBy="note-status-label" value={status} options={statusOptions} onChange={setStatus} />
+									</div>
+
+									<div className="zc-field is-wide">
+										<span className="zc-label" id="note-assignee-label">Assign to</span>
+										<PopoverSelect
+											id="note-assignee"
+											labelledBy="note-assignee-label"
+											value={assigneeId}
+											options={assigneeOptions}
+											onChange={setAssigneeId}
+											searchable
+											searchPlaceholder="Search people…"
+											emptyText="No people match your search"
+											disabled={assigneesLoading}
+											placeholder={assigneesLoading ? "Loading people…" : "Me (current user)"}
+											describedBy={assigneeError ? "note-assignee-error" : undefined}
+										/>
+										{assigneeError && <p id="note-assignee-error" className="zc-field-hint">Only you can be assigned right now: {assigneeError}</p>}
+									</div>
+
+									<div className="zc-field is-wide">
+										<span className="zc-label" id="note-priority-label">Priority</span>
+										<div className="zc-segmented" role="radiogroup" aria-labelledby="note-priority-label" onKeyDown={choosePriorityWithKeys}>
+											{NOTE_PRIORITIES.map((value) => {
+												const key = value.toLowerCase();
+												const Icon = NOTE_PRIORITY_ICONS[key];
+												const checked = priority === value;
+												return (
+													<button key={value} type="button" role="radio" data-value={value} aria-checked={checked} tabIndex={checked ? 0 : -1}
+														className="zc-segment" style={{ "--tone": NOTE_PRIORITY_TONES[key] } as CSSProperties}
+														onClick={() => setPriority(value)}>
+														{Icon ? <Icon size={13} strokeWidth={2.5} aria-hidden="true" /> : <span className="zc-dot" style={{ "--dot": NOTE_PRIORITY_TONES[key] } as CSSProperties} aria-hidden="true" />}
+														{value}
+													</button>
+												);
+											})}
+										</div>
+									</div>
+								</div>
+								{error && <p className="lead-action-error" role="alert">{error}</p>}
+							</div>
+
+							<footer className="lead-action-dialog-footer">
+								<button className="lead-action-secondary" type="button" onClick={closeForm} disabled={saving}>Cancel</button>
+								<button className="lead-action-primary" type="submit" disabled={saving}>
+									{saving ? <LoaderCircle className="lead-action-spinner" size={15} aria-hidden="true" /> : editingId ? <Check size={15} aria-hidden="true" /> : <Pin size={15} aria-hidden="true" />}
+									{saving ? "Saving…" : editingId ? "Save changes" : "Post note"}
+								</button>
+							</footer>
+						</form>
+					</section>
+				</div>
+			)}
+
+			{pendingDelete && (
+				<div
+					className={`lead-action-backdrop${deleteClosing ? " is-closing" : ""}`}
+					role="presentation"
+					onMouseDown={(event) => {
+						if (event.target === event.currentTarget) closeDeleteDialog();
+					}}
+				>
+					<section className="lead-action-dialog lead-confirm-dialog is-danger" role="alertdialog" aria-modal="true"
+						aria-labelledby="note-delete-title" aria-describedby="note-delete-description" aria-busy={deleting}>
+						<header className="lead-action-dialog-header">
+							<div className="lead-confirm-heading">
+								<span className="lead-confirm-icon is-danger" aria-hidden="true"><TriangleAlert size={18} /></span>
+								<h2 id="note-delete-title">Delete note?</h2>
+							</div>
+							<button type="button" className="lead-action-close" onClick={closeDeleteDialog} disabled={deleting} aria-label="Close dialog">
+								<X size={18} aria-hidden="true" />
+							</button>
+						</header>
+						<div className="lead-action-dialog-body" id="note-delete-description">
+							<p>Delete <strong>{pendingDelete.title || "Untitled note"}</strong> from the board?</p>
+						</div>
+						<footer className="lead-action-dialog-footer">
+							<button type="button" className="lead-action-secondary" onClick={closeDeleteDialog} disabled={deleting} autoFocus>Cancel</button>
+							<button type="button" className="lead-action-danger" onClick={() => void deleteNote(pendingDelete)} disabled={deleting}>
+								{deleting ? <LoaderCircle size={15} className="lead-action-spinner" aria-hidden="true" /> : <Trash2 size={15} aria-hidden="true" />}
+								{deleting ? "Deleting…" : "Yes, Delete"}
+							</button>
+						</footer>
+					</section>
+				</div>
+			)}
+
+			{error && !formOpen && <PageError message={error} onRetry={() => void loadNotes()} />}
+			{loading ? (
+				<div className="note-grid" role="status" aria-label="Loading Salesforce tasks">
+					{Array.from({ length: 4 }, (_, index) => <div key={index} className="note-card note-card-skeleton" aria-hidden="true" />)}
+				</div>
+			) : (
+				<div className="note-grid">
+					{visibleNotes.map((note) => {
+						const notePriority = note.priority.toLowerCase();
+						const PriorityIcon = NOTE_PRIORITY_ICONS[notePriority];
+						const due = noteDueState(note.dueDate, note.status);
+						return (
+							<article className={`note-card note-priority-${notePriority}${note.status === "Complete" ? " is-complete" : ""}`} key={note.id}>
+								<div className="note-card-top">
+									<span className={`note-priority-badge is-${notePriority}`}>
+										{PriorityIcon && <PriorityIcon size={12} strokeWidth={2.75} aria-hidden="true" />}
+										{note.priority}
+									</span>
+									<span className={`note-status is-${statusSlug(note.status)}`}>
+										<select aria-label={`Status for ${note.title}`} value={note.status} onChange={(event) => void changeStatus(note, event.target.value)}>
+											{NOTE_STATUSES.map((value) => <option key={value}>{value}</option>)}
+										</select>
+									</span>
+								</div>
+								<h2>{note.title || "Untitled note"}</h2>
+								<p>{note.description || "No description."}</p>
+								<div className="note-card-footer">
+									<span className="note-avatar" title={note.ownerName ? `Assigned to ${note.ownerName}` : "Unassigned"}>
+										{noteInitials(note.ownerName)}
+									</span>
+									{note.dueDate && (
+										<span className={`note-due${due ? ` is-${due}` : ""}`}>
+											{due === "overdue" ? <Clock size={13} aria-hidden="true" /> : <CalendarDays size={13} aria-hidden="true" />}
+											{due === "overdue" ? "Overdue · " : due === "today" ? "Today · " : ""}
+											{formatNoteDate(note.dueDate)}
+										</span>
+									)}
+									<button className="note-delete" type="button" aria-label={`Delete ${note.title}`} title="Delete note" onClick={() => setPendingDelete(note)}>
+										<Trash2 size={14} aria-hidden="true" />
+									</button>
+								</div>
+							</article>
+						);
+					})}
+					{notes.length > 0 && visibleNotes.length === 0 && (
+						<div className="workspace-empty note-empty">
+							<div className="workspace-empty-icon"><Search size={22} /></div>
+							<h2>No notes match</h2>
+							<p>Try a different search or clear the filters.</p>
+							<button className="workspace-button" type="button" onClick={() => { setNoteSearch(""); setStatusFilter(""); setPriorityFilter(""); }}>
+								<RotateCcw size={15} aria-hidden="true" />Clear filters
+							</button>
+						</div>
+					)}
+					{notes.length === 0 && (
+						<div className="workspace-empty note-empty">
+							<div className="workspace-empty-icon"><StickyNote size={24} /></div>
+							<h2>No notes pinned yet</h2>
+							<p>Post a note to track follow-ups and ideas.</p>
+							<button className="workspace-button workspace-button-primary" type="button" onClick={openNewNote}>
+								<Plus size={16} aria-hidden="true" />Post a Note
+							</button>
+						</div>
+					)}
 				</div>
 			)}
 		</WorkspacePage>
@@ -959,18 +1373,41 @@ function PermissionAssignment() {
 				</div>
 			</div>
 			{error && <PageError message={error} />}
+			{/* Same search bar and filter chips as the Leads page (styles/controls.css) */}
 			<div className="permission-filters">
-				<input type="search" aria-label="Search members" placeholder="Search members…"
-					value={search} onChange={(event) => setSearch(event.target.value)} />
-				<select aria-label="Filter by role" value={roleFilter} onChange={(event) => setRoleFilter(event.target.value)}>
-					<option value="">All roles</option>
-					{roles.map((role) => <option key={role} value={role}>{role}</option>)}
-				</select>
-				<select aria-label="Filter by department" value={deptFilter} onChange={(event) => setDeptFilter(event.target.value)}>
-					<option value="">All departments</option>
-					{departments.map((department) => <option key={department} value={department}>{department}</option>)}
-				</select>
-				<button type="button" className="workspace-button" onClick={clearFilters}>Clear</button>
+				<label className="lead-search-field">
+					<Search size={15} aria-hidden="true" />
+					<input className="lead-search" type="search" aria-label="Search members" placeholder="Search members…"
+						value={search} onChange={(event) => setSearch(event.target.value)} />
+				</label>
+				<div className="lead-filter-bar" role="group" aria-label="Member filters">
+					<div className={`lead-filter-chip lead-filter-select${roleFilter ? " is-applied" : ""}`}>
+						<UserRound size={14} aria-hidden="true" />
+						<select aria-label="Filter by role" value={roleFilter} onChange={(event) => setRoleFilter(event.target.value)}>
+							<option value="">All roles</option>
+							{roles.map((role) => <option key={role} value={role}>{role}</option>)}
+						</select>
+						{roleFilter
+							? <button type="button" className="lead-filter-chip-clear" aria-label="Clear role filter" title="Clear filter"
+								onClick={() => setRoleFilter("")}><X size={12} strokeWidth={2.5} aria-hidden="true" /></button>
+							: <ChevronDown className="lead-filter-select-caret" size={13} aria-hidden="true" />}
+					</div>
+					<div className={`lead-filter-chip lead-filter-select${deptFilter ? " is-applied" : ""}`}>
+						<Building2 size={14} aria-hidden="true" />
+						<select aria-label="Filter by department" value={deptFilter} onChange={(event) => setDeptFilter(event.target.value)}>
+							<option value="">All departments</option>
+							{departments.map((department) => <option key={department} value={department}>{department}</option>)}
+						</select>
+						{deptFilter
+							? <button type="button" className="lead-filter-chip-clear" aria-label="Clear department filter" title="Clear filter"
+								onClick={() => setDeptFilter("")}><X size={12} strokeWidth={2.5} aria-hidden="true" /></button>
+							: <ChevronDown className="lead-filter-select-caret" size={13} aria-hidden="true" />}
+					</div>
+					<button type="button" className="lead-filter-reset" onClick={clearFilters}
+						disabled={!search && !roleFilter && !deptFilter}>
+						<RotateCcw size={13} aria-hidden="true" />Clear
+					</button>
+				</div>
 			</div>
 			{loading ? (
 				<div className="workspace-state" role="status">Loading team members…</div>
@@ -1190,6 +1627,22 @@ export function SettingsPage() {
 
 	return (
 		<WorkspacePage title="Settings" description="Configure lead-list columns and workspace preferences.">
+			<section className="workspace-card">
+				<div className="settings-card-heading">
+					<Palette size={20} aria-hidden="true" />
+					<div>
+						<h2>Appearance</h2>
+						<p className="workspace-muted">Pick a theme color for buttons, highlights, and navigation. Your choice is saved in this browser.</p>
+					</div>
+				</div>
+				<ThemePicker variant="full" />
+				<div className="theme-preview" aria-label="Theme preview">
+					<button type="button" className="workspace-button workspace-button-primary" tabIndex={-1}>Primary action</button>
+					<button type="button" className="workspace-button" tabIndex={-1}>Secondary</button>
+					<span className="theme-preview-chip">Open lead</span>
+					<span className="theme-preview-link">Linked record</span>
+				</div>
+			</section>
 			<PermissionAssignment />
 			{error && <PageError message={error} />}
 			<section className="workspace-card field-settings">

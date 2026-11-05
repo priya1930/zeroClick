@@ -1,0 +1,86 @@
+import { useEffect, useState } from "react";
+
+export type ThemePreset = { id: string; label: string; color: string };
+
+export const THEME_PRESETS: ThemePreset[] = [
+	{ id: "graphite", label: "Graphite", color: "#18181b" },
+	{ id: "ocean", label: "Ocean", color: "#2563eb" },
+	{ id: "indigo", label: "Indigo", color: "#4f46e5" },
+	{ id: "violet", label: "Violet", color: "#7c3aed" },
+	{ id: "emerald", label: "Emerald", color: "#059669" },
+	{ id: "teal", label: "Teal", color: "#0d9488" },
+	{ id: "rose", label: "Rose", color: "#e11d48" },
+	{ id: "amber", label: "Amber", color: "#d97706" },
+];
+
+export const DEFAULT_THEME_COLOR = THEME_PRESETS[0].color;
+
+const STORAGE_KEY = "zeroclick.theme.accent";
+const CHANGE_EVENT = "zeroclick:theme-change";
+const HEX_PATTERN = /^#[0-9a-f]{6}$/i;
+
+export function normalizeHex(value: string): string | null {
+	const trimmed = value.trim().toLowerCase();
+	const short = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/i.exec(trimmed);
+	if (short) return `#${short[1]}${short[1]}${short[2]}${short[2]}${short[3]}${short[3]}`;
+	return HEX_PATTERN.test(trimmed) ? trimmed : null;
+}
+
+function relativeLuminance(hex: string): number {
+	const channels = [1, 3, 5].map((index) => {
+		const value = parseInt(hex.slice(index, index + 2), 16) / 255;
+		return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+	});
+	return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+}
+
+/** Text color that stays readable on top of the accent color. */
+export function contrastColor(hex: string): string {
+	const luminance = relativeLuminance(hex);
+	const onWhite = 1.05 / (luminance + 0.05);
+	const onBlack = (luminance + 0.05) / 0.05;
+	return onWhite >= onBlack ? "#ffffff" : "#18181b";
+}
+
+export function readThemeColor(): string {
+	try {
+		const stored = window.localStorage.getItem(STORAGE_KEY);
+		return (stored && normalizeHex(stored)) || DEFAULT_THEME_COLOR;
+	} catch {
+		return DEFAULT_THEME_COLOR;
+	}
+}
+
+export function applyThemeColor(color: string): void {
+	const hex = normalizeHex(color) ?? DEFAULT_THEME_COLOR;
+	const root = document.documentElement;
+	root.style.setProperty("--zc-accent", hex);
+	const contrast = contrastColor(hex);
+	root.style.setProperty("--zc-accent-contrast", contrast);
+	// Light accents (dark text on top) need a much darker shade for readable links and labels.
+	root.style.setProperty("--zc-accent-strength", contrast === "#ffffff" ? "88%" : "55%");
+}
+
+export function saveThemeColor(color: string): void {
+	const hex = normalizeHex(color);
+	if (!hex) return;
+	applyThemeColor(hex);
+	try {
+		window.localStorage.setItem(STORAGE_KEY, hex);
+	} catch {
+		// Storage can be unavailable (private mode); the theme still applies for this session.
+	}
+	window.dispatchEvent(new CustomEvent(CHANGE_EVENT, { detail: hex }));
+}
+
+export function useThemeColor(): [string, (color: string) => void] {
+	const [color, setColor] = useState(readThemeColor);
+
+	useEffect(() => {
+		const handleChange = (event: Event) => setColor((event as CustomEvent<string>).detail);
+		window.addEventListener(CHANGE_EVENT, handleChange);
+		return () => window.removeEventListener(CHANGE_EVENT, handleChange);
+	}, []);
+
+	return [color, saveThemeColor];
+}

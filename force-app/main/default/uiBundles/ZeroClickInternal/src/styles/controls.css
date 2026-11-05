@@ -1,0 +1,600 @@
+/*
+ * Shared search bar and filter-chip controls, used by Leads, Kanban and Settings.
+ * Filter chips open a small card (".lead-filter-editor") or menu (".lead-filter-menu").
+ */
+
+.lead-filter-location,
+.lead-filter-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.lead-filter-location {
+  display: block;
+}
+
+.lead-filter-label {
+  display: block;
+  margin: 12px 0 7px;
+  color: var(--zc-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.lead-filter-region-list,
+.lead-filter-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.lead-filter-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px;
+  border: 1px solid var(--zc-border-strong);
+  border-radius: 999px;
+  background: var(--zc-surface);
+  color: var(--zc-text-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.lead-filter-option:hover {
+  border-color: var(--zc-accent);
+}
+
+.lead-filter-option.is-selected {
+  border-color: var(--zc-accent);
+  background: var(--zc-accent-soft);
+  color: var(--zc-accent-strong);
+  font-weight: 600;
+}
+
+.lead-filter-search,
+.lead-filter-date-range input {
+  box-sizing: border-box;
+  min-height: 36px;
+  padding: 8px 10px;
+  border: 1px solid var(--zc-border-strong);
+  border-radius: var(--zc-radius);
+  background: var(--zc-surface);
+  color: var(--zc-text);
+  font: inherit;
+}
+
+.lead-filter-search {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+}
+
+.lead-filter-multi-select {
+  min-height: 120px;
+  max-height: 180px;
+  padding: 4px;
+  overscroll-behavior: contain;
+}
+
+.lead-filter-multi-select option {
+  padding: 5px 8px;
+  border-radius: var(--zc-radius-sm);
+}
+
+.lead-filter-multi-select option:checked {
+  background: var(--zc-accent-soft);
+  color: var(--zc-accent-strong);
+}
+
+.lead-filter-country-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+  gap: 7px;
+  max-height: 180px;
+  overflow: auto;
+  margin-top: 8px;
+}
+
+.lead-filter-selected-list,
+.lead-filter-hint,
+.lead-filter-empty,
+.lead-filter-warning {
+  margin: 10px 0 0;
+  color: var(--zc-text-muted);
+  font-size: 12px;
+}
+
+.lead-filter-selected-city {
+  margin: 4px 4px 0 0;
+  padding: 3px 7px;
+  border: 1px solid var(--zc-border-strong);
+  border-radius: 12px;
+  background: var(--zc-surface-muted);
+  color: var(--zc-text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.lead-filter-selected-city:hover {
+  border-color: var(--zc-accent);
+  color: var(--zc-accent-hover);
+}
+
+.lead-filter-warning {
+  padding: 8px;
+  border-radius: 4px;
+  background: var(--zc-warning-soft);
+  color: var(--zc-warning);
+}
+
+.lead-filter-date-range {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.lead-filter-date-range label {
+  display: grid;
+  gap: 6px;
+  color: var(--zc-text-muted);
+  font-size: 12px;
+}
+
+.lead-search {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 32px;
+  padding: 0 10px 0 30px;
+  border: 1px solid var(--zc-border-strong);
+  border-radius: var(--zc-radius);
+  background: var(--zc-surface-muted);
+  color: var(--zc-text);
+  font: inherit;
+  font-size: 12.5px;
+  transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+}
+
+.lead-search:focus {
+  border-color: var(--zc-accent);
+  outline: none;
+  background: var(--zc-surface);
+  box-shadow: 0 0 0 3px var(--zc-accent-ring);
+}
+
+.lead-search-field {
+  position: relative;
+  display: flex;
+  flex: 0 1 340px;
+  align-items: center;
+  min-width: 0;
+}
+
+.lead-search-field > svg {
+  position: absolute;
+  left: 10px;
+  width: 14px;
+  height: 14px;
+  color: var(--zc-text-subtle);
+  pointer-events: none;
+}
+
+.lead-search::placeholder {
+  color: var(--zc-text-subtle);
+}
+
+.lead-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.lead-filter-chip-wrap {
+  position: relative;
+  /* backwards (not both): a filled transform would make the chip the popover's anchor on phones */
+  animation: zc-chip-in 180ms var(--zc-ease) backwards;
+}
+
+.lead-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 280px;
+  min-height: 30px;
+  border: 1px solid var(--zc-border-strong);
+  border-radius: var(--zc-radius);
+  background: var(--zc-surface);
+  color: var(--zc-text);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: border-color 160ms ease, background-color 160ms ease, color 160ms ease, box-shadow 160ms ease;
+}
+
+.lead-filter-chip-main > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lead-filter-chip-main > svg {
+  flex: none;
+  color: var(--zc-text-muted);
+  transition: color 160ms ease;
+}
+
+.lead-filter-chip:hover {
+  border-color: var(--zc-accent-border);
+  background: var(--zc-surface-muted);
+}
+
+.lead-filter-chip.is-applied,
+.lead-filter-chip.is-open {
+  border-color: var(--zc-accent-border);
+  background: var(--zc-accent-soft);
+  color: var(--zc-accent-strong);
+}
+
+.lead-filter-chip.is-applied .lead-filter-chip-main > svg,
+.lead-filter-chip.is-open .lead-filter-chip-main > svg {
+  color: var(--zc-accent);
+}
+
+.lead-filter-chip-main:focus-visible,
+.lead-filter-chip-clear:focus-visible,
+.lead-filter-add:focus-visible,
+.lead-filter-menu-item:focus-visible,
+.lead-filter-remove:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--zc-accent-ring);
+}
+
+.lead-filter-add {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--zc-border-strong);
+  border-radius: var(--zc-radius);
+  background: var(--zc-surface);
+  color: var(--zc-text-muted);
+  cursor: pointer;
+  transition: border-color 160ms ease, background-color 160ms ease, color 160ms ease;
+}
+
+.lead-filter-add:hover,
+.lead-filter-add.is-open {
+  border-color: var(--zc-accent-border);
+  background: var(--zc-accent-soft);
+  color: var(--zc-accent-strong);
+}
+
+.lead-filter-menu {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 6px);
+  left: 0;
+  width: 236px;
+  padding: 6px;
+  border: 1px solid var(--zc-border);
+  border-radius: var(--zc-radius-lg);
+  background: var(--zc-surface);
+  box-shadow: var(--zc-shadow-lg);
+}
+
+.lead-filter-menu-title {
+  margin: 2px 8px 6px;
+  color: var(--zc-text-subtle);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.lead-filter-menu-item {
+  display: flex;
+  width: 100%;
+  min-height: 32px;
+  align-items: center;
+  gap: 10px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--zc-radius-sm);
+  background: transparent;
+  color: var(--zc-text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.lead-filter-menu-item > svg {
+  flex: none;
+  color: var(--zc-text-muted);
+}
+
+.lead-filter-menu-item:hover:not(:disabled) {
+  background: var(--zc-surface-muted);
+}
+
+.lead-filter-menu-item:hover:not(:disabled) > svg {
+  color: var(--zc-accent);
+}
+
+.lead-filter-menu-item:disabled {
+  color: var(--zc-text-subtle);
+  cursor: default;
+}
+
+.lead-filter-menu-item:disabled > svg {
+  color: var(--zc-text-subtle);
+}
+
+.lead-filter-menu-empty {
+  margin: 4px 8px 6px;
+  color: var(--zc-text-muted);
+  font-size: 12px;
+}
+
+.lead-filter-menu-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 6px 8px;
+  color: var(--zc-text-subtle);
+  font-size: 11.5px;
+}
+
+.lead-filter-menu-divider::before,
+.lead-filter-menu-divider::after {
+  flex: 1;
+  height: 1px;
+  background: var(--zc-border);
+  content: "";
+}
+
+.lead-filter-editor {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 6px);
+  left: 0;
+  width: 340px;
+  max-width: calc(100vw - 32px);
+  overflow: hidden;
+  border: 1px solid var(--zc-border);
+  border-radius: var(--zc-radius-lg);
+  background: var(--zc-surface);
+  box-shadow: var(--zc-shadow-lg);
+}
+
+.lead-filter-editor.is-company,
+.lead-filter-editor.is-technology,
+.lead-filter-editor.is-industry {
+  width: 460px;
+}
+
+.lead-filter-editor-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px 10px 14px;
+  border-bottom: 1px solid var(--zc-border);
+}
+
+.lead-filter-editor-header h3 {
+  margin: 0;
+  color: var(--zc-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.lead-filter-remove {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--zc-radius-sm);
+  background: transparent;
+  color: var(--zc-danger);
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.lead-filter-remove:hover {
+  background: var(--zc-danger-soft);
+}
+
+/* One scroll area per card: the page never scrolls along (overscroll-behavior), and the
+   Company location card grows taller because its country list opens inline. */
+.lead-filter-editor-body {
+  max-height: min(380px, 55vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-behavior: smooth;
+  padding: 12px 14px 14px;
+}
+
+.lead-filter-editor.is-company .lead-filter-editor-body {
+  max-height: min(520px, calc(100vh - 220px));
+}
+
+.lead-filter-editor-body .lead-filter-label:first-child {
+  margin-top: 0;
+}
+
+.lead-filter-chip-wrap.is-leaving {
+  pointer-events: none;
+  animation: zc-chip-out 150ms ease-in forwards;
+}
+
+.lead-filter-chip-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 250px;
+  min-height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.lead-filter-chip.is-applied .lead-filter-chip-main {
+  padding-right: 4px;
+}
+
+.lead-filter-chip-clear {
+  display: grid;
+  width: 18px;
+  height: 18px;
+  flex: none;
+  place-items: center;
+  margin: 0 5px 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  opacity: 0.7;
+  cursor: pointer;
+  transition: background-color 140ms ease, opacity 140ms ease, transform 140ms ease;
+}
+
+.lead-filter-chip-clear:hover {
+  background: color-mix(in srgb, var(--zc-accent) 16%, transparent);
+  opacity: 1;
+  transform: scale(1.08);
+}
+
+.lead-filter-chip-clear:active {
+  transform: scale(0.94);
+}
+
+.lead-filter-editor::before,
+.lead-filter-menu::before {
+  position: absolute;
+  top: -8px;
+  right: 0;
+  left: 0;
+  height: 8px;
+  content: "";
+}
+
+.lead-filter-editor.is-closing,
+.lead-filter-menu.is-closing {
+  pointer-events: none;
+  animation: zc-pop-out 150ms ease-in forwards;
+}
+
+
+/* A native <select> dressed as a filter chip (Settings member filters). */
+.lead-filter-select {
+  position: relative;
+  gap: 6px;
+  padding-left: 10px;
+}
+
+.lead-filter-select > svg:first-child {
+  flex: none;
+  color: var(--zc-text-muted);
+}
+
+.lead-filter-select.is-applied > svg:first-child {
+  color: var(--zc-accent);
+}
+
+.lead-filter-select select {
+  min-width: 0;
+  max-width: 200px;
+  min-height: 28px;
+  padding: 0 20px 0 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  appearance: none;
+  outline: none;
+}
+
+.lead-filter-select.is-applied select {
+  padding-right: 2px;
+}
+
+.lead-filter-select:focus-within {
+  box-shadow: 0 0 0 3px var(--zc-accent-ring);
+}
+
+.lead-filter-select-caret {
+  position: absolute;
+  right: 9px;
+  color: var(--zc-text-muted);
+  pointer-events: none;
+}
+
+/* Quiet text button that resets every filter in a bar. */
+.lead-filter-reset {
+  display: inline-flex;
+  min-height: 30px;
+  align-items: center;
+  gap: 5px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--zc-radius);
+  background: transparent;
+  color: var(--zc-text-muted);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.lead-filter-reset:hover:not(:disabled) {
+  background: var(--zc-surface-muted);
+  color: var(--zc-text);
+}
+
+.lead-filter-reset:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+@media (max-width: 640px) {
+  .lead-filter-bar {
+    position: relative;
+  }
+
+  .lead-filter-chip-wrap {
+    position: static;
+  }
+
+  .lead-filter-editor,
+  .lead-filter-editor.is-company,
+  .lead-filter-editor.is-technology,
+  .lead-filter-editor.is-industry,
+  .lead-filter-menu {
+    right: 0;
+    left: 0;
+    width: auto;
+    max-width: none;
+  }
+
+  .lead-filter-chip {
+    max-width: 100%;
+  }
+
+  .lead-search-field {
+    flex-basis: 100%;
+  }
+}

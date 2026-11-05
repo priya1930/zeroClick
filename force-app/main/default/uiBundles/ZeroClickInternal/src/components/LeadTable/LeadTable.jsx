@@ -1,5 +1,6 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, ChevronsUpDown, Inbox, Search } from "lucide-react";
 import State from "country-state-city/lib/state";
 import { executeGraphQL } from "../../api/graphqlClient";
 import { readLeadColumns } from "../../api/leadColumns";
@@ -155,6 +156,12 @@ export function matchesFilters(lead, filters) {
   }
 
   return true;
+}
+
+function initials(name) {
+  const parts = String(name ?? "").trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return "?";
+  return (parts[0][0] + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
 }
 
 function hasActiveFilters(filters) {
@@ -348,20 +355,24 @@ export default function LeadTable() {
           <p>View and manage your Salesforce lead records.</p>
         </div>
 
-        {/* <span className="lead-count">
-          {loading ? "Loading..." : `${filteredLeads.length} leads`}
-        </span> */}
+        <span className="lead-count">
+          {loading ? "Loading…" : `${filteredLeads.length.toLocaleString()} leads`}
+        </span>
       </div>
 
       <div className="lead-toolbar">
-        <div className="lead-toolbar-actions">
-          <LeadFilters
-            leads={leads}
-            onChange={(nextFilters) => {
-              setFilters(nextFilters);
-              setPage(1);
-            }}
+        <label className="lead-search-field">
+          <Search size={15} aria-hidden="true" />
+          <input
+            type="search"
+            className="lead-search"
+            placeholder="Search by name, company, email..."
+            value={search}
+            onChange={(event) => handleSearch(event.target.value)}
+            aria-label="Search leads"
           />
+        </label>
+        <div className="lead-toolbar-actions">
           <LeadActions
             columns={columns}
             filteredLeads={filteredLeads}
@@ -370,15 +381,15 @@ export default function LeadTable() {
             onRefresh={refreshLeads}
           />
         </div>
-        <input
-          type="search"
-          className="lead-search"
-          placeholder="Search by name, company, email..."
-          value={search}
-          onChange={(event) => handleSearch(event.target.value)}
-          aria-label="Search leads"
-        />
       </div>
+
+      <LeadFilters
+        leads={leads}
+        onChange={(nextFilters) => {
+          setFilters(nextFilters);
+          setPage(1);
+        }}
+      />
 
       {error && (
         <div className="lead-error" role="alert">
@@ -394,13 +405,19 @@ export default function LeadTable() {
       )}
 
       {!error && loading && (
-        <div className="lead-state" role="status">
-          Loading Lead records from Salesforce...
+        <div className="lead-table-card lead-skeleton" role="status">
+          <span className="lead-sr-only">Loading Lead records from Salesforce...</span>
+          <div className="lead-skeleton-head" aria-hidden="true" />
+          {Array.from({ length: 8 }, (_, index) => (
+            <div key={index} className="lead-skeleton-row" aria-hidden="true">
+              <span /><span /><span /><span /><span /><span />
+            </div>
+          ))}
         </div>
       )}
 
       {!error && !loading && (
-        <>
+        <div className="lead-table-card">
           <div className="lead-table-wrapper">
             <table className="lead-table">
               <thead>
@@ -414,21 +431,19 @@ export default function LeadTable() {
                     />
                   </th>
                   {columns.map(({ key, label }) => (
-                    <th key={key} scope="col">
+                    <th key={key} scope="col" aria-sort={sortKey === key ? (sortDirection === "asc" ? "ascending" : "descending") : undefined}>
                       <button
                         type="button"
-                        className="lead-sort-button"
+                        className={`lead-sort-button${sortKey === key ? " is-sorted" : ""}`}
                         onClick={() => handleSort(key)}
                         aria-label={`Sort by ${label}`}
                       >
                         {label}
-                        <span aria-hidden="true">
-                          {sortKey === key
-                            ? sortDirection === "asc"
-                              ? " ↑"
-                              : " ↓"
-                            : " ↕"}
-                        </span>
+                        {sortKey === key
+                          ? sortDirection === "asc"
+                            ? <ArrowUp size={13} aria-hidden="true" />
+                            : <ArrowDown size={13} aria-hidden="true" />
+                          : <ChevronsUpDown size={13} aria-hidden="true" />}
                       </button>
                     </th>
                   ))}
@@ -437,7 +452,7 @@ export default function LeadTable() {
 
               <tbody>
                 {visibleLeads.map((lead) => (
-                  <tr key={lead.Id}>
+                  <tr key={lead.Id} className={selectedIds.includes(lead.Id) ? "is-selected" : undefined}>
                     <td className="lead-select-column">
                       <input
                         type="checkbox"
@@ -447,14 +462,17 @@ export default function LeadTable() {
                       />
                     </td>
                     <td>
-                      <a
-                        className="lead-record-link"
-                        href={`/lightning/r/Lead/${lead.Id}/view`}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        {lead.Name || "Unnamed Lead"}
-                      </a>
+                      <span className="lead-name-cell">
+                        <span className="lead-avatar" aria-hidden="true">{initials(lead.Name)}</span>
+                        <a
+                          className="lead-record-link"
+                          href={`/lightning/r/Lead/${lead.Id}/view`}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          {lead.Name || "Unnamed Lead"}
+                        </a>
+                      </span>
                     </td>
                     {columns.filter(({ key }) => key !== "Name").map(({ key }) => (
                       <td key={key}>
@@ -469,8 +487,8 @@ export default function LeadTable() {
                             : key === "Country" && lead[key]
                               ? <span className="lead-country"><CountryFlag code={getCountryCode(lead.CountryCode || lead[key])} />{lead[key]}</span>
                               : key === "Status" && lead[key]
-                                ? <span className="lead-status">{lead[key]}</span>
-                                : lead[key] || "—"}
+                                ? <span className={`lead-stage is-${String(lead[key]).toLowerCase().replace(/[^a-z]+/g, "-")}`}>{lead[key]}</span>
+                                : lead[key] || <span className="lead-empty-value">—</span>}
                       </td>
                     ))}
                   </tr>
@@ -480,6 +498,7 @@ export default function LeadTable() {
                   <tr>
                     <td colSpan={columns.length + 1}>
                       <div className="lead-state">
+                        <Inbox size={22} aria-hidden="true" />
                         {search || hasActiveFilters(filters)
                           ? "No leads match your search or filters."
                           : "No Lead records are available to display."}
@@ -506,24 +525,28 @@ export default function LeadTable() {
                 type="button"
                 disabled={currentPage <= 1}
                 onClick={() => setPage((p) => p - 1)}
+                aria-label="Previous page"
               >
+                <ChevronLeft size={15} aria-hidden="true" />
                 Previous
               </button>
 
-              <span>
-                Page {currentPage} of {totalPages}
+              <span className="lead-page-indicator">
+                <strong>{currentPage}</strong> / {totalPages}
               </span>
 
               <button
                 type="button"
                 disabled={currentPage >= totalPages}
                 onClick={() => setPage((p) => p + 1)}
+                aria-label="Next page"
               >
                 Next
+                <ChevronRight size={15} aria-hidden="true" />
               </button>
             </div>
           </div>
-        </>
+        </div>
       )}
 
       <LeadSidePanel panel={panel} scoreKey="LeadScore__c" onClose={closePanel} />

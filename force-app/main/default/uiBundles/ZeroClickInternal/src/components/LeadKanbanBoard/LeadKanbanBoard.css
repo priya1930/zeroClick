@@ -2,16 +2,28 @@
    Every selector is scoped under .lead-kanban so it can't leak into other pages. */
 
 .lead-kanban {
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-family: var(--zc-font);
 }
 
 /* -------------------- HEADER -------------------- */
 
+/* Search on top, filter chips below: the same layout as the Leads page (styles/controls.css). */
 .lead-kanban .kanbanHeader {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 0 16px 8px 2px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 0 0 4px;
+}
+
+/* flex: none: in this column layout the shared flex-basis would become a height. */
+.lead-kanban .kanbanHeader .lead-search-field {
+  flex: none;
+  width: min(340px, 100%);
+}
+
+.lead-kanban .kanbanHeader .lead-filter-bar {
+  margin-bottom: 0;
 }
 
 .lead-kanban .header-right {
@@ -36,8 +48,8 @@
   padding: 8px 18px;
   border-radius: 999px;
   border: none;
-  background-color: #1b96ff;
-  color: #fff;
+  background-color: var(--zc-accent);
+  color: var(--zc-accent-contrast);
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
@@ -47,7 +59,7 @@
 }
 
 .lead-kanban .filter-trigger-btn:hover {
-  background-color: #0176d3;
+  background-color: var(--zc-accent);
 }
 
 .lead-kanban .filter-trigger-btn:active {
@@ -66,8 +78,8 @@
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: #fff;
-  color: #0176d3;
+  background: var(--zc-surface);
+  color: var(--zc-accent);
   font-size: 10px;
   font-weight: 700;
 }
@@ -84,8 +96,8 @@
   border-radius: 999px;
   font-size: 12px;
   font-weight: 600;
-  background: #1b96ff;
-  color: #fff;
+  background: var(--zc-accent);
+  color: var(--zc-accent-contrast);
   box-shadow: 0 2px 8px rgba(1, 118, 211, 0.2);
   animation: lead-kanban-fade-slide-in 0.3s ease forwards;
 }
@@ -123,7 +135,7 @@
   align-items: center;
   gap: 1rem;
   padding: 1.5rem;
-  background: #f9fafc;
+  background: var(--zc-surface-muted);
   border-radius: 20px;
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.15);
   z-index: 200;
@@ -164,9 +176,9 @@
   gap: 6px;
   padding: 10px 16px;
   border-radius: 999px;
-  border: 1px solid #d8dde6;
-  background: #f7f9fb;
-  color: #3e4a5a;
+  border: 1px solid var(--zc-border);
+  background: var(--zc-surface-muted);
+  color: var(--zc-text);
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
@@ -175,19 +187,19 @@
 }
 
 .lead-kanban .date-pill:hover {
-  border-color: #d8dde6;
-  background-color: #eaf3ff;
+  border-color: var(--zc-border);
+  background-color: var(--zc-accent-soft);
 }
 
 .lead-kanban .date-pill-active {
-  background: #1b96ff;
+  background: var(--zc-accent);
   border-color: transparent;
-  color: #fff;
+  color: var(--zc-accent-contrast);
   box-shadow: 0 2px 8px rgba(27, 150, 255, 0.3);
 }
 
 .lead-kanban .date-pill-active:hover {
-  background: #0176d3;
+  background: var(--zc-accent);
 }
 
 .lead-kanban .custom-date-container {
@@ -197,7 +209,7 @@
   display: flex;
   gap: 10px;
   align-items: flex-end;
-  background: #fff;
+  background: var(--zc-surface);
   padding: 12px;
   border-radius: 12px;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.1);
@@ -211,21 +223,21 @@
   gap: 4px;
   min-width: 0;
   font-size: 12px;
-  color: #3e3e3c;
+  color: var(--zc-text);
 }
 
 .lead-kanban .customdate input {
   height: 32px;
   padding: 0 8px;
-  border: 1px solid #c9c9c9;
+  border: 1px solid var(--zc-border-strong);
   border-radius: 4px;
   font-size: 13px;
 }
 
 .lead-kanban .customdate input:focus {
   outline: none;
-  border-color: #1b96ff;
-  box-shadow: 0 0 0 1px #1b96ff;
+  border-color: var(--zc-accent);
+  box-shadow: 0 0 0 1px var(--zc-accent);
 }
 
 .lead-kanban .sidebar-footer {
@@ -241,7 +253,7 @@
   padding: 9px 0;
   border-radius: 999px;
   border: 1.5px solid #ff4d4f;
-  background: #fff;
+  background: var(--zc-surface);
   color: #ff4d4f;
   font-size: 13px;
   font-weight: 600;
@@ -271,17 +283,17 @@
   height: 38px;
   padding: 0 40px 0 14px;
   border-radius: 999px;
-  border: 1.5px solid #d8dde6;
+  border: 1.5px solid var(--zc-border);
   outline: none;
-  background: #f7f9fb;
+  background: var(--zc-surface-muted);
   font-size: 13px;
   transition: all 0.2s ease;
   box-sizing: border-box;
 }
 
 .lead-kanban .search-input:focus {
-  background: #fff;
-  border-color: #1b96ff;
+  background: var(--zc-surface);
+  border-color: var(--zc-accent);
   box-shadow: 0 0 0 3px rgba(27, 150, 255, 0.1);
 }
 
@@ -290,7 +302,7 @@
   right: 12px;
   top: 50%;
   transform: translateY(-50%);
-  color: #9aa0ac;
+  color: var(--zc-text-subtle);
 }
 
 .lead-kanban .clear-btn {
@@ -302,7 +314,7 @@
   border: none;
   cursor: pointer;
   font-size: 13px;
-  color: #888;
+  color: var(--zc-text-subtle);
 }
 
 /* -------------------- BOARD -------------------- */
@@ -313,8 +325,8 @@
 
 /* Stands in for <lightning-card> */
 .lead-kanban .kanban-card-container {
-  background: #fff;
-  border: 1px solid #e5e5e5;
+  background: var(--zc-surface);
+  border: 1px solid var(--zc-border);
   border-radius: 0.25rem;
   box-shadow: 0 2px 2px rgba(0, 0, 0, 0.1);
   padding: 0.75rem 0;
@@ -328,7 +340,7 @@
   padding: 0 1rem 1rem;
   overflow-x: auto;
   overflow-y: auto;
-  scrollbar-color: #0070d2 #f4f6f9;
+  scrollbar-color: var(--zc-accent) var(--zc-surface-muted);
   scrollbar-width: thin;
   /* "safe" stops the first column being clipped when the board overflows */
   justify-content: safe center;
@@ -339,14 +351,14 @@
   width: 8px;
 }
 .lead-kanban .kanban-board::-webkit-scrollbar-track {
-  background: #f4f6f9;
+  background: var(--zc-surface-muted);
 }
 .lead-kanban .kanban-board::-webkit-scrollbar-thumb {
-  background-color: #0070d2;
+  background-color: var(--zc-accent);
   border-radius: 10px;
 }
 .lead-kanban .kanban-board::-webkit-scrollbar-thumb:hover {
-  background-color: #005fb2;
+  background-color: var(--zc-accent-hover);
 }
 
 .lead-kanban .kanban-board > div {
@@ -374,13 +386,13 @@
   width: 100%;
 }
 .lead-kanban .contacted {
-  background: #e8f0fe;
-  border-color: #174ea6;
+  background: var(--zc-accent-soft);
+  border-color: var(--zc-accent-hover);
   height: fit-content;
 }
 .lead-kanban .contacted .column-header {
-  background: #e8f0fe;
-  color: #174ea6;
+  background: var(--zc-accent-soft);
+  color: var(--zc-accent-hover);
   border-radius: 8px;
   width: 100%;
 }
@@ -474,7 +486,7 @@
   position: absolute;
   top: 10px;
   right: 10px;
-  color: #0176d3;
+  color: var(--zc-accent);
 }
 
 .lead-kanban .drop-placeholder {
@@ -497,15 +509,15 @@
 .lead-kanban .lead-name {
   font-weight: 700;
   font-size: 14px;
-  color: #16325c;
+  color: var(--zc-text);
 }
 .lead-kanban .lead-company {
-  color: #555;
+  color: var(--zc-text-muted);
   font-size: 12px;
   margin-top: 2px;
 }
 .lead-kanban .lead-name.link {
-  color: #0070d2;
+  color: var(--zc-accent);
   cursor: pointer;
   text-decoration: none;
 }
@@ -528,7 +540,7 @@
 
 .lead-kanban .card-details p {
   font-size: 12px;
-  color: #444;
+  color: var(--zc-text-muted);
   margin: 2px 0;
 }
 
@@ -537,7 +549,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #0176d3;
+  color: var(--zc-accent);
 }
 
 .lead-kanban .spinner-container {
@@ -560,24 +572,24 @@
   padding: 40px 20px;
   margin: 20px;
   border-radius: 12px;
-  background: #ffffff;
+  background: var(--zc-surface);
 }
 
 .lead-kanban .no-data svg {
   margin-bottom: 16px;
-  color: #747474;
+  color: var(--zc-text-muted);
 }
 
 .lead-kanban .no-data h3 {
   font-size: 18px;
   font-weight: 600;
-  color: #1d1d1f;
+  color: var(--zc-text);
   margin: 0 0 8px;
 }
 
 .lead-kanban .no-data p {
   font-size: 14px;
-  color: #5f6a7d;
+  color: var(--zc-text-muted);
   max-width: 320px;
   line-height: 1.5;
   margin: 0 0 20px;
@@ -632,4 +644,25 @@
     min-width: 100%;
     max-width: 100%;
   }
+}
+
+/* Compact density to match the rest of the app */
+.lead-kanban .column-header {
+  margin-bottom: 10px;
+  padding: 6px;
+  border-radius: 8px;
+  font-size: 11.5px;
+}
+
+.lead-kanban .kanban-card {
+  margin-bottom: 8px;
+  padding: 9px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  transition: box-shadow 180ms ease, transform 180ms ease;
+}
+
+.lead-kanban .filter-trigger-btn {
+  padding: 6px 14px;
+  font-size: 12.5px;
 }
