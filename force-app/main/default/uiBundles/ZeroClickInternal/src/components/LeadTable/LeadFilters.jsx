@@ -13,7 +13,22 @@ import {
   X,
 } from "lucide-react";
 import { uiApiRequest } from "../../api/salesforce";
+import { loadUserDirectory, PROFILE_UPDATED_EVENT } from "../../api/userDirectory";
 import { EXIT_ANIMATION_MS } from "../../hooks/useAnimatedClose";
+import UserAvatar from "../UserAvatar";
+
+// Owner filter options: active people who can own records (system, guest and integration-only
+// user types are left out), A–Z, with their Salesforce profile photos.
+async function loadOwnerOptions(refresh = false) {
+  const users = await loadUserDirectory(refresh);
+  const people = users.filter(({ userType }) => userType === "Standard");
+  return (people.length ? people : users).map((user) => ({
+    label: user.name,
+    value: user.id,
+    description: user.title,
+    photoUrl: user.smallPhotoUrl,
+  }));
+}
 
 export { matchesRegion } from "./locationUtils";
 const CompanyLocationFilter = lazy(() => import("./CompanyLocationFilter"));
@@ -230,25 +245,12 @@ export default function LeadFilters({ leads, onChange }) {
         let ownerLoadError = "";
 
         try {
-          const soql =
-            "SELECT Id, Name FROM User WHERE IsActive = true ORDER BY Name LIMIT 200";
-
-          const response = await uiApiRequest(
-            `query?q=${encodeURIComponent(soql)}`,
-            "GET"
-          );
-
-          console.log("Owner query response:", response);
-
-          if (!Array.isArray(response.records)) {
-            throw new Error("Owner query response does not contain a records array.");
+          // The REST SOQL endpoint (query?q=) is not served in this runtime (it returns an HTML page),
+          // so active users are read through the GraphQL UI API, the same way the leads are loaded.
+          owners = await loadOwnerOptions();
+          if (owners.length === 0) {
+            throw new Error("Salesforce returned no User records for the Owner filter.");
           }
-
-          owners = response.records.map((user) => ({
-            label: user.Name,
-            value: user.Id,
-          }));
-
         } catch (cause) {
           console.error("Error loading Owner options:", cause);
           ownerLoadError =
@@ -276,6 +278,21 @@ export default function LeadFilters({ leads, onChange }) {
 
     void loadOptions();
     return () => { active = false; };
+  }, []);
+
+  // Keep owner photos current after the signed-in user edits their profile picture.
+  useEffect(() => {
+    let active = true;
+    function refreshOwners() {
+      loadOwnerOptions()
+        .then((owners) => { if (active && owners.length) setOptions((current) => ({ ...current, owners })); })
+        .catch(() => undefined);
+    }
+    window.addEventListener(PROFILE_UPDATED_EVENT, refreshOwners);
+    return () => {
+      active = false;
+      window.removeEventListener(PROFILE_UPDATED_EVENT, refreshOwners);
+    };
   }, []);
 
   function clearTimers() {
@@ -314,8 +331,12 @@ export default function LeadFilters({ leads, onChange }) {
     openTimer.current = window.setTimeout(() => showPopover(id, false), delay);
   }
 
-  function hoverLeave() {
+  // `id` is the chip (or "add") the pointer left. Only that chip's own card may close: when the
+  // Add Filter menu collapses after picking a filter, its mouseleave must not close the editor
+  // that was just opened for the new chip (this is what hid the Owner options).
+  function hoverLeave(id) {
     window.clearTimeout(openTimer.current);
+    if (openIdRef.current !== id) return;
     // Keep the card open while the user is typing or picking a value inside it.
     const active = document.activeElement;
     if (active && barRef.current?.contains(active) && active.matches("input, select, textarea")) return;
@@ -357,6 +378,17 @@ export default function LeadFilters({ leads, onChange }) {
       .map((value) => value.trim()).filter(Boolean).sort((a, b) => a.localeCompare(b))
       .map((value) => ({ label: value, value })),
   }), [leads]);
+
+  // Lead count per owner, shown next to each person in the Owner filter.
+  const leadCountByOwner = useMemo(() => {
+    const counts = new Map();
+    leads.forEach((lead) => {
+      const ownerId = String(lead.OwnerId ?? "");
+      if (ownerId) counts.set(ownerId, (counts.get(ownerId) ?? 0) + 1);
+    });
+    return counts;
+  }, [leads]);
+  const [ownerQuery, setOwnerQuery] = useState("");
 
   const resolvedOptions = {
     categories: options.categories.length ? options.categories : leadDerived.categories,
@@ -513,6 +545,55 @@ export default function LeadFilters({ leads, onChange }) {
     );
   }
 
+  function renderOwnerOptions() {
+    const owners = resolvedOptions.owners;
+    if (owners.length === 0) {
+      return optionsLoading ? null : <p className="lead-filter-empty">No Salesforce users are available for this filter.</p>;
+    }
+    const term = ownerQuery.trim().toLocaleLowerCase();
+    const visible = term
+      ? owners.filter(({ label, description }) => `${label} ${description ?? ""}`.toLocaleLowerCase().includes(term))
+      : owners;
+    return (
+      <>
+        {owners.length > 5 && (
+          <input
+            type="search"
+            className="lead-filter-search lead-owner-search"
+            placeholder="Search users"
+            aria-label="Search owners"
+            value={ownerQuery}
+            onChange={(event) => setOwnerQuery(event.target.value)}
+          />
+        )}
+        <div className="lead-owner-list" role="group" aria-label="Lead owners">
+          {visible.map(({ label, value, description, photoUrl }) => {
+            const selected = filters.owner.includes(value);
+            const count = leadCountByOwner.get(value) ?? 0;
+            return (
+              <button
+                key={value}
+                type="button"
+                className={`lead-owner-option${selected ? " is-selected" : ""}`}
+                aria-pressed={selected}
+                onClick={() => toggleValue("owner", value)}
+              >
+                <UserAvatar name={label} photoUrl={photoUrl} className="zc-avatar lead-owner-avatar" />
+                <span className="lead-owner-text">
+                  <span>{label}</span>
+                  {description && <small>{description}</small>}
+                </span>
+                <span className={`lead-owner-count${count ? "" : " is-zero"}`} title={`${count} loaded lead${count === 1 ? "" : "s"}`}>{count}</span>
+                <span className="lead-owner-check" aria-hidden="true" />
+              </button>
+            );
+          })}
+          {visible.length === 0 && <p className="lead-filter-empty">No users match “{ownerQuery.trim()}”.</p>}
+        </div>
+      </>
+    );
+  }
+
   function renderFilterEditor(filterId) {
     switch (filterId) {
       case "company":
@@ -566,7 +647,7 @@ export default function LeadFilters({ leads, onChange }) {
           </label>
         );
       case "owner":
-        return <>{renderOptions("owner", resolvedOptions.owners)}</>;
+        return renderOwnerOptions();
       case "date":
         return (
           <>
@@ -616,7 +697,7 @@ export default function LeadFilters({ leads, onChange }) {
             key={filterId}
             className={`lead-filter-chip-wrap${leaving ? " is-leaving" : ""}`}
             onMouseEnter={() => hoverOpen(filterId)}
-            onMouseLeave={hoverLeave}
+            onMouseLeave={() => hoverLeave(filterId)}
           >
             <div className={`lead-filter-chip${applied ? " is-applied" : ""}${open ? " is-open" : ""}`}>
               <button
@@ -678,7 +759,7 @@ export default function LeadFilters({ leads, onChange }) {
         onMouseEnter={() => {
           if (openIdRef.current === "add") window.clearTimeout(closeTimer.current);
         }}
-        onMouseLeave={hoverLeave}
+        onMouseLeave={() => hoverLeave("add")}
       >
         <button
           type="button"

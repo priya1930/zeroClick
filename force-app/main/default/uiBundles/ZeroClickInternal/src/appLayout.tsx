@@ -45,7 +45,7 @@ export default function AppLayout() {
 
 	return (
 		<>
-			<a
+			{/* <a
 				href="#main-content"
 				onClick={(event) => {
 					event.preventDefault();
@@ -58,8 +58,10 @@ export default function AppLayout() {
 				className="skip-link"
 			>
 				Skip to main content
-			</a>
+			</a> */}
+			<div className="app-header-salesforce"></div>
 			<div className="app-shell">
+				
 				<Sidebar
 					collapsed={isSidebarCollapsed}
 					onToggle={() => setIsSidebarCollapsed((collapsed) => {

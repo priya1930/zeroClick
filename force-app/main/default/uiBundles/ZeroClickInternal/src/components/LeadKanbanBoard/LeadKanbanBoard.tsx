@@ -13,7 +13,7 @@ import {
   type KeyboardEvent,
   type UIEvent,
 } from 'react';
-import { CalendarDays, Search, Trash2, X } from 'lucide-react';
+import { CalendarDays, RefreshCw, Search, Trash2, X } from 'lucide-react';
 import { executeGraphQL } from '../../api/graphqlClient';
 import { uiApiRequest } from '../../api/salesforce';
 import { Spinner } from '../ui/spinner';
@@ -235,6 +235,9 @@ export default function LeadKanbanBoard() {
     });
   }, [leads, searchKey, appliedRange, loadedCount, draggingId]);
 
+  // Leads shown on the board after search and date filters (for the toolbar count).
+  const visibleLeadCount = columns.reduce((total, col) => total + col.leads.length, 0);
+
   // Text on the date chip, e.g. "All time", "This Month", "2024-04-01 → 2024-04-30".
   const dateChipLabel = useMemo(() => {
     if (appliedRange.filter === 'CUSTOM') {
@@ -425,108 +428,121 @@ export default function LeadKanbanBoard() {
     <div className="lead-kanban">
       <Toaster />
 
-      {/* Kanban Header: the same search bar and filter chips as the Leads page (styles/controls.css) */}
+      {/* Kanban Header: search and filter chips on the left (same controls as the Leads page,
+          styles/controls.css), board actions on the right. */}
       <div className="kanbanHeader">
-        <label className="lead-search-field">
-          <Search size={15} aria-hidden="true" />
-          <input
-            className="lead-search"
-            type="search"
-            aria-label="Search leads"
-            placeholder="Search by name, company, email..."
-            value={searchKey}
-            onChange={event => handleSearchInput(event.target.value)}
-            onKeyDown={handleKeyDown}
-          />
-        </label>
+        <div className="kanban-toolbar-left">
+          <label className="lead-search-field">
+            <Search size={15} aria-hidden="true" />
+            <input
+              className="lead-search"
+              type="search"
+              aria-label="Search leads"
+              placeholder="Search by name or company..."
+              value={searchKey}
+              onChange={event => handleSearchInput(event.target.value)}
+              onKeyDown={handleKeyDown}
+            />
+          </label>
 
-        <div className="lead-filter-bar" role="group" aria-label="Kanban filters">
-          {/* Hover wrapper keeps the card open while the cursor is anywhere inside */}
-          <div
-            className="lead-filter-chip-wrap"
-            onMouseEnter={handleTriggerMouseEnter}
-            onMouseLeave={handleWrapperMouseLeave}
-          >
-            <div className={`lead-filter-chip${hasActiveFilters ? ' is-applied' : ''}${isFilterPanelOpen ? ' is-open' : ''}`}>
-              <button
-                type="button"
-                className="lead-filter-chip-main"
-                aria-expanded={isFilterPanelOpen}
-                aria-haspopup="dialog"
-                title="Created date"
-                onClick={() => setIsFilterPanelOpen(open => !open)}
-              >
-                <CalendarDays size={14} aria-hidden="true" />
-                <span>{dateChipLabel}</span>
-              </button>
-              {hasActiveFilters && (
+          <div className="lead-filter-bar" role="group" aria-label="Kanban filters">
+            {/* Hover wrapper keeps the card open while the cursor is anywhere inside */}
+            <div
+              className="lead-filter-chip-wrap"
+              onMouseEnter={handleTriggerMouseEnter}
+              onMouseLeave={handleWrapperMouseLeave}
+            >
+              <div className={`lead-filter-chip${hasActiveFilters ? ' is-applied' : ''}${isFilterPanelOpen ? ' is-open' : ''}`}>
                 <button
                   type="button"
-                  className="lead-filter-chip-clear"
-                  aria-label="Clear Created date filter"
-                  title="Clear filter"
-                  onClick={clearDateFilter}
+                  className="lead-filter-chip-main"
+                  aria-expanded={isFilterPanelOpen}
+                  aria-haspopup="dialog"
+                  title="Created date"
+                  onClick={() => setIsFilterPanelOpen(open => !open)}
                 >
-                  <X size={12} strokeWidth={2.5} aria-hidden="true" />
+                  <CalendarDays size={14} aria-hidden="true" />
+                  <span>{dateChipLabel}</span>
                 </button>
+                {hasActiveFilters && (
+                  <button
+                    type="button"
+                    className="lead-filter-chip-clear"
+                    aria-label="Clear Created date filter"
+                    title="Clear filter"
+                    onClick={clearDateFilter}
+                  >
+                    <X size={12} strokeWidth={2.5} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+
+              {isFilterPanelOpen && (
+                <div className="lead-filter-editor" role="dialog" aria-label="Created date filter">
+                  <div className="lead-filter-editor-header">
+                    <h3>Created date</h3>
+                    {hasActiveFilters && (
+                      <button
+                        type="button"
+                        className="lead-filter-remove"
+                        aria-label="Clear Created date filter"
+                        title="Clear filter"
+                        onClick={clearDateFilter}
+                      >
+                        <Trash2 size={15} aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+                  <div className="lead-filter-editor-body">
+                    <div className="lead-filter-options">
+                      {DATE_OPTIONS.map(opt => (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          className={`lead-filter-option${selectedDateFilter === opt.value ? ' is-selected' : ''}`}
+                          aria-pressed={selectedDateFilter === opt.value}
+                          onClick={() => handleDatePillClick(opt.value)}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    {isCustomDate && (
+                      <div className="lead-filter-date-range">
+                        <label>
+                          From
+                          <input
+                            type="date"
+                            value={fromDate}
+                            onChange={event => handleCustomDateChange(event.target.value, toDate)}
+                          />
+                        </label>
+                        <label>
+                          To
+                          <input
+                            type="date"
+                            value={toDate}
+                            onChange={event => handleCustomDateChange(fromDate, event.target.value)}
+                          />
+                        </label>
+                      </div>
+                    )}
+                  </div>
+                </div>
               )}
             </div>
-
-            {isFilterPanelOpen && (
-              <div className="lead-filter-editor" role="dialog" aria-label="Created date filter">
-                <div className="lead-filter-editor-header">
-                  <h3>Created date</h3>
-                  {hasActiveFilters && (
-                    <button
-                      type="button"
-                      className="lead-filter-remove"
-                      aria-label="Clear Created date filter"
-                      title="Clear filter"
-                      onClick={clearDateFilter}
-                    >
-                      <Trash2 size={15} aria-hidden="true" />
-                    </button>
-                  )}
-                </div>
-                <div className="lead-filter-editor-body">
-                  <div className="lead-filter-options">
-                    {DATE_OPTIONS.map(opt => (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        className={`lead-filter-option${selectedDateFilter === opt.value ? ' is-selected' : ''}`}
-                        aria-pressed={selectedDateFilter === opt.value}
-                        onClick={() => handleDatePillClick(opt.value)}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-
-                  {isCustomDate && (
-                    <div className="lead-filter-date-range">
-                      <label>
-                        From
-                        <input
-                          type="date"
-                          value={fromDate}
-                          onChange={event => handleCustomDateChange(event.target.value, toDate)}
-                        />
-                      </label>
-                      <label>
-                        To
-                        <input
-                          type="date"
-                          value={toDate}
-                          onChange={event => handleCustomDateChange(fromDate, event.target.value)}
-                        />
-                      </label>
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
           </div>
+        </div>
+
+        <div className="kanban-toolbar-right">
+          <span className="lead-count" aria-live="polite">
+            {isInitialLoading ? 'Loading…' : `${visibleLeadCount.toLocaleString()} ${visibleLeadCount === 1 ? 'lead' : 'leads'}`}
+          </span>
+          <button type="button" className="workspace-button kanban-refresh" disabled={isInitialLoading} onClick={() => void loadLeads()}>
+            <RefreshCw size={14} className={isInitialLoading ? 'workspace-spin' : undefined} aria-hidden="true" />
+            Refresh
+          </button>
         </div>
       </div>
 

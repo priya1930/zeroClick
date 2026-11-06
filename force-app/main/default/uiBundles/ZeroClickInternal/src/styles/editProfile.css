@@ -1,0 +1,227 @@
+/* Edit Profile dialog (opened from the profile menu and the Profile page). */
+
+.lead-action-dialog.profile-edit-dialog {
+	width: min(580px, 100%);
+}
+
+.profile-edit-body {
+	display: grid;
+	gap: 16px;
+}
+
+.profile-edit-photo {
+	display: flex;
+	align-items: center;
+	gap: 16px;
+	padding: 14px;
+	border: 1px solid var(--zc-border);
+	border-radius: var(--zc-radius-lg);
+	background: var(--zc-surface-muted);
+}
+
+.profile-edit-photo-frame {
+	position: relative;
+	flex: none;
+}
+
+.profile-edit-avatar {
+	display: grid;
+	width: 72px;
+	height: 72px;
+	place-items: center;
+	border-radius: 50%;
+	background: var(--zc-accent-soft);
+	color: var(--zc-accent-strong);
+	font-size: 24px;
+	font-weight: 700;
+	box-shadow: 0 0 0 3px var(--zc-surface), 0 0 0 4px var(--zc-border);
+}
+
+img.profile-edit-avatar {
+	object-fit: cover;
+}
+
+.profile-edit-camera {
+	position: absolute;
+	right: -2px;
+	bottom: -2px;
+	display: grid;
+	width: 28px;
+	height: 28px;
+	place-items: center;
+	padding: 0;
+	border: 2px solid var(--zc-surface);
+	border-radius: 50%;
+	background: var(--zc-accent);
+	color: var(--zc-accent-contrast);
+	cursor: pointer;
+	transition: transform 140ms var(--zc-ease), background-color 140ms ease;
+}
+
+.profile-edit-camera:hover:not(:disabled) {
+	background: var(--zc-accent-hover);
+	transform: scale(1.06);
+}
+
+.profile-edit-camera:focus-visible {
+	outline: none;
+	box-shadow: 0 0 0 3px var(--zc-accent-ring);
+}
+
+.profile-edit-photo-text {
+	display: grid;
+	min-width: 0;
+	gap: 3px;
+}
+
+.profile-edit-photo-text strong {
+	color: var(--zc-text);
+	font-size: 13.5px;
+}
+
+.profile-edit-photo-text > span {
+	overflow: hidden;
+	color: var(--zc-text-muted);
+	font-size: 12px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.profile-edit-photo-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px 12px;
+	margin-top: 6px;
+}
+
+.profile-edit-external {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	font-size: 12px;
+	text-decoration: none;
+}
+
+.profile-edit-photo-error,
+.profile-edit-form-error {
+	margin: -6px 0 0;
+}
+
+.profile-edit-loading {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin: 0;
+	color: var(--zc-text-muted);
+	font-size: 13px;
+}
+
+/* "Edit profile" entry points */
+.profile-edit-trigger {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.agent-avatar-edit {
+	position: absolute;
+	right: -2px;
+	bottom: -2px;
+	z-index: 1;
+	display: grid;
+	width: 26px;
+	height: 26px;
+	place-items: center;
+	padding: 0;
+	border: 2px solid var(--zc-surface);
+	border-radius: 50%;
+	background: var(--zc-surface);
+	color: var(--zc-text);
+	box-shadow: var(--zc-shadow-sm);
+	cursor: pointer;
+	opacity: 0;
+	transform: scale(0.9);
+	transition: opacity 140ms ease, transform 140ms var(--zc-ease), background-color 140ms ease;
+}
+
+.agent-avatar-shell:hover .agent-avatar-edit,
+.agent-avatar-edit:focus-visible {
+	opacity: 1;
+	transform: scale(1);
+}
+
+.agent-avatar-edit:hover {
+	background: var(--zc-accent);
+	color: var(--zc-accent-contrast);
+}
+
+.agent-avatar-edit:focus-visible {
+	outline: none;
+	box-shadow: 0 0 0 3px var(--zc-accent-ring);
+}
+
+@media (hover: none) {
+	.agent-avatar-edit {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+@media (max-width: 520px) {
+	.profile-edit-photo {
+		align-items: flex-start;
+	}
+
+	.profile-edit-avatar {
+		width: 60px;
+		height: 60px;
+		font-size: 20px;
+	}
+}
+
+.agent-actions .profile-edit-trigger {
+	min-height: 34px;
+	margin-top: 0;
+}
+
+/* Photo panel states */
+.profile-edit-photo {
+	transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.profile-edit-photo.is-dragging {
+	border-color: var(--zc-accent);
+	border-style: dashed;
+	background: var(--zc-accent-softer);
+	box-shadow: 0 0 0 3px var(--zc-accent-ring);
+}
+
+.profile-edit-avatar-busy {
+	position: absolute;
+	inset: 0;
+	display: grid;
+	place-items: center;
+	border-radius: 50%;
+	background: rgb(255 255 255 / 70%);
+}
+
+.profile-edit-photo-actions .lead-action-secondary {
+	min-height: 30px;
+	padding: 0 11px;
+}
+
+.profile-edit-photo-actions .profile-edit-remove {
+	color: var(--zc-danger);
+}
+
+.profile-edit-photo-actions .profile-edit-remove:hover:not(:disabled) {
+	border-color: var(--zc-danger-border);
+	background: var(--zc-danger-soft);
+}
+
+.profile-edit-photo-error .profile-edit-external {
+	margin-left: 4px;
+	color: var(--zc-accent-strong);
+	font-weight: 600;
+}

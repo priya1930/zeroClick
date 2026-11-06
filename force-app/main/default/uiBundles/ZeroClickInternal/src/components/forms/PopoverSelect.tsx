@@ -28,6 +28,11 @@ type PopoverSelectProps = {
 	describedBy?: string;
 	/** Icon shown in the closed field when the selected option has no leading element. */
 	icon?: ReactNode;
+	/** Accessible name when there is no visible label (filter chips, status pills). */
+	ariaLabel?: string;
+	/** Replaces the default field look, e.g. "lead-filter-chip-main" for a filter chip. */
+	triggerClassName?: string;
+	showCaret?: boolean;
 };
 
 /**
@@ -49,6 +54,9 @@ export default function PopoverSelect({
 	labelledBy,
 	describedBy,
 	icon,
+	ariaLabel,
+	triggerClassName,
+	showCaret = true,
 }: PopoverSelectProps) {
 	const [open, setOpen] = useState(false);
 	const [query, setQuery] = useState("");
@@ -108,15 +116,16 @@ export default function PopoverSelect({
 				<button
 					type="button"
 					id={id}
-					className={`zc-select-trigger${invalid ? " is-invalid" : ""}${selected ? "" : " is-empty"}`}
+					className={triggerClassName ?? `zc-select-trigger${invalid ? " is-invalid" : ""}${selected ? "" : " is-empty"}`}
 					aria-haspopup="listbox"
+					aria-label={ariaLabel}
 					aria-labelledby={labelledBy ? `${labelledBy} ${id}` : undefined}
 					aria-describedby={describedBy}
 					aria-invalid={invalid || undefined}
 				>
 					{selected?.leading ?? icon}
 					<span className="zc-select-value">{selected?.label ?? placeholder}</span>
-					<ChevronDown className="zc-select-caret" size={15} aria-hidden="true" />
+					{showCaret && <ChevronDown className="zc-select-caret" size={14} aria-hidden="true" />}
 				</button>
 			</PopoverTrigger>
 			<PopoverContent

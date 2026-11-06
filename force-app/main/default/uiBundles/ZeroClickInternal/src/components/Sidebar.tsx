@@ -4,6 +4,7 @@ import {
 	PanelLeftOpen,
 	StickyNote,
 	Upload,
+	UserRound,
 	UsersRound,
 	Zap,
 	type LucideIcon,
@@ -30,6 +31,7 @@ const navigationGroups: { label: string; items: NavigationItem[] }[] = [
 	{
 		label: "Workspace",
 		items: [
+			{ label: "Profile", path: "/profile", icon: UserRound },
 			{ label: "Integrations", path: "/integrations", icon: Zap },
 		],
 	},

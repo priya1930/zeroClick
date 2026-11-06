@@ -7,19 +7,38 @@
 
 /* -------------------- HEADER -------------------- */
 
-/* Search on top, filter chips below: the same layout as the Leads page (styles/controls.css). */
+/* One toolbar row: search and filter chips on the left, board actions on the right. */
 .lead-kanban .kanbanHeader {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
   padding: 0 0 4px;
 }
 
-/* flex: none: in this column layout the shared flex-basis would become a height. */
-.lead-kanban .kanbanHeader .lead-search-field {
+.lead-kanban .kanban-toolbar-left {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 420px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.lead-kanban .kanban-toolbar-left .lead-search-field {
+  flex: 0 1 320px;
+}
+
+.lead-kanban .kanban-toolbar-right {
+  display: flex;
   flex: none;
-  width: min(340px, 100%);
+  align-items: center;
+  gap: 8px;
+}
+
+.lead-kanban .kanban-refresh {
+  margin-top: 0;
 }
 
 .lead-kanban .kanbanHeader .lead-filter-bar {
@@ -137,7 +156,7 @@
   padding: 1.5rem;
   background: var(--zc-surface-muted);
   border-radius: 20px;
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.15);
+  box-shadow: 0 12px 40px rgb(15 23 42 / 0.15);
   z-index: 200;
   width: max-content;
   animation: lead-kanban-popup-in 0.2s ease;
@@ -212,7 +231,7 @@
   background: var(--zc-surface);
   padding: 12px;
   border-radius: 12px;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.1);
+  box-shadow: 0 6px 18px rgb(15 23 42 / 0.1);
   margin-top: 3.2rem;
 }
 
@@ -328,7 +347,7 @@
   background: var(--zc-surface);
   border: 1px solid var(--zc-border);
   border-radius: 0.25rem;
-  box-shadow: 0 2px 2px rgba(0, 0, 0, 0.1);
+  box-shadow: 0 2px 2px rgb(15 23 42 / 0.1);
   padding: 0.75rem 0;
 }
 
@@ -336,7 +355,8 @@
   display: flex;
   gap: 1rem;
   align-items: flex-start;
-  height: calc(100vh - 140px);
+  height: calc(100vh - var(--zc-header-height, 0px) - 182px);
+  min-height: 320px;
   padding: 0 1rem 1rem;
   overflow-x: auto;
   overflow-y: auto;
@@ -427,7 +447,7 @@
   font-size: 13px;
   font-weight: 600;
   margin: 0 0 12px;
-  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.12);
+  box-shadow: 0 2px 5px rgb(15 23 42 / 0.12);
   text-transform: uppercase;
   letter-spacing: 0.5px;
   border-radius: 12px;
@@ -438,7 +458,7 @@
   background: white;
   border-radius: 10px;
   padding: 12px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.07);
+  box-shadow: 0 2px 8px rgb(15 23 42 / 0.07);
   margin-bottom: 10px;
   cursor: grab;
   transition: all 0.3s ease;
@@ -448,7 +468,7 @@
 
 .lead-kanban .kanban-card:hover {
   transform: translateY(-4px) scale(1.015);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
+  box-shadow: 0 6px 18px rgb(15 23 42 / 0.12);
 }
 
 /* -------------------- DRAG & DROP -------------------- */

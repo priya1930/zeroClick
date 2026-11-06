@@ -3,8 +3,9 @@ import { useEffect, useState } from "react";
 export type ThemePreset = { id: string; label: string; color: string };
 
 export const THEME_PRESETS: ThemePreset[] = [
+	{ id: "royal", label: "Royal", color: "#3a5bd9" },
 	{ id: "graphite", label: "Graphite", color: "#18181b" },
-	{ id: "ocean", label: "Ocean", color: "#2563eb" },
+	{ id: "ocean", label: "Ocean", color: "#0369a1" },
 	{ id: "indigo", label: "Indigo", color: "#4f46e5" },
 	{ id: "violet", label: "Violet", color: "#7c3aed" },
 	{ id: "emerald", label: "Emerald", color: "#059669" },
@@ -58,7 +59,7 @@ export function applyThemeColor(color: string): void {
 	const contrast = contrastColor(hex);
 	root.style.setProperty("--zc-accent-contrast", contrast);
 	// Light accents (dark text on top) need a much darker shade for readable links and labels.
-	root.style.setProperty("--zc-accent-strength", contrast === "#ffffff" ? "88%" : "55%");
+	root.style.setProperty("--zc-accent-strength", contrast === "#ffffff" ? "84%" : "55%");
 }
 
 export function saveThemeColor(color: string): void {

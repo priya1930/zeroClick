@@ -157,6 +157,11 @@ export function profileRequest<T>(path: string): Promise<T> {
 	return apexRestRequest("react/profile", path, "GET");
 }
 
+/** Upload (POST) or remove (DELETE) the signed-in user's photo via ProfilePhotoRestController. */
+export function profilePhotoRequest<T>(method: "POST" | "DELETE", body?: unknown): Promise<T> {
+	return apexRestRequest("react/profile-photo", "", method, body);
+}
+
 export function asCompositeRecord(
 	objectApiName: string,
 	fields: Record<string, unknown>

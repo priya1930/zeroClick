@@ -3,41 +3,48 @@
  * from the user's theme choice (see src/theme/theme.ts); everything else derives from them.
  */
 :root {
-	--zc-accent: #18181b;
+	/* Accent (brand) colour. Default "Royal": a calm, professional blue with 5.7:1 contrast on white. */
+	--zc-accent: #3a5bd9;
 	--zc-accent-contrast: #ffffff;
-	--zc-accent-hover: color-mix(in srgb, var(--zc-accent) 84%, #000);
-	--zc-accent-strength: 88%;
-	--zc-accent-strong: color-mix(in srgb, var(--zc-accent) var(--zc-accent-strength), #000);
-	--zc-accent-soft: color-mix(in srgb, var(--zc-accent) 9%, #fff);
-	--zc-accent-softer: color-mix(in srgb, var(--zc-accent) 4%, #fff);
-	--zc-accent-border: color-mix(in srgb, var(--zc-accent) 35%, #fff);
-	--zc-accent-ring: color-mix(in srgb, var(--zc-accent) 22%, transparent);
+	--zc-accent-hover: color-mix(in srgb, var(--zc-accent) 86%, #0b1220);
+	--zc-accent-strength: 84%;
+	--zc-accent-strong: color-mix(in srgb, var(--zc-accent) var(--zc-accent-strength), #0b1220);
+	--zc-accent-soft: color-mix(in srgb, var(--zc-accent) 10%, #fff);
+	--zc-accent-softer: color-mix(in srgb, var(--zc-accent) 5%, #fff);
+	--zc-accent-border: color-mix(in srgb, var(--zc-accent) 32%, #fff);
+	--zc-accent-ring: color-mix(in srgb, var(--zc-accent) 24%, transparent);
 
-	--zc-bg: #f2f2f4;
+	/* Cool slate neutrals: one family for page, cards, borders and text keeps every tab consistent. */
+	--zc-bg: #f3f5f8;
 	--zc-surface: #ffffff;
-	--zc-surface-muted: #f7f7f8;
-	--zc-surface-hover: #fafafb;
-	--zc-border: #e8e8ec;
-	--zc-border-strong: #d6d6dc;
-	--zc-text: #18181b;
-	--zc-text-muted: #6b6b76;
-	--zc-text-subtle: #9d9da8;
+	--zc-surface-muted: #f7f9fb;
+	--zc-surface-hover: #f9fafc;
+	--zc-border: #e3e7ee;
+	--zc-border-strong: #cdd4df;
+	--zc-text: #0f172a;
+	--zc-text-muted: #5b6577;
+	--zc-text-subtle: #929cad;
 
-	--zc-danger: #d92d20;
-	--zc-danger-soft: #fef3f2;
-	--zc-danger-border: #fecdca;
-	--zc-success: #067647;
-	--zc-success-soft: #ecfdf3;
-	--zc-success-border: #abefc6;
-	--zc-warning: #b54708;
-	--zc-warning-soft: #fffaeb;
+	/* Status colours (text colours meet 4.5:1 on their soft backgrounds). */
+	--zc-danger: #d1242f;
+	--zc-danger-soft: #fef2f2;
+	--zc-danger-border: #fbcaca;
+	--zc-success: #0b7a4b;
+	--zc-success-soft: #ecfbf3;
+	--zc-success-border: #a7e8c4;
+	--zc-warning: #b25300;
+	--zc-warning-soft: #fff8eb;
+	--zc-warning-border: #fbd99b;
+	--zc-info: #1d5fc2;
+	--zc-info-soft: #eef4ff;
+	--zc-info-border: #c7d9fb;
 
 	--zc-radius-sm: 5px;
 	--zc-radius: 7px;
 	--zc-radius-lg: 10px;
-	--zc-shadow-sm: 0 1px 2px rgb(16 16 24 / 5%);
-	--zc-shadow: 0 1px 3px rgb(16 16 24 / 6%), 0 1px 2px rgb(16 16 24 / 4%);
-	--zc-shadow-lg: 0 12px 32px rgb(16 16 24 / 12%), 0 2px 6px rgb(16 16 24 / 6%);
+	--zc-shadow-sm: 0 1px 2px rgb(15 23 42 / 5%);
+	--zc-shadow: 0 1px 3px rgb(15 23 42 / 7%), 0 1px 2px rgb(15 23 42 / 4%);
+	--zc-shadow-lg: 0 14px 34px rgb(15 23 42 / 12%), 0 3px 8px rgb(15 23 42 / 6%);
 	--zc-font: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 	--zc-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -100,8 +107,7 @@ body {
 /* Shared press feedback for buttons across the app */
 .workspace-button:active:not(:disabled),
 .lead-filter-chip-main:active,
-.lead-filter-add:active,
-.lead-page-actions button:active:not(:disabled) {
+.lead-filter-add:active {
 	transform: translateY(1px);
 }
 

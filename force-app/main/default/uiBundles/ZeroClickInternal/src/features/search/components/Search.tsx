@@ -140,7 +140,7 @@ export function Search({
 			{renderHeader ? (
 				renderHeader(handle)
 			) : (
-				<header className="space-y-1">
+				<header className="space-y-1 pr-16">
 					<h1 className="text-xl font-bold tracking-tight">{title}</h1>
 					{subtitle && <p className="text-sm text-muted-foreground">{subtitle}</p>}
 				</header>

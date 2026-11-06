@@ -1,12 +1,16 @@
 import { useEffect, useState } from "react";
-import { BadgeCheck, Briefcase, Check, ChevronDown, ChevronRight, IdCard, Mail, MapPin, MessageSquare, Users } from "lucide-react";
+import { BadgeCheck, Briefcase, Camera, Check, ChevronDown, ChevronRight, IdCard, Mail, MapPin, MessageSquare, UserRoundPen, Users } from "lucide-react";
 import { profileRequest, uiApiRequest } from "../api/salesforce";
+import { PROFILE_UPDATED_EVENT, profileOverride } from "../api/userDirectory";
+import { currentUserPhoto, loadCurrentUser } from "../api/userProfile";
+import EditProfileDialog from "../components/EditProfileDialog";
+import UserAvatar from "../components/UserAvatar";
+import { useUserDirectory } from "../hooks/useUserDirectory";
 import "./WorkspacePages.css";
 import "./ProfilePage.css";
 
 type RecordField<T> = { value?: T | null; displayValue?: string | null } | undefined;
 type UserRecord = { fields: Record<string, RecordField<unknown>> };
-type ChatterUser = { id: string; photo?: { mediumPhotoUrl?: string | null; photoVersionId?: string | null } | null };
 type AgentStats = {
 	leads?: number | null;
 	deals?: number | null;
@@ -45,10 +49,6 @@ function text(field: RecordField<unknown>): string {
 	return field?.value === null || field?.value === undefined ? "" : String(field.value);
 }
 
-function initials(name: string): string {
-	const parts = name.trim().split(/\s+/);
-	return (parts.length >= 2 ? parts[0][0] + parts[1][0] : name.slice(0, 2)).toUpperCase();
-}
 
 function formatTime(hours: number, minutes: number): string {
 	return `${hours % 12 || 12}:${String(minutes).padStart(2, "0")} ${hours >= 12 ? "PM" : "AM"}`;
@@ -66,17 +66,29 @@ function workHours(start?: string | null, end?: string | number | null): string 
 	return [startText, endText].filter(Boolean).join(" - ");
 }
 
+// Values the user has just saved win over a re-read that Salesforce hasn't caught up with yet.
+function withSaved(profile: Profile): Profile {
+	const saved = profileOverride(profile.id);
+	if (!saved) return profile;
+	const fields = saved.fields ?? {};
+	return {
+		...profile,
+		name: saved.name || profile.name,
+		jobTitle: fields.Title ?? profile.jobTitle,
+		department: fields.Department ?? profile.department,
+		designation: fields.Designation__c ?? profile.designation,
+		photoUrl: saved.photoUrl === undefined ? profile.photoUrl : saved.photoUrl ?? "",
+	};
+}
+
 function formatRevenue(value?: number | null): string {
 	return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format(value ?? 0);
 }
 
-function PersonAvatar({ name, size = "medium" }: { name: string; size?: "medium" | "large" }) {
+// Salesforce profile photo when the person has one, otherwise coloured initials.
+function PersonAvatar({ name, photoUrl, size = "medium" }: { name: string; photoUrl?: string; size?: "medium" | "large" }) {
 	const color = INITIALS_COLORS[name.charCodeAt(0) % INITIALS_COLORS.length] ?? INITIALS_COLORS[0];
-	return (
-		<span className={`agent-person-avatar is-${size}`} style={{ background: color }} aria-hidden="true">
-			{initials(name)}
-		</span>
-	);
+	return <UserAvatar name={name} photoUrl={photoUrl} className={`agent-person-avatar is-${size}`} style={{ background: color }} />;
 }
 
 function InfoItem({ icon: Icon, label, value, href }: {
@@ -97,10 +109,11 @@ function InfoItem({ icon: Icon, label, value, href }: {
 }
 
 // One Salesforce role (UserRole) with the people in it; sub-roles nest underneath.
-function RoleTreeNode({ node, currentUserId, currentRoleId, depth = 0 }: {
+function RoleTreeNode({ node, currentUserId, currentRoleId, photos, depth = 0 }: {
 	node: RoleNode;
 	currentUserId: string;
 	currentRoleId: string;
+	photos: Map<string, string>;
 	depth?: number;
 }) {
 	const [expanded, setExpanded] = useState(true);
@@ -122,7 +135,7 @@ function RoleTreeNode({ node, currentUserId, currentRoleId, depth = 0 }: {
 				{node.users.length === 0 && <span className="agent-tree-empty">No users in this role</span>}
 				{node.users.map((user) => (
 					<span key={user.id} className={`agent-tree-person${user.id === currentUserId ? " is-you" : ""}`}>
-						<PersonAvatar name={user.name} />
+						<PersonAvatar name={user.name} photoUrl={photos.get(user.id)} />
 						<span>
 							<strong>{user.id === currentUserId ? `⭐ ${user.name} (You)` : user.name}</strong>
 							{user.title && <small>{user.title}</small>}
@@ -133,7 +146,7 @@ function RoleTreeNode({ node, currentUserId, currentRoleId, depth = 0 }: {
 			{expanded && hasContent && (
 				<ul role="group">
 					{node.children.map((child) => (
-						<RoleTreeNode key={child.id} node={child} currentUserId={currentUserId} currentRoleId={currentRoleId} depth={depth + 1} />
+						<RoleTreeNode key={child.id} node={child} currentUserId={currentUserId} currentRoleId={currentRoleId} photos={photos} depth={depth + 1} />
 					))}
 				</ul>
 			)}
@@ -150,13 +163,28 @@ export default function ProfilePage() {
 	const [error, setError] = useState("");
 	const [loading, setLoading] = useState(true);
 	const [tab, setTab] = useState<Tab>("summary");
+	const [editing, setEditing] = useState(false);
+	// Bumped when the profile is edited (here or from the header menu) to re-read it.
+	const [reloadKey, setReloadKey] = useState(0);
+	const { byId: directory } = useUserDirectory();
+	const photos = new Map([...directory.values()].map((user) => [user.id, user.photoUrl]));
+
+	useEffect(() => {
+		// Show the saved values at once, then re-read everything from Salesforce.
+		function reload() {
+			setProfile((current) => (current ? withSaved(current) : current));
+			setReloadKey((key) => key + 1);
+		}
+		window.addEventListener(PROFILE_UPDATED_EVENT, reload);
+		return () => window.removeEventListener(PROFILE_UPDATED_EVENT, reload);
+	}, []);
 
 	useEffect(() => {
 		let active = true;
 
 		async function load() {
 			try {
-				const me = await uiApiRequest<ChatterUser>("chatter/users/me", "GET");
+				const me = await loadCurrentUser();
 				const [record, agentStats] = await Promise.all([
 					uiApiRequest<UserRecord>(`ui-api/records/${encodeURIComponent(me.id)}?optionalFields=${USER_FIELDS}`, "GET"),
 					profileRequest<AgentStats>("stats").catch(() => null),
@@ -166,7 +194,7 @@ export default function ProfilePage() {
 				const managerId = text(fields.ManagerId);
 				const manager = managerId ? { id: managerId, name: text(managerFields?.Name), role: text(managerFields?.Title) } : null;
 				if (!active) return;
-				setProfile({
+				setProfile(withSaved({
 					id: me.id,
 					name: text(fields.Name),
 					email: text(fields.Email),
@@ -175,9 +203,9 @@ export default function ProfilePage() {
 					designation: text(fields.Designation__c),
 					employeeId: text(fields.UserId__c),
 					workLocation: text(fields.Country),
-					photoUrl: me.photo?.photoVersionId ? me.photo.mediumPhotoUrl ?? "" : "",
+					photoUrl: currentUserPhoto(me, "large"),
 					manager,
-				});
+				}));
 				setStats(agentStats);
 				if (manager) {
 					const members = await profileRequest<Person[]>(`team?managerId=${encodeURIComponent(manager.id)}`).catch(() => []);
@@ -192,7 +220,7 @@ export default function ProfilePage() {
 
 		void load();
 		return () => { active = false; };
-	}, []);
+	}, [reloadKey]);
 
 	useEffect(() => {
 		if (tab !== "organisation" || roleTree || orgError) return;
@@ -217,7 +245,9 @@ export default function ProfilePage() {
 	}
 
 	const hours = workHours(stats?.startWorkingHours, stats?.endingWorkingHours);
-	const linkedIn = stats?.linkedIn ? (stats.linkedIn.startsWith("http") ? stats.linkedIn : `https://${stats.linkedIn}`) : "";
+	const savedLinkedIn = profileOverride(profile.id)?.fields?.LinkedIn__c;
+	const linkedInValue = savedLinkedIn !== undefined ? savedLinkedIn : stats?.linkedIn;
+	const linkedIn = linkedInValue ? (linkedInValue.startsWith("http") ? linkedInValue : `https://${linkedInValue}`) : "";
 
 	return (
 		<main className="workspace-page agent-profile">
@@ -228,10 +258,12 @@ export default function ProfilePage() {
 				<div className="agent-header-body">
 					<div className="agent-identity">
 						<span className="agent-avatar-shell">
-							{profile.photoUrl
-								? <img src={profile.photoUrl} alt="" className="agent-avatar" />
-								: <span className="agent-avatar agent-avatar-initials" aria-hidden="true">{initials(profile.name)}</span>}
+							<UserAvatar name={profile.name} photoUrl={profile.photoUrl} className="agent-avatar agent-avatar-initials" fallback="icon" />
 							<span className="agent-status-dot" aria-hidden="true" />
+							<button type="button" className="agent-avatar-edit" onClick={() => setEditing(true)}
+								aria-label="Change profile photo" title="Change photo">
+								<Camera size={13} aria-hidden="true" />
+							</button>
 						</span>
 						<div>
 							<h2>{profile.name}</h2>
@@ -240,6 +272,9 @@ export default function ProfilePage() {
 						</div>
 					</div>
 					<div className="agent-actions">
+						<button type="button" className="workspace-button profile-edit-trigger" onClick={() => setEditing(true)}>
+							<UserRoundPen size={15} aria-hidden="true" />Edit profile
+						</button>
 						<a className="agent-action is-primary" href={profile.email ? `mailto:${profile.email}` : undefined} title="Message" aria-label="Message">
 							<MessageSquare size={18} aria-hidden="true" />
 						</a>
@@ -285,14 +320,14 @@ export default function ProfilePage() {
 							<h2>Organisation</h2>
 							<h3 className="agent-subtitle">Manager</h3>
 							<div className="agent-person">
-								<PersonAvatar name={profile.manager.name} />
+								<PersonAvatar name={profile.manager.name} photoUrl={photos.get(profile.manager.id)} />
 								<div><strong>{profile.manager.name}</strong><span>{profile.manager.role}</span></div>
 							</div>
 							<h3 className="agent-subtitle">You work with</h3>
 							<div className="agent-team-grid">
 								{team.map((member) => (
 									<div key={member.id} className="agent-person">
-										<PersonAvatar name={member.name} />
+										<PersonAvatar name={member.name} photoUrl={photos.get(member.id)} />
 										<div><strong>{member.name}</strong><span>{member.role}</span></div>
 									</div>
 								))}
@@ -329,13 +364,18 @@ export default function ProfilePage() {
 										: (
 											<ul className="agent-tree" role="tree" aria-label="Salesforce role hierarchy">
 												{roleTree.roots.map((root) => (
-													<RoleTreeNode key={root.id} node={root} currentUserId={profile.id} currentRoleId={roleTree.currentUserRoleId ?? ""} />
+													<RoleTreeNode key={root.id} node={root} currentUserId={profile.id} currentRoleId={roleTree.currentUserRoleId ?? ""} photos={photos} />
 												))}
 											</ul>
 										)}
 								</>
 							)}
 				</section>
+			)}
+
+			{editing && (
+				<EditProfileDialog userId={profile.id} name={profile.name} photoUrl={profile.photoUrl}
+					onClose={() => setEditing(false)} />
 			)}
 		</main>
 	);

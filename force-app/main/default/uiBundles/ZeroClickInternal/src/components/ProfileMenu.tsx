@@ -1,53 +1,69 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, LogOut, Settings, UserRound } from "lucide-react";
+import { ChevronDown, LogOut, Settings, UserRound, UserRoundPen } from "lucide-react";
 import { Link } from "react-router";
-import { uiApiRequest } from "../api/salesforce";
+import { PROFILE_UPDATED_EVENT, profileOverride } from "../api/userDirectory";
+import { currentUserPhoto, loadCurrentUser } from "../api/userProfile";
+import EditProfileDialog from "./EditProfileDialog";
+import UserAvatar from "./UserAvatar";
 import "../styles/profileMenu.css";
 
-type ChatterUser = {
-	name?: string | null;
-	title?: string | null;
-	email?: string | null;
-	photo?: { mediumPhotoUrl?: string | null; photoVersionId?: string | null } | null;
-};
-type Profile = { name: string; title: string; email: string; photoUrl: string };
+type Profile = { id: string; name: string; title: string; email: string; photoUrl: string };
 
-function initials(name: string): string {
-	return name.trim().split(/\s+/).map((part) => part[0] ?? "").join("").slice(0, 2).toUpperCase() || "?";
+// Values the user has just saved win over a re-read that Salesforce hasn't caught up with yet.
+function withSaved(profile: Profile): Profile {
+	const saved = profileOverride(profile.id);
+	if (!saved) return profile;
+	return {
+		...profile,
+		name: saved.name || profile.name,
+		title: saved.title ?? profile.title,
+		photoUrl: saved.photoUrl === undefined ? profile.photoUrl : saved.photoUrl ?? "",
+	};
 }
 
 function Avatar({ profile, size }: { profile: Profile | null; size: "small" | "large" }) {
-	const [failed, setFailed] = useState(false);
 	const className = `profile-avatar is-${size}`;
-	if (profile?.photoUrl && !failed) {
-		return <img className={className} src={profile.photoUrl} alt="" onError={() => setFailed(true)} />;
-	}
-	return <span className={className} aria-hidden="true">{profile ? initials(profile.name) : ""}</span>;
+	// Your photo when you have one, otherwise a person icon (not initials).
+	return <UserAvatar name={profile?.name} photoUrl={profile?.photoUrl} className={className} fallback="icon" />;
 }
 
 export default function ProfileMenu() {
 	const [profile, setProfile] = useState<Profile | null>(null);
 	const [open, setOpen] = useState(false);
+	const [editing, setEditing] = useState(false);
 	const containerRef = useRef<HTMLDivElement>(null);
 	const triggerRef = useRef<HTMLButtonElement>(null);
 
 	useEffect(() => {
 		let active = true;
-		uiApiRequest<ChatterUser>("chatter/users/me", "GET")
-			.then((user) => {
-				if (!active) return;
-				setProfile({
-					name: user.name ?? "",
-					title: user.title ?? "",
-					email: user.email ?? "",
-					// Users without an uploaded photo get initials instead of Salesforce's default silhouette.
-					photoUrl: user.photo?.photoVersionId ? user.photo.mediumPhotoUrl ?? "" : "",
+		function load() {
+			loadCurrentUser()
+				.then((user) => {
+					if (!active) return;
+					setProfile(withSaved({
+						id: user.id,
+						name: user.name ?? "",
+						title: user.title ?? "",
+						email: user.email ?? "",
+						// Users without an uploaded photo get initials instead of Salesforce's default silhouette.
+						photoUrl: currentUserPhoto(user),
+					}));
+				})
+				.catch(() => {
+					// The menu still works without user details; the header just shows a blank avatar.
 				});
-			})
-			.catch(() => {
-				// The menu still works without user details; the header just shows a blank avatar.
-			});
-		return () => { active = false; };
+		}
+		// After a save anywhere in the app: show the saved values now, then re-read from Salesforce.
+		function refresh() {
+			setProfile((current) => (current ? withSaved(current) : current));
+			load();
+		}
+		load();
+		window.addEventListener(PROFILE_UPDATED_EVENT, refresh);
+		return () => {
+			active = false;
+			window.removeEventListener(PROFILE_UPDATED_EVENT, refresh);
+		};
 	}, []);
 
 	useEffect(() => {
@@ -100,6 +116,10 @@ export default function ProfileMenu() {
 					<Link to="/profile" role="menuitem" className="profile-item" onClick={() => setOpen(false)}>
 						<UserRound size={18} aria-hidden="true" />My Profile
 					</Link>
+					<button type="button" role="menuitem" className="profile-item" disabled={!profile}
+						onClick={() => { setOpen(false); setEditing(true); }}>
+						<UserRoundPen size={18} aria-hidden="true" />Edit profile
+					</button>
 					<Link to="/settings" role="menuitem" className="profile-item" onClick={() => setOpen(false)}>
 						<Settings size={18} aria-hidden="true" />Settings
 					</Link>
@@ -108,6 +128,11 @@ export default function ProfileMenu() {
 						<LogOut size={18} aria-hidden="true" />Logout
 					</a>
 				</div>
+			)}
+
+			{editing && profile && (
+				<EditProfileDialog userId={profile.id} name={profile.name} photoUrl={profile.photoUrl}
+					onClose={() => { setEditing(false); triggerRef.current?.focus(); }} />
 			)}
 		</div>
 	);

@@ -45,6 +45,14 @@
   white-space: nowrap;
 }
 
+.lead-filters{
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
 .lead-toolbar {
   display: flex;
   justify-content: space-between;
@@ -189,7 +197,7 @@
   align-items: center;
   justify-content: center;
   padding: 16px;
-  background: rgb(16 16 24 / 40%);
+  background: rgb(15 23 42 / 40%);
   backdrop-filter: blur(2px);
 }
 
@@ -403,9 +411,13 @@
 
 .lead-table-wrapper {
   width: 100%;
-  max-height: calc(100vh - 230px);
+  /* Fits the panel below .app-header-salesforce without scrolling the page. */
+  max-height: calc(100vh - var(--zc-header-height, 0px) - 196px);
   min-height: 160px;
   overflow: auto;
+  padding: 0 10px 4px;
+  box-sizing: border-box;
+  background: var(--zc-surface-muted);
   scrollbar-width: thin;
   scrollbar-color: var(--zc-border-strong) transparent;
 }
@@ -414,14 +426,14 @@
   width: 100%;
   min-width: 900px;
   border-collapse: separate;
-  border-spacing: 0;
+  border-spacing: 0 6px;
   text-align: left;
   font-size: 12.5px;
   font-variant-numeric: tabular-nums;
 }
 
 .lead-table thead {
-  background: var(--zc-surface-muted);
+  background: transparent;
 }
 
 .lead-table th,
@@ -429,7 +441,7 @@
   max-width: 240px;
   line-height: 1.4;
   overflow: hidden;
-  padding: 7px 12px;
+  padding: 8px 12px;
   border-bottom: 1px solid var(--zc-border);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -439,22 +451,24 @@
   position: sticky;
   z-index: 1;
   top: 0;
-  padding-top: 8px;
-  padding-bottom: 8px;
+  padding-top: 10px;
+  padding-bottom: 6px;
+  border-bottom: 0;
   background: var(--zc-surface-muted);
   color: var(--zc-text-muted);
   font-size: 10.5px;
   font-weight: 600;
   letter-spacing: 0.05em;
   text-transform: uppercase;
+  transition: background-color 160ms ease, color 160ms ease;
 }
 
 .lead-table tbody tr:last-child td {
-  border-bottom: none;
+  border-bottom: 1px solid var(--zc-border);
 }
 
 .lead-table tbody tr:hover {
-  background: var(--zc-surface-hover);
+  background: transparent;
 }
 
 .lead-sort-button {
@@ -641,12 +655,14 @@
   cursor: pointer;
 }
 
-.lead-pagination {
+.lead-table-status {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  padding: 7px 12px;
+  min-height: 36px;
+  padding: 6px 14px;
+  box-sizing: border-box;
   border-top: 1px solid var(--zc-border);
   background: var(--zc-surface);
   color: var(--zc-text-muted);
@@ -654,37 +670,57 @@
   font-variant-numeric: tabular-nums;
 }
 
-.lead-page-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.lead-page-actions button {
+.lead-table-status-note {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  min-height: 28px;
-  padding: 0 8px;
-  border: 1px solid var(--zc-border-strong);
-  border-radius: var(--zc-radius);
+  gap: 6px;
+  color: var(--zc-text-muted);
+}
+
+.lead-table-status-note.is-done {
+  color: var(--zc-success);
+}
+
+/* Loading row at the end of the table; it is also the scroll sentinel for the next batch. */
+.lead-table tbody tr.lead-load-more td,
+.lead-table tbody tr.lead-load-more:hover td {
+  padding: 10px 12px 12px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  text-align: center;
+}
+
+.lead-load-more-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border: 1px solid var(--zc-border);
+  border-radius: 999px;
   background: var(--zc-surface);
-  color: var(--zc-text);
-  font: inherit;
+  color: var(--zc-text-muted);
   font-size: 12px;
   font-weight: 500;
-  cursor: pointer;
-  transition: border-color 140ms ease, background-color 140ms ease;
+  box-shadow: var(--zc-shadow-sm, 0 1px 2px rgb(0 0 0 / 0.04));
 }
 
-.lead-page-actions button:hover:not(:disabled) {
-  border-color: var(--zc-accent-border);
-  background: var(--zc-accent-softer);
+.lead-spin {
+  flex: none;
+  color: var(--zc-accent);
+  animation: lead-spin 0.8s linear infinite;
 }
 
-.lead-page-actions button:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
+@keyframes lead-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lead-spin {
+    animation-duration: 2.4s;
+  }
 }
 
 .lead-toolbar-filters {
@@ -695,8 +731,7 @@
   min-width: 0;
 }
 
-.lead-actions-trigger:focus-visible,
-.lead-page-actions button:focus-visible {
+.lead-actions-trigger:focus-visible {
   outline: none;
   box-shadow: 0 0 0 3px var(--zc-accent-ring);
 }
@@ -709,11 +744,11 @@
 }
 
 .lead-table tbody tr {
-  transition: background-color 120ms ease;
+  transition: transform 160ms var(--zc-ease);
 }
 
 .lead-table tbody tr.is-selected {
-  background: var(--zc-accent-softer);
+  background: transparent;
 }
 
 .lead-table tbody tr.is-selected td:first-child {
@@ -766,24 +801,6 @@
 
 .lead-empty-value {
   color: var(--zc-text-subtle);
-}
-
-.lead-page-indicator {
-  padding: 0 6px;
-  color: var(--zc-text-muted);
-}
-
-.lead-page-indicator strong {
-  display: inline-grid;
-  min-width: 24px;
-  height: 24px;
-  margin-right: 3px;
-  place-items: center;
-  border: 1px solid var(--zc-border);
-  border-radius: var(--zc-radius-sm);
-  background: var(--zc-surface-muted);
-  color: var(--zc-text);
-  font-weight: 600;
 }
 
 .lead-actions-trigger:active {
@@ -978,6 +995,215 @@
   background: var(--zc-surface-muted);
   color: var(--zc-text);
 }
+
+.lead-table td {
+  border-top: 1px solid var(--zc-border);
+  background: var(--zc-surface);
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+
+.lead-table td:first-child {
+  border-left: 1px solid var(--zc-border);
+  border-radius: var(--zc-radius-lg) 0 0 var(--zc-radius-lg);
+}
+
+.lead-table td:last-child {
+  border-right: 1px solid var(--zc-border);
+  border-radius: 0 var(--zc-radius-lg) var(--zc-radius-lg) 0;
+}
+
+/* Whole-row hover: tinted row, accent outline and a bar on the left edge. */
+.lead-table tbody tr:hover td {
+  border-color: var(--zc-accent-border);
+  background: color-mix(in srgb, var(--zc-accent) 6%, var(--zc-surface));
+}
+
+.lead-table tbody tr:hover td:first-child {
+  box-shadow: inset 3px 0 0 var(--zc-accent);
+}
+
+.lead-table tbody tr.is-selected td {
+  border-color: var(--zc-accent-border);
+  background: var(--zc-accent-softer);
+}
+
+.lead-table:has(td:hover) tbody tr:hover td:hover {
+  background: var(--zc-accent-soft);
+}
+
+/* Column highlight: hovering any header or cell tints its whole column (pure CSS via :has()).
+   One pair of rules per column position; the table shows at most ~20 columns. */
+.lead-table:has(tr > :nth-child(2):hover) th:nth-child(2) {
+  color: var(--zc-accent-strong);
+  background: color-mix(in srgb, var(--zc-accent) 9%, var(--zc-surface-muted));
+}
+
+.lead-table:has(tr > :nth-child(2):hover) td:nth-child(2) {
+  background: var(--zc-accent-softer);
+}
+
+.lead-table:has(tr > :nth-child(3):hover) th:nth-child(3) {
+  color: var(--zc-accent-strong);
+  background: color-mix(in srgb, var(--zc-accent) 9%, var(--zc-surface-muted));
+}
+
+.lead-table:has(tr > :nth-child(3):hover) td:nth-child(3) {
+  background: var(--zc-accent-softer);
+}
+
+.lead-table:has(tr > :nth-child(4):hover) th:nth-child(4) {
+  color: var(--zc-accent-strong);
+  background: color-mix(in srgb, var(--zc-accent) 9%, var(--zc-surface-muted));
+}
+
+.lead-table:has(tr > :nth-child(4):hover) td:nth-child(4) {
+  background: var(--zc-accent-softer);
+}
+
+.lead-table:has(tr > :nth-child(5):hover) th:nth-child(5) {
+  color: var(--zc-accent-strong);
+  background: color-mix(in srgb, var(--zc-accent) 9%, var(--zc-surface-muted));
+}
+
+.lead-table:has(tr > :nth-child(5):hover) td:nth-child(5) {
+  background: var(--zc-accent-softer);
+}
+
+.lead-table:has(tr > :nth-child(6):hover) th:nth-child(6) {
+  color: var(--zc-accent-strong);
+  background: color-mix(in srgb, var(--zc-accent) 9%, var(--zc-surface-muted));
+}
+
+.lead-table:has(tr > :nth-child(6):hover) td:nth-child(6) {
+  background: var(--zc-accent-softer);
+}
+
+.lead-table:has(tr > :nth-child(7):hover) th:nth-child(7) {
+  color: var(--zc-accent-strong);
+  background: color-mix(in srgb, var(--zc-accent) 9%, var(--zc-surface-muted));
+}
+
+.lead-table:has(tr > :nth-child(7):hover) td:nth-child(7) {
+  background: var(--zc-accent-softer);
+}
+
+.lead-table:has(tr > :nth-child(8):hover) th:nth-child(8) {
+  color: var(--zc-accent-strong);
+  background: color-mix(in srgb, var(--zc-accent) 9%, var(--zc-surface-muted));
+}
+
+.lead-table:has(tr > :nth-child(8):hover) td:nth-child(8) {
+  background: var(--zc-accent-softer);
+}
+
+.lead-table:has(tr > :nth-child(9):hover) th:nth-child(9) {
+  color: var(--zc-accent-strong);
+  background: color-mix(in srgb, var(--zc-accent) 9%, var(--zc-surface-muted));
+}
+
+.lead-table:has(tr > :nth-child(9):hover) td:nth-child(9) {
+  background: var(--zc-accent-softer);
+}
+
+.lead-table:has(tr > :nth-child(10):hover) th:nth-child(10) {
+  color: var(--zc-accent-strong);
+  background: color-mix(in srgb, var(--zc-accent) 9%, var(--zc-surface-muted));
+}
+
+.lead-table:has(tr > :nth-child(10):hover) td:nth-child(10) {
+  background: var(--zc-accent-softer);
+}
+
+.lead-table:has(tr > :nth-child(11):hover) th:nth-child(11) {
+  color: var(--zc-accent-strong);
+  background: color-mix(in srgb, var(--zc-accent) 9%, var(--zc-surface-muted));
+}
+
+.lead-table:has(tr > :nth-child(11):hover) td:nth-child(11) {
+  background: var(--zc-accent-softer);
+}
+
+.lead-table:has(tr > :nth-child(12):hover) th:nth-child(12) {
+  color: var(--zc-accent-strong);
+  background: color-mix(in srgb, var(--zc-accent) 9%, var(--zc-surface-muted));
+}
+
+.lead-table:has(tr > :nth-child(12):hover) td:nth-child(12) {
+  background: var(--zc-accent-softer);
+}
+
+.lead-table:has(tr > :nth-child(13):hover) th:nth-child(13) {
+  color: var(--zc-accent-strong);
+  background: color-mix(in srgb, var(--zc-accent) 9%, var(--zc-surface-muted));
+}
+
+.lead-table:has(tr > :nth-child(13):hover) td:nth-child(13) {
+  background: var(--zc-accent-softer);
+}
+
+.lead-table:has(tr > :nth-child(14):hover) th:nth-child(14) {
+  color: var(--zc-accent-strong);
+  background: color-mix(in srgb, var(--zc-accent) 9%, var(--zc-surface-muted));
+}
+
+.lead-table:has(tr > :nth-child(14):hover) td:nth-child(14) {
+  background: var(--zc-accent-softer);
+}
+
+.lead-table:has(tr > :nth-child(15):hover) th:nth-child(15) {
+  color: var(--zc-accent-strong);
+  background: color-mix(in srgb, var(--zc-accent) 9%, var(--zc-surface-muted));
+}
+
+.lead-table:has(tr > :nth-child(15):hover) td:nth-child(15) {
+  background: var(--zc-accent-softer);
+}
+
+.lead-table:has(tr > :nth-child(16):hover) th:nth-child(16) {
+  color: var(--zc-accent-strong);
+  background: color-mix(in srgb, var(--zc-accent) 9%, var(--zc-surface-muted));
+}
+
+.lead-table:has(tr > :nth-child(16):hover) td:nth-child(16) {
+  background: var(--zc-accent-softer);
+}
+
+.lead-table:has(tr > :nth-child(17):hover) th:nth-child(17) {
+  color: var(--zc-accent-strong);
+  background: color-mix(in srgb, var(--zc-accent) 9%, var(--zc-surface-muted));
+}
+
+.lead-table:has(tr > :nth-child(17):hover) td:nth-child(17) {
+  background: var(--zc-accent-softer);
+}
+
+.lead-table:has(tr > :nth-child(18):hover) th:nth-child(18) {
+  color: var(--zc-accent-strong);
+  background: color-mix(in srgb, var(--zc-accent) 9%, var(--zc-surface-muted));
+}
+
+.lead-table:has(tr > :nth-child(18):hover) td:nth-child(18) {
+  background: var(--zc-accent-softer);
+}
+
+.lead-table:has(tr > :nth-child(19):hover) th:nth-child(19) {
+  color: var(--zc-accent-strong);
+  background: color-mix(in srgb, var(--zc-accent) 9%, var(--zc-surface-muted));
+}
+
+.lead-table:has(tr > :nth-child(19):hover) td:nth-child(19) {
+  background: var(--zc-accent-softer);
+}
+
+.lead-table:has(tr > :nth-child(20):hover) th:nth-child(20) {
+  color: var(--zc-accent-strong);
+  background: color-mix(in srgb, var(--zc-accent) 9%, var(--zc-surface-muted));
+}
+
+.lead-table:has(tr > :nth-child(20):hover) td:nth-child(20) {
+  background: var(--zc-accent-softer);
+}
+
 @media (max-width: 640px) {
   .lead-actions-menu {
     right: auto;
@@ -1015,14 +1241,9 @@
     max-height: none;
   }
 
-  .lead-pagination {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
-  .lead-page-actions {
-    width: 100%;
-    justify-content: space-between;
+  .lead-table-status {
+    flex-wrap: wrap;
+    row-gap: 2px;
   }
 }
 
@@ -1117,7 +1338,8 @@
 .lead-side-panel {
   position: fixed;
   z-index: 900;
-  top: 10px;
+  /* Below .app-header-salesforce, which stays the topmost element. */
+  top: calc(var(--zc-header-height, 0px) + 10px);
   right: 10px;
   bottom: 10px;
   display: flex;
@@ -1127,7 +1349,7 @@
   border: 1px solid var(--zc-border);
   border-radius: 14px;
   background: var(--zc-surface);
-  box-shadow: 0 24px 48px rgb(16 16 24 / 16%), 0 4px 12px rgb(16 16 24 / 8%);
+  box-shadow: 0 24px 48px rgb(15 23 42 / 16%), 0 4px 12px rgb(15 23 42 / 8%);
   color: var(--zc-text);
   font-family: var(--zc-font);
   font-size: 12.5px;

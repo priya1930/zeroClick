@@ -70,70 +70,78 @@
 }
 
 .profile-avatar.is-large {
-	width: 52px;
-	height: 52px;
-	font-size: 17px;
+	flex: none;
+	width: 34px;
+	height: 34px;
+	font-size: 12px;
 }
 
 .profile-dropdown {
 	position: absolute;
-	top: calc(100% + 8px);
+	top: calc(100% + 6px);
 	right: 0;
-	width: min(320px, calc(100vw - 32px));
-	padding: 8px 0;
+	width: min(248px, calc(100vw - 24px));
+	padding: 4px;
 	border: 1px solid var(--zc-border);
-	border-radius: 14px;
+	border-radius: var(--zc-radius-lg);
 	background: var(--zc-surface);
-	box-shadow: 0 14px 40px rgb(21 44 76 / 16%);
+	box-shadow: var(--zc-shadow-lg);
 }
 
 .profile-summary {
 	display: flex;
 	align-items: center;
-	gap: 14px;
-	padding: 14px 18px;
+	gap: 10px;
+	padding: 8px 8px 8px;
 }
 
 .profile-summary > div {
 	display: flex;
 	min-width: 0;
 	flex-direction: column;
-	gap: 3px;
+	gap: 1px;
 }
 
 .profile-summary strong {
+	overflow: hidden;
 	color: var(--zc-text);
-	font-size: 16px;
+	font-size: 13px;
+	font-weight: 650;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 .profile-title {
-	color: var(--zc-accent);
-	font-size: 14px;
+	color: var(--zc-accent-strong);
+	font-size: 11.5px;
 	font-weight: 600;
 }
 
 .profile-email {
 	overflow: hidden;
 	color: var(--zc-text-muted);
-	font-size: 13px;
+	font-size: 11.5px;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 
 .profile-divider {
 	height: 1px;
-	margin: 6px 0;
+	margin: 4px 0;
 	background: var(--zc-border);
 }
 
 .profile-item {
 	display: flex;
 	align-items: center;
-	gap: 14px;
-	padding: 11px 18px;
+	gap: 9px;
+	padding: 7px 8px;
+	border-radius: var(--zc-radius-sm);
 	color: var(--zc-text-muted);
-	font-size: 15px;
+	font-size: 12.5px;
+	font-weight: 500;
 	text-decoration: none;
+	transition: background-color 120ms ease, color 120ms ease;
 }
 
 .profile-item:hover,
@@ -144,6 +152,12 @@
 }
 
 /* On phones the page heading reaches the corner, so the button shrinks to just the avatar. */
+
+.profile-item > svg {
+	width: 15px;
+	height: 15px;
+	flex: none;
+}
 @media (max-width: 640px) {
 	.profile-trigger {
 		padding: 2px;
@@ -158,4 +172,19 @@
 	.profile-chevron {
 		display: none;
 	}
+}
+
+/* "Edit profile" is a button; make it look like the link items around it. */
+button.profile-item {
+	width: 100%;
+	border: 0;
+	background: transparent;
+	font-family: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+button.profile-item:disabled {
+	opacity: 0.5;
+	cursor: default;
 }
