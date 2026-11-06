@@ -6,15 +6,23 @@ import Sidebar from "./components/Sidebar";
 import "./styles/appLayout.css";
 
 const SIDEBAR_STORAGE_KEY = "zeroclick.sidebar.collapsed";
+// Phones and tablets: the sidebar always starts collapsed and opens over the page when toggled.
+const SMALL_SCREEN_QUERY = "(max-width: 1023px)";
 
+function isSmallScreen(): boolean {
+	return window.matchMedia(SMALL_SCREEN_QUERY).matches;
+}
+
+// The saved preference only applies on larger screens; small screens never start expanded.
 function readSidebarCollapsed(): boolean {
+	if (isSmallScreen()) return true;
 	try {
 		const stored = window.localStorage.getItem(SIDEBAR_STORAGE_KEY);
 		if (stored !== null) return stored === "true";
 	} catch {
-		// Fall through to the screen-size default.
+		// Fall through to the default.
 	}
-	return window.innerWidth < 768;
+	return false;
 }
 
 function writeSidebarCollapsed(collapsed: boolean): void {
@@ -27,7 +35,21 @@ function writeSidebarCollapsed(collapsed: boolean): void {
 
 export default function AppLayout() {
 	const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(readSidebarCollapsed);
+	const [smallScreen, setSmallScreen] = useState(isSmallScreen);
 	const location = useLocation();
+
+	// Crossing into a small screen collapses the sidebar; back on a large screen the saved choice returns.
+	useEffect(() => {
+		const query = window.matchMedia(SMALL_SCREEN_QUERY);
+		function handleChange() {
+			setSmallScreen(query.matches);
+			setIsSidebarCollapsed(readSidebarCollapsed());
+		}
+		query.addEventListener("change", handleChange);
+		return () => query.removeEventListener("change", handleChange);
+	}, []);
+
+	const sidebarOverlay = smallScreen && !isSidebarCollapsed;
 	const mainContentRef = useRef<HTMLDivElement>(null);
 	const previousPathname = useRef<string | null>(null);
 
@@ -62,13 +84,21 @@ export default function AppLayout() {
 			<div className="app-header-salesforce"></div>
 			<div className="app-shell">
 				
+				{/* Keeps the collapsed width in place while the sidebar opens over the page on small screens. */}
+				{sidebarOverlay && <div className="app-sidebar-spacer" aria-hidden="true" />}
 				<Sidebar
 					collapsed={isSidebarCollapsed}
+					overlay={sidebarOverlay}
+					// On small screens an opened sidebar closes again once a page is chosen.
+					onNavigate={() => { if (isSmallScreen()) setIsSidebarCollapsed(true); }}
 					onToggle={() => setIsSidebarCollapsed((collapsed) => {
-						writeSidebarCollapsed(!collapsed);
+						if (!isSmallScreen()) writeSidebarCollapsed(!collapsed);
 						return !collapsed;
 					})}
 				/>
+				{sidebarOverlay && (
+					<div className="app-sidebar-backdrop" role="presentation" onClick={() => setIsSidebarCollapsed(true)} />
+				)}
 				<div className="app-main">
 					<div className="app-profile-corner">
 						<ProfileMenu />

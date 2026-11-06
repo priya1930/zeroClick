@@ -1378,12 +1378,14 @@
 	color: var(--zc-info);
 }
 
-.note-status.is-waiting-on-someone {
+.note-status.is-waiting-on-someone,
+.note-status.is-waiting-on-someone-else {
 	background: #fff3d6;
 	color: #a16207;
 }
 
-.note-status.is-complete {
+.note-status.is-complete,
+.note-status.is-completed {
 	background: #e3f6ea;
 	color: #15803d;
 }
@@ -2181,6 +2183,50 @@
 
 .csv-guide .csv-guide-download {
 	margin-top: 0;
+}
+
+.csv-sample-hover {
+	position: relative;
+}
+
+.csv-sample-tooltip {
+	position: absolute;
+	z-index: 20;
+	top: calc(100% + 8px);
+	right: 0;
+	width: min(320px, calc(100vw - 32px));
+	padding: 12px;
+	border: 1px solid var(--zc-border);
+	border-radius: var(--zc-radius);
+	background: var(--zc-surface);
+	box-shadow: var(--zc-shadow-lg);
+	color: var(--zc-text);
+	opacity: 0;
+	pointer-events: none;
+	transform: translateY(-4px);
+	transition: opacity 140ms ease, transform 140ms ease;
+}
+
+.csv-sample-hover:hover .csv-sample-tooltip,
+.csv-sample-hover:focus-within .csv-sample-tooltip {
+	opacity: 1;
+	pointer-events: auto;
+	transform: translateY(0);
+}
+
+.csv-sample-tooltip > strong {
+	font-size: 12px;
+}
+
+.csv-sample-tooltip pre {
+	margin: 8px 0 0;
+	padding: 8px;
+	overflow-x: auto;
+	border-radius: 6px;
+	background: var(--zc-surface-muted);
+	color: var(--zc-text-muted);
+	font: 11px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace;
+	white-space: pre;
 }
 
 .csv-job-card {

@@ -108,7 +108,7 @@ function splitMultiValue(value) {
   return value.split(";").map((item) => item.trim()).filter(Boolean);
 }
 
-function websiteHref(website) {
+export function websiteHref(website) {
   return /^https?:\/\//i.test(website) ? website : `https://${website}`;
 }
 

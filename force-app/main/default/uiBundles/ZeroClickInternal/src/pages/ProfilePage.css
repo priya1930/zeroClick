@@ -51,17 +51,6 @@
 	font-weight: 700;
 }
 
-.agent-status-dot {
-	position: absolute;
-	right: 4px;
-	bottom: 4px;
-	width: 14px;
-	height: 14px;
-	border: 2px solid #fff;
-	border-radius: 50%;
-	background: var(--zc-success);
-}
-
 .agent-available {
 	display: flex;
 	align-items: center;
@@ -432,4 +421,14 @@ a.agent-info-value {
 		width: 60px;
 		height: 60px;
 	}
+}
+
+.agent-available.is-away {
+	color: var(--zc-text-muted);
+}
+
+.agent-available.is-away span {
+	width: 10px;
+	height: 10px;
+	background: var(--zc-text-subtle);
 }

@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
-import { BadgeCheck, Briefcase, Camera, Check, ChevronDown, ChevronRight, IdCard, Mail, MapPin, MessageSquare, UserRoundPen, Users } from "lucide-react";
+import { BadgeCheck, Briefcase, Check, IdCard, Mail, MapPin, MessageSquare, Pencil, UserRoundPen, Users } from "lucide-react";
 import { profileRequest, uiApiRequest } from "../api/salesforce";
 import { PROFILE_UPDATED_EVENT, profileOverride } from "../api/userDirectory";
 import { currentUserPhoto, loadCurrentUser } from "../api/userProfile";
 import EditProfileDialog from "../components/EditProfileDialog";
+import RoleOrgChart, { type RoleNode } from "../components/RoleOrgChart";
 import UserAvatar from "../components/UserAvatar";
 import { useUserDirectory } from "../hooks/useUserDirectory";
 import "./WorkspacePages.css";
@@ -20,8 +21,6 @@ type AgentStats = {
 	endingWorkingHours?: string | number | null;
 };
 type Person = { id: string; name: string; role?: string | null };
-type RoleUser = { id: string; name: string; title?: string | null };
-type RoleNode = { id: string; name: string; users: RoleUser[]; children: RoleNode[] };
 type RoleTree = { roots: RoleNode[]; currentUserRoleId?: string | null };
 type Profile = {
 	id: string;
@@ -66,6 +65,27 @@ function workHours(start?: string | null, end?: string | number | null): string 
 	return [startText, endText].filter(Boolean).join(" - ");
 }
 
+// Minutes after midnight for the work-hour fields, read the same way workHours() shows them.
+function workMinutes(start?: string | null, end?: string | number | null): [number, number] | null {
+	if (!start || end === null || end === undefined || end === "") return null;
+	const from = Number(start.substring(11, 13)) * 60 + Number(start.substring(14, 16));
+	const to = typeof end === "number"
+		? Math.floor(end / 60000)
+		: Number(end.substring(0, 2)) * 60 + Number(end.substring(3, 5));
+	return Number.isFinite(from) && Number.isFinite(to) ? [from, to] : null;
+}
+
+/** "available" inside the user's Salesforce work hours, "away" outside them, null when not set. */
+function availability(start?: string | null, end?: string | number | null): "available" | "away" | null {
+	const range = workMinutes(start, end);
+	if (!range) return null;
+	const now = new Date();
+	const minutes = now.getHours() * 60 + now.getMinutes();
+	const [from, to] = range;
+	const inside = from <= to ? minutes >= from && minutes < to : minutes >= from || minutes < to;
+	return inside ? "available" : "away";
+}
+
 // Values the user has just saved win over a re-read that Salesforce hasn't caught up with yet.
 function withSaved(profile: Profile): Profile {
 	const saved = profileOverride(profile.id);
@@ -105,52 +125,6 @@ function InfoItem({ icon: Icon, label, value, href }: {
 				{value && href ? <a href={href} className="agent-info-value">{value}</a> : <div className="agent-info-value">{value || "—"}</div>}
 			</div>
 		</div>
-	);
-}
-
-// One Salesforce role (UserRole) with the people in it; sub-roles nest underneath.
-function RoleTreeNode({ node, currentUserId, currentRoleId, photos, depth = 0 }: {
-	node: RoleNode;
-	currentUserId: string;
-	currentRoleId: string;
-	photos: Map<string, string>;
-	depth?: number;
-}) {
-	const [expanded, setExpanded] = useState(true);
-	const isYourRole = node.id === currentRoleId;
-	const hasContent = node.children.length > 0;
-	return (
-		<li role="treeitem" aria-expanded={hasContent ? expanded : undefined}>
-			<div className={`agent-tree-row${isYourRole ? " is-you" : ""}`} style={{ paddingLeft: depth * 24 + 8 }}>
-				{hasContent ? (
-					<button type="button" className="agent-tree-toggle" onClick={() => setExpanded((open) => !open)}
-						aria-label={expanded ? `Collapse ${node.name}` : `Expand ${node.name}`}>
-						{expanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
-					</button>
-				) : <span className="agent-tree-spacer" aria-hidden="true" />}
-				<span className="agent-tree-role-name">{node.name}</span>
-				{isYourRole && <span className="agent-tree-badge">Your role</span>}
-			</div>
-			<div className="agent-tree-people" style={{ paddingLeft: depth * 24 + 36 }}>
-				{node.users.length === 0 && <span className="agent-tree-empty">No users in this role</span>}
-				{node.users.map((user) => (
-					<span key={user.id} className={`agent-tree-person${user.id === currentUserId ? " is-you" : ""}`}>
-						<PersonAvatar name={user.name} photoUrl={photos.get(user.id)} />
-						<span>
-							<strong>{user.id === currentUserId ? `⭐ ${user.name} (You)` : user.name}</strong>
-							{user.title && <small>{user.title}</small>}
-						</span>
-					</span>
-				))}
-			</div>
-			{expanded && hasContent && (
-				<ul role="group">
-					{node.children.map((child) => (
-						<RoleTreeNode key={child.id} node={child} currentUserId={currentUserId} currentRoleId={currentRoleId} photos={photos} depth={depth + 1} />
-					))}
-				</ul>
-			)}
-		</li>
 	);
 }
 
@@ -245,6 +219,7 @@ export default function ProfilePage() {
 	}
 
 	const hours = workHours(stats?.startWorkingHours, stats?.endingWorkingHours);
+	const status = availability(stats?.startWorkingHours, stats?.endingWorkingHours);
 	const savedLinkedIn = profileOverride(profile.id)?.fields?.LinkedIn__c;
 	const linkedInValue = savedLinkedIn !== undefined ? savedLinkedIn : stats?.linkedIn;
 	const linkedIn = linkedInValue ? (linkedInValue.startsWith("http") ? linkedInValue : `https://${linkedInValue}`) : "";
@@ -259,15 +234,19 @@ export default function ProfilePage() {
 					<div className="agent-identity">
 						<span className="agent-avatar-shell">
 							<UserAvatar name={profile.name} photoUrl={profile.photoUrl} className="agent-avatar agent-avatar-initials" fallback="icon" />
-							<span className="agent-status-dot" aria-hidden="true" />
 							<button type="button" className="agent-avatar-edit" onClick={() => setEditing(true)}
 								aria-label="Change profile photo" title="Change photo">
-								<Camera size={13} aria-hidden="true" />
+								<Pencil size={13} aria-hidden="true" />
 							</button>
 						</span>
 						<div>
 							<h2>{profile.name}</h2>
-							<p className="agent-available"><span aria-hidden="true"><Check size={11} strokeWidth={3} /></span>Available Now</p>
+							{status && (
+								<p className={`agent-available${status === "away" ? " is-away" : ""}`}>
+									<span aria-hidden="true">{status === "available" && <Check size={11} strokeWidth={3} />}</span>
+									{status === "available" ? "Available now" : "Outside work hours"}
+								</p>
+							)}
 							{hours && <p className="workspace-muted agent-hours">Work hours {hours}</p>}
 						</div>
 					</div>
@@ -344,7 +323,6 @@ export default function ProfilePage() {
 					<h2>Contact information</h2>
 					<div className="agent-info-grid">
 						<InfoItem icon={Mail} label="Email" value={profile.email} href={`mailto:${profile.email}`} />
-						<InfoItem icon={MessageSquare} label="Chat" value="" />
 						<InfoItem icon={MapPin} label="Work location" value={profile.workLocation} />
 						<InfoItem icon={Users} label="Department" value={profile.department} />
 					</div>
@@ -353,7 +331,9 @@ export default function ProfilePage() {
 
 			{tab === "organisation" && (
 				<section className="workspace-card agent-card">
-					<h2>Role hierarchy</h2>
+					<div className="org-heading">
+						<h2>Role hierarchy</h2>
+					</div>
 					{orgError ? <p className="workspace-muted" role="alert">{orgError}</p>
 						: !roleTree ? <p className="workspace-muted" role="status">Loading role hierarchy…</p>
 							: (
@@ -362,11 +342,11 @@ export default function ProfilePage() {
 									{roleTree.roots.length === 0
 										? <p className="workspace-muted">No roles are set up in Salesforce.</p>
 										: (
-											<ul className="agent-tree" role="tree" aria-label="Salesforce role hierarchy">
-												{roleTree.roots.map((root) => (
-													<RoleTreeNode key={root.id} node={root} currentUserId={profile.id} currentRoleId={roleTree.currentUserRoleId ?? ""} photos={photos} />
-												))}
-											</ul>
+											<RoleOrgChart
+												roots={roleTree.roots}
+												currentUserId={profile.id}
+												currentRoleId={roleTree.currentUserRoleId ?? ""}
+											/>
 										)}
 								</>
 							)}

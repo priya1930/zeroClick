@@ -7,7 +7,7 @@ import { readLeadColumns } from "../../api/leadColumns";
 import LeadFilters, { matchesRegion } from "./LeadFilters";
 import LeadActions from "./LeadActions";
 import CountryFlag from "./CountryFlag";
-import LeadSidePanel, { CompanyPanelTrigger, LeadScorePanelTrigger } from "./LeadSidePanel";
+import LeadSidePanel, { CompanyPanelTrigger, LeadScorePanelTrigger, websiteHref } from "./LeadSidePanel";
 import { getCountryCode, matchesContinent } from "./locationUtils";
 import "./LeadTable.css";
 
@@ -527,6 +527,8 @@ export default function LeadTable() {
                           ? <CompanyPanelTrigger lead={lead} active={panel?.type === "company" && panel.lead.Id === lead.Id} onOpen={setPanel} />
                           : key === "LeadScore__c"
                             ? <LeadScorePanelTrigger lead={lead} scoreKey={key} active={panel?.type === "insights" && panel.lead.Id === lead.Id} onOpen={setPanel} />
+                            : key === "Website" && lead[key]
+                              ? <a href={websiteHref(String(lead[key]))} target="_blank" rel="noreferrer">{lead[key]}</a>
                             : key === "Email" && lead[key]
                               ? <a href={`mailto:${lead[key]}`}>{lead[key]}</a>
                               : key === "Phone" && lead[key]

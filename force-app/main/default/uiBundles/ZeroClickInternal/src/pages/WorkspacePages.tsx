@@ -11,7 +11,6 @@ import {
 	CircleDot,
 	Clock,
 	CloudUpload,
-	Download,
 	FileSpreadsheet,
 	Flag,
 	Info,
@@ -200,7 +199,6 @@ export function CsvUploadPage() {
 	const [isLoadingPermission, setIsLoadingPermission] = useState(true);
 	const [isLoadingJobs, setIsLoadingJobs] = useState(true);
 	const [jobs, setJobs] = useState<BatchJob[]>([]);
-	const [showSample, setShowSample] = useState(false);
 	const [isDragging, setIsDragging] = useState(false);
 	const [editingRow, setEditingRow] = useState<CsvRow | null>(null);
 	const [editFields, setEditFields] = useState<Record<string, string>>({});
@@ -313,7 +311,6 @@ export function CsvUploadPage() {
 		setPreviewPage(1);
 		setError("");
 		setImportMessage("");
-		setShowSample(false);
 		setEditingRow(null);
 		setEditFields({});
 		if (fileInput.current) fileInput.current.value = "";
@@ -422,9 +419,15 @@ export function CsvUploadPage() {
 		<WorkspacePage
 			{...csvPageProps}
 			actions={
-				<button type="button" className="workspace-button" onClick={downloadSample}>
-					<Download size={15} aria-hidden="true" />Sample CSV
-				</button>
+				<div className="csv-sample-hover">
+					<button type="button" className="workspace-button" aria-describedby="csv-sample-tooltip" onClick={downloadSample}>
+						Sample CSV
+					</button>
+					<div id="csv-sample-tooltip" className="csv-sample-tooltip" role="tooltip">
+						<strong>Example CSV data</strong>
+						<pre>{CSV_SAMPLE}</pre>
+					</div>
+				</div>
 			}
 		>
 			<ol className="csv-steps" aria-label="Import progress">
@@ -547,23 +550,6 @@ export function CsvUploadPage() {
 						<li><Check size={14} aria-hidden="true" />Remove line breaks inside cells.</li>
 						<li><Check size={14} aria-hidden="true" />Up to 50,000 records per file.</li>
 					</ul>
-					<button type="button" className="workspace-link-button" aria-expanded={showSample} onClick={() => setShowSample((current) => !current)}>
-						{showSample ? "Hide example" : "Show an example"}
-					</button>
-					{showSample && (
-						<div className="workspace-table-wrap csv-sample-table">
-							<table className="workspace-table">
-								<thead><tr>{["FirstName", "LastName", "Email", "Phone"].map((header) => <th key={header}>{header}</th>)}</tr></thead>
-								<tbody>
-									<tr><td>John</td><td>Doe</td><td>john@example.com</td><td>9876543210</td></tr>
-									<tr><td>Jane</td><td>Doe</td><td>jane@example.com</td><td>9876500000</td></tr>
-								</tbody>
-							</table>
-						</div>
-					)}
-					<button type="button" className="workspace-button csv-guide-download" onClick={downloadSample}>
-						<Download size={15} aria-hidden="true" />Download sample CSV
-					</button>
 				</aside>
 			</div>
 
@@ -623,8 +609,29 @@ export function CsvUploadPage() {
 	);
 }
 
-const NOTE_PRIORITIES = ["High", "Medium", "Normal", "Low"];
-const NOTE_STATUSES = ["Not Started", "In Progress", "Waiting on someone", "Complete"];
+type TaskPicklist = { values: string[]; defaultValue: string };
+type TaskPicklists = { status: TaskPicklist; priority: TaskPicklist };
+type PicklistValuesResponse = { values?: { value: string }[]; defaultValue?: { value?: string } | null };
+
+/** Task Status and Priority values (and defaults) from the org's picklists, default record type. */
+async function loadTaskPicklists(): Promise<TaskPicklists> {
+	const info = await uiApiRequest<{ defaultRecordTypeId?: string }>("ui-api/object-info/Task", "GET");
+	if (!info.defaultRecordTypeId) throw new Error("Salesforce did not return the Task record type.");
+	const [status, priority] = await Promise.all(["Status", "Priority"].map(async (field) => {
+		const response = await uiApiRequest<PicklistValuesResponse>(
+			`ui-api/object-info/Task/picklist-values/${encodeURIComponent(info.defaultRecordTypeId ?? "")}/${field}`,
+			"GET"
+		);
+		const values = (response.values ?? []).map(({ value }) => value).filter(Boolean);
+		return { values, defaultValue: response.defaultValue?.value || values[0] || "" };
+	}));
+	return { status, priority };
+}
+
+/** Completed notes (status starting with Complete, e.g. Salesforce Completed) are not flagged as due. */
+function isCompleteStatus(status: string): boolean {
+	return /^complete/i.test(status.trim());
+}
 const NOTE_TITLE_MAX = 80;
 const NOTE_DESCRIPTION_MAX = 500;
 
@@ -645,7 +652,10 @@ const NOTE_STATUS_TONES: Record<string, string> = {
 	"not-started": "#8a8f9c",
 	"in-progress": "#1d5fc2",
 	"waiting-on-someone": "#d97706",
+	"waiting-on-someone-else": "#d97706",
 	complete: "#15803d",
+	completed: "#15803d",
+	deferred: "#6b7280",
 };
 
 type NoteFormErrors = Partial<Record<"title" | "description" | "dueDate", string>>;
@@ -670,7 +680,7 @@ function formatShortNoteDate(value: string): string {
 /** "overdue" / "today" for open notes, so the card can flag them. */
 function noteDueState(dueDate: string, status: string): "overdue" | "today" | "" {
 	const date = parseIsoDate(dueDate);
-	if (!date || status === "Complete") return "";
+	if (!date || isCompleteStatus(status)) return "";
 	const today = new Date();
 	today.setHours(0, 0, 0, 0);
 	if (date.getTime() < today.getTime()) return "overdue";
@@ -703,8 +713,10 @@ export function StickyNotesPage() {
 	const [title, setTitle] = useState("");
 	const [description, setDescription] = useState("");
 	const [dueDate, setDueDate] = useState("");
-	const [priority, setPriority] = useState("Medium");
-	const [status, setStatus] = useState("Not Started");
+	// Task picklists from Salesforce drive the status and priority choices.
+	const [picklists, setPicklists] = useState<TaskPicklists | null>(null);
+	const [priority, setPriority] = useState("");
+	const [status, setStatus] = useState("");
 	const [loading, setLoading] = useState(true);
 	const [saving, setSaving] = useState(false);
 	const [error, setError] = useState("");
@@ -723,13 +735,34 @@ export function StickyNotesPage() {
 	const [deleting, setDeleting] = useState(false);
 	const [deleteClosing, requestDeleteClose] = useAnimatedClose(() => setPendingDelete(null));
 
+	useEffect(() => {
+		let active = true;
+		loadTaskPicklists()
+			.then((loaded) => { if (active) setPicklists(loaded); })
+			.catch((cause: unknown) => {
+				console.error("Unable to load Task picklists:", cause);
+			});
+		return () => { active = false; };
+	}, []);
+
+	// If the picklists can't be read, offer the values the loaded notes already use.
+	const noteStatuses = picklists?.status.values.length
+		? picklists.status.values
+		: [...new Set(notes.map((note) => note.status).filter(Boolean))];
+	const notePriorities = picklists?.priority.values.length
+		? picklists.priority.values
+		: [...new Set(notes.map((note) => note.priority).filter(Boolean))];
+	const defaultStatus = picklists?.status.defaultValue || noteStatuses[0] || "";
+	const defaultPriority = picklists?.priority.defaultValue || notePriorities[0] || "";
+	const completeStatus = noteStatuses.find(isCompleteStatus) ?? "";
+
 	function openNewNote() {
 		setEditingId("");
 		setTitle("");
 		setDescription("");
 		setDueDate("");
-		setPriority("Medium");
-		setStatus("Not Started");
+		setPriority(defaultPriority);
+		setStatus(defaultStatus);
 		setAssigneeId("");
 		setError("");
 		setFormErrors({});
@@ -897,9 +930,9 @@ export function StickyNotesPage() {
 		const step = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 0;
 		if (!step) return;
 		event.preventDefault();
-		const index = (NOTE_PRIORITIES.indexOf(priority) + step + NOTE_PRIORITIES.length) % NOTE_PRIORITIES.length;
-		setPriority(NOTE_PRIORITIES[index]);
-		event.currentTarget.querySelector<HTMLButtonElement>(`[data-value="${NOTE_PRIORITIES[index]}"]`)?.focus();
+		const index = (notePriorities.indexOf(priority) + step + notePriorities.length) % notePriorities.length;
+		setPriority(notePriorities[index]);
+		event.currentTarget.querySelector<HTMLButtonElement>(`[data-value="${notePriorities[index]}"]`)?.focus();
 	}
 
 	const assigneeOptions: SelectOption[] = [
@@ -913,7 +946,7 @@ export function StickyNotesPage() {
 				: <span className="zc-avatar" aria-hidden="true">{noteInitials(assignee.name)}</span>,
 		})),
 	];
-	const statusOptions: SelectOption[] = NOTE_STATUSES.map((value) => ({
+	const statusOptions: SelectOption[] = noteStatuses.map((value) => ({
 		value,
 		label: value,
 		leading: <span className="zc-dot" style={{ "--dot": NOTE_STATUS_TONES[statusSlug(value)] } as CSSProperties} aria-hidden="true" />,
@@ -925,7 +958,7 @@ export function StickyNotesPage() {
 	];
 	const priorityFilterOptions: SelectOption[] = [
 		{ value: "", label: "All priorities", leading: <Flag size={14} aria-hidden="true" /> },
-		...NOTE_PRIORITIES.map((value) => {
+		...notePriorities.map((value) => {
 			const Icon = NOTE_PRIORITY_ICONS[value.toLowerCase()];
 			const tone = NOTE_PRIORITY_TONES[value.toLowerCase()];
 			return {
@@ -948,13 +981,13 @@ export function StickyNotesPage() {
 	const filtersActive = Boolean(searchTerm || statusFilter || priorityFilter || dueFilter);
 	const overdueCount = notes.filter((note) => noteDueState(note.dueDate, note.status) === "overdue").length;
 	const dueTodayCount = notes.filter((note) => noteDueState(note.dueDate, note.status) === "today").length;
-	const completeCount = notes.filter((note) => note.status === "Complete").length;
+	const completeCount = notes.filter((note) => isCompleteStatus(note.status)).length;
 	// Summary tiles double as quick filters.
 	const noteStats = [
 		{ key: "all", label: "All notes", value: notes.length, icon: StickyNote, active: !filtersActive, onClick: clearNoteFilters },
 		{ key: "overdue", label: "Overdue", value: overdueCount, icon: Clock, active: dueFilter === "overdue", onClick: () => setDueFilter((current) => current === "overdue" ? "" : "overdue") },
 		{ key: "today", label: "Due today", value: dueTodayCount, icon: CalendarDays, active: dueFilter === "today", onClick: () => setDueFilter((current) => current === "today" ? "" : "today") },
-		{ key: "complete", label: "Completed", value: completeCount, icon: CircleCheck, active: statusFilter === "Complete", onClick: () => setStatusFilter((current) => current === "Complete" ? "" : "Complete") },
+		{ key: "complete", label: "Completed", value: completeCount, icon: CircleCheck, active: Boolean(completeStatus) && statusFilter === completeStatus, onClick: () => setStatusFilter((current) => current === completeStatus ? "" : completeStatus) },
 	];
 	const dueDateState = noteDueState(dueDate, status);
 
@@ -1104,7 +1137,7 @@ export function StickyNotesPage() {
 									<div className="zc-field is-wide">
 										<span className="zc-label" id="note-priority-label">Priority</span>
 										<div className="zc-segmented" role="radiogroup" aria-labelledby="note-priority-label" onKeyDown={choosePriorityWithKeys}>
-											{NOTE_PRIORITIES.map((value) => {
+											{notePriorities.map((value) => {
 												const key = value.toLowerCase();
 												const Icon = NOTE_PRIORITY_ICONS[key];
 												const checked = priority === value;
@@ -1180,7 +1213,7 @@ export function StickyNotesPage() {
 						const PriorityIcon = NOTE_PRIORITY_ICONS[notePriority];
 						const due = noteDueState(note.dueDate, note.status);
 						return (
-							<article className={`note-card note-priority-${notePriority}${note.status === "Complete" ? " is-complete" : ""}`} key={note.id}>
+							<article className={`note-card note-priority-${notePriority}${isCompleteStatus(note.status) ? " is-complete" : ""}`} key={note.id}>
 								<div className="note-card-top">
 									<span className={`note-priority-badge is-${notePriority}`}>
 										{PriorityIcon && <PriorityIcon size={12} strokeWidth={2.75} aria-hidden="true" />}

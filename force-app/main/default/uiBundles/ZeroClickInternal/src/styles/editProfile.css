@@ -140,32 +140,18 @@ img.profile-edit-avatar {
 	color: var(--zc-text);
 	box-shadow: var(--zc-shadow-sm);
 	cursor: pointer;
-	opacity: 0;
-	transform: scale(0.9);
+	opacity: 1;
+	transform: none;
 	transition: opacity 140ms ease, transform 140ms var(--zc-ease), background-color 140ms ease;
 }
 
-.agent-avatar-shell:hover .agent-avatar-edit,
-.agent-avatar-edit:focus-visible {
-	opacity: 1;
-	transform: scale(1);
-}
-
 .agent-avatar-edit:hover {
-	background: var(--zc-accent);
-	color: var(--zc-accent-contrast);
+	background: var(--zc-surface-muted);
 }
 
 .agent-avatar-edit:focus-visible {
 	outline: none;
 	box-shadow: 0 0 0 3px var(--zc-accent-ring);
-}
-
-@media (hover: none) {
-	.agent-avatar-edit {
-		opacity: 1;
-		transform: none;
-	}
 }
 
 @media (max-width: 520px) {

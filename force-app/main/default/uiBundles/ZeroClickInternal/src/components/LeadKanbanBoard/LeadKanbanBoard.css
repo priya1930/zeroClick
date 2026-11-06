@@ -686,3 +686,103 @@
   padding: 6px 14px;
   font-size: 12.5px;
 }
+
+/* -------------------- SCROLLING --------------------
+   The board scrolls sideways only; every column fills the board's height and scrolls its own
+   cards, so columns move independently and the column title stays in view. */
+.lead-kanban .kanban-board {
+  align-items: stretch;
+  justify-content: flex-start;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: 1rem;
+  -webkit-overflow-scrolling: touch;
+}
+
+.lead-kanban .kanban-board > div:not(.spinner-container):not(.no-data) {
+  display: flex;
+  height: auto;
+  min-height: 0;
+  flex: 1 0 260px;
+  flex-direction: column;
+  max-width: 360px;
+  padding: 12px 6px 6px 10px;
+  scroll-snap-align: start;
+}
+
+.lead-kanban .kanban-board > .no-data {
+  margin-inline: auto;
+}
+
+.lead-kanban .column-header {
+  position: static;
+  flex: none;
+  margin-right: 4px;
+}
+
+.lead-kanban .kanban-column-body {
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 4px 4px 0;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, currentColor 25%, transparent) transparent;
+}
+
+/* Lift effect without the scale, so hovered cards never get clipped by the column edge. */
+.lead-kanban .kanban-card:hover {
+  transform: translateY(-2px);
+}
+
+@media (max-width: 768px) {
+  .lead-kanban .kanban-board {
+    flex-direction: row;
+    gap: 12px;
+    height: calc(100dvh - var(--zc-header-height, 0px) - 230px);
+    min-height: 420px;
+    padding: 0 12px 12px;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: 12px;
+  }
+
+  /* One column per screen, swiped sideways. */
+  .lead-kanban .kanban-board > div:not(.spinner-container):not(.no-data) {
+    flex: 0 0 calc(100% - 28px);
+    min-width: 0;
+    max-width: none;
+  }
+}
+
+@media (max-width: 768px) {
+  /* Stacked toolbar: the desktop flex-basis would otherwise become a 420px-tall block. */
+  .lead-kanban .kanban-toolbar-left {
+    flex: none;
+    width: 100%;
+  }
+
+  .lead-kanban .kanban-toolbar-left .lead-search-field {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+
+  .lead-kanban .kanban-toolbar-right {
+    justify-content: space-between;
+  }
+}
+
+/* Colours for other Lead Status values from Salesforce (Qualified, custom values). */
+.lead-kanban .qualified { background: var(--zc-success-soft); border-color: var(--zc-success); }
+.lead-kanban .qualified .column-header { background: var(--zc-success-soft); color: var(--zc-success); }
+.lead-kanban .tone-1 { background: var(--zc-info-soft); border-color: var(--zc-info); }
+.lead-kanban .tone-1 .column-header { background: var(--zc-info-soft); color: var(--zc-info); }
+.lead-kanban .tone-2 { background: #f1f5f9; border-color: #64748b; }
+.lead-kanban .tone-2 .column-header { background: #f1f5f9; color: #475569; }
+.lead-kanban .tone-3 { background: #fdf2f8; border-color: #be185d; }
+.lead-kanban .tone-3 .column-header { background: #fdf2f8; color: #be185d; }
+.lead-kanban .tone-4 { background: #f0fdfa; border-color: #0f766e; }
+.lead-kanban .tone-4 .column-header { background: #f0fdfa; color: #0f766e; }

@@ -173,18 +173,3 @@
 		display: none;
 	}
 }
-
-/* "Edit profile" is a button; make it look like the link items around it. */
-button.profile-item {
-	width: 100%;
-	border: 0;
-	background: transparent;
-	font-family: inherit;
-	text-align: left;
-	cursor: pointer;
-}
-
-button.profile-item:disabled {
-	opacity: 0.5;
-	cursor: default;
-}

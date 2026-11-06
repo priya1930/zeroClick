@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, LogOut, Settings, UserRound, UserRoundPen } from "lucide-react";
+import { ChevronDown, LogOut, Settings, UserRound } from "lucide-react";
 import { Link } from "react-router";
 import { PROFILE_UPDATED_EVENT, profileOverride } from "../api/userDirectory";
 import { currentUserPhoto, loadCurrentUser } from "../api/userProfile";
-import EditProfileDialog from "./EditProfileDialog";
 import UserAvatar from "./UserAvatar";
 import "../styles/profileMenu.css";
 
@@ -30,7 +29,6 @@ function Avatar({ profile, size }: { profile: Profile | null; size: "small" | "l
 export default function ProfileMenu() {
 	const [profile, setProfile] = useState<Profile | null>(null);
 	const [open, setOpen] = useState(false);
-	const [editing, setEditing] = useState(false);
 	const containerRef = useRef<HTMLDivElement>(null);
 	const triggerRef = useRef<HTMLButtonElement>(null);
 
@@ -116,10 +114,6 @@ export default function ProfileMenu() {
 					<Link to="/profile" role="menuitem" className="profile-item" onClick={() => setOpen(false)}>
 						<UserRound size={18} aria-hidden="true" />My Profile
 					</Link>
-					<button type="button" role="menuitem" className="profile-item" disabled={!profile}
-						onClick={() => { setOpen(false); setEditing(true); }}>
-						<UserRoundPen size={18} aria-hidden="true" />Edit profile
-					</button>
 					<Link to="/settings" role="menuitem" className="profile-item" onClick={() => setOpen(false)}>
 						<Settings size={18} aria-hidden="true" />Settings
 					</Link>
@@ -130,10 +124,6 @@ export default function ProfileMenu() {
 				</div>
 			)}
 
-			{editing && profile && (
-				<EditProfileDialog userId={profile.id} name={profile.name} photoUrl={profile.photoUrl}
-					onClose={() => { setEditing(false); triggerRef.current?.focus(); }} />
-			)}
 		</div>
 	);
 }

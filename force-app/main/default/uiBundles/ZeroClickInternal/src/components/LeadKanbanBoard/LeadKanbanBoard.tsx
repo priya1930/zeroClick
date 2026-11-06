@@ -21,7 +21,19 @@ import { Toaster, toast } from '../ui/sonner';
 import './LeadKanbanBoard.css';
 
 const BATCH_SIZE = 10;
-const STATUS_ORDER = ['New', 'Contacted', 'Engaged', 'Unqualified'];
+type PicklistResponse = { values?: { label: string; value: string }[] };
+type ObjectInfoResponse = { defaultRecordTypeId?: string };
+
+/** Lead Status values in the org's picklist order (default record type). */
+async function loadLeadStatuses(): Promise<string[]> {
+  const info = await uiApiRequest<ObjectInfoResponse>('ui-api/object-info/Lead', 'GET');
+  if (!info.defaultRecordTypeId) return [];
+  const picklist = await uiApiRequest<PicklistResponse>(
+    `ui-api/object-info/Lead/picklist-values/${encodeURIComponent(info.defaultRecordTypeId)}/Status`,
+    'GET'
+  );
+  return (picklist.values ?? []).map(({ value }) => value).filter(Boolean);
+}
 
 const DATE_OPTIONS = [
   { label: 'All Time', value: '' },
@@ -48,6 +60,7 @@ const KANBAN_LEADS_QUERY = `
               Phone { value }
               Status { value }
               CreatedDate { value }
+              IsConverted { value }
               LeadScore__c @optional { value }
             }
           }
@@ -60,6 +73,7 @@ const KANBAN_LEADS_QUERY = `
 type GraphField<T> = { value?: T | null } | null | undefined;
 type KanbanLeadRecord = {
   Id: string;
+  IsConverted?: GraphField<boolean>;
   Name: GraphField<string>;
   Company: GraphField<string>;
   Email: GraphField<string>;
@@ -106,8 +120,9 @@ async function fetchKanbanLeads(): Promise<KanbanLead[]> {
       throw new Error('Salesforce returned no Lead query data.');
     }
 
+    // Converted leads cannot be edited, so they stay off the board (as on the Leads table).
     leads.push(
-      ...connection.edges.map(({ node }) => ({
+      ...connection.edges.filter(({ node }) => node.IsConverted?.value !== true).map(({ node }) => ({
         id: node.Id,
         name: node.Name?.value ?? '',
         company: node.Company?.value ?? '',
@@ -162,18 +177,35 @@ function matchesDateRange(createdDate: string, range: DateRange): boolean {
   }
 }
 
-function getColorClass(status: string): string {
+// Known statuses keep their colours; any other Salesforce status gets one from a small palette.
+const STATUS_TONES = ['tone-1', 'tone-2', 'tone-3', 'tone-4'];
+function getColorClass(status: string, index: number): string {
   switch (status.toLowerCase()) {
     case 'new': return 'new';
+    case 'open': return 'new';
     case 'contacted': return 'contacted';
     case 'engaged': return 'engaged';
     case 'unqualified': return 'unqualified';
-    default: return 'default';
+    case 'qualified': return 'qualified';
+    default: return STATUS_TONES[index % STATUS_TONES.length];
   }
 }
 
 export default function LeadKanbanBoard() {
   const [leads, setLeads] = useState<KanbanLead[]>([]);
+  // Lead Status picklist from Salesforce; decides the columns and their order.
+  const [picklistStatuses, setPicklistStatuses] = useState<string[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    loadLeadStatuses()
+      .then(values => { if (active) setPicklistStatuses(values); })
+      .catch(error => {
+        // Without the picklist the board still shows every status its leads use.
+        console.error('Unable to load Lead Status values:', error);
+      });
+    return () => { active = false; };
+  }, []);
   const [searchKey, setSearchKey] = useState('');
   const [selectedDateFilter, setSelectedDateFilter] = useState('');
   const [fromDate, setFromDate] = useState('');
@@ -222,18 +254,23 @@ export default function LeadKanbanBoard() {
       (!term || lead.name.toLowerCase().includes(term) || lead.company.toLowerCase().includes(term))
       && matchesDateRange(lead.createdDate, appliedRange)
     );
-    return STATUS_ORDER.flatMap(status => {
+    // Picklist order first, then any status leads have that the picklist no longer lists, so no
+    // lead is ever left off the board.
+    const extraStatuses = [...new Set(leads.map(lead => lead.status).filter(Boolean))]
+      .filter(status => !picklistStatuses.includes(status));
+    const statuses = [...picklistStatuses, ...extraStatuses];
+    return statuses.flatMap((status, index) => {
       const columnLeads = filtered.filter(lead => lead.status === status);
-      // Empty statuses stay hidden, except while dragging so they can take a drop
-      if (columnLeads.length === 0 && !draggingId) return [];
+      // Empty statuses stay hidden, except picklist values while dragging so they can take a drop
+      if (columnLeads.length === 0 && !(draggingId && picklistStatuses.includes(status))) return [];
       return [{
         status,
         leads: columnLeads,
         visibleLeads: columnLeads.slice(0, loadedCount),
-        colorClass: `${getColorClass(status)} fade-in`,
+        colorClass: `${getColorClass(status, index)} fade-in`,
       }];
     });
-  }, [leads, searchKey, appliedRange, loadedCount, draggingId]);
+  }, [leads, picklistStatuses, searchKey, appliedRange, loadedCount, draggingId]);
 
   // Leads shown on the board after search and date filters (for the toolbar count).
   const visibleLeadCount = columns.reduce((total, col) => total + col.leads.length, 0);
@@ -406,9 +443,10 @@ export default function LeadKanbanBoard() {
 
   /* -------------------- LAZY LOADING -------------------- */
 
-  function handleBoardScroll(event: UIEvent<HTMLDivElement>) {
-    const board = event.currentTarget;
-    if (board.scrollTop + board.clientHeight >= board.scrollHeight - 100) {
+  // Each column scrolls on its own; nearing the end of any column loads the next batch.
+  function handleColumnScroll(event: UIEvent<HTMLDivElement>) {
+    const list = event.currentTarget;
+    if (list.scrollTop + list.clientHeight >= list.scrollHeight - 100) {
       loadMoreForAllColumns();
     }
   }
@@ -549,7 +587,7 @@ export default function LeadKanbanBoard() {
       {/* kanban view */}
       <div className="page-wrapper">
         <div className="kanban-card-container">
-          <div className="kanban-board" onScroll={handleBoardScroll}>
+          <div className="kanban-board">
             {isInitialLoading ? (
               <div className="spinner-container">
                 <Spinner className="size-8" />
@@ -565,6 +603,7 @@ export default function LeadKanbanBoard() {
                 >
                   <h2 className="column-header">{col.status} ({col.leads.length})</h2>
 
+                  <div className="kanban-column-body" onScroll={handleColumnScroll}>
                   {draggingId && dragOverStatus === col.status
                     && !col.leads.some(lead => lead.id === draggingId) && (
                     <div className="drop-placeholder">Drop to move to {col.status}</div>
@@ -602,6 +641,12 @@ export default function LeadKanbanBoard() {
                       </div>
                     </div>
                   ))}
+                  {isScrollLoading && col.visibleLeads.length < col.leads.length && (
+                    <div className="scroll-spinner">
+                      <Spinner className="size-5" />
+                    </div>
+                  )}
+                  </div>
                 </div>
               ))
             ) : (
@@ -618,12 +663,6 @@ export default function LeadKanbanBoard() {
         </div>
       </div>
 
-      {/* Spinners */}
-      {isScrollLoading && (
-        <div className="scroll-spinner">
-          <Spinner className="size-6" />
-        </div>
-      )}
     </div>
   );
 }

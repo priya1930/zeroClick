@@ -31,6 +31,7 @@
 }
 
 .app-shell {
+	position: relative;
 	display: flex;
 	box-sizing: border-box;
 	height: calc(100vh - var(--zc-header-height));
@@ -58,9 +59,9 @@
 }
 
 .app-sidebar.is-collapsed {
-	flex-basis: 64px;
-	width: 64px;
-	padding-inline: 8px;
+	flex-basis: 76px;
+	width: 76px;
+	padding-inline: 6px;
 }
 
 .sidebar-header {
@@ -208,11 +209,60 @@
 	gap: 12px;
 }
 
+/* Collapsed: icon with its name underneath. */
 .is-collapsed .sidebar-link {
-	width: 40px;
-	min-height: 36px;
+	width: 64px;
+	min-height: 48px;
+	flex-direction: column;
 	justify-content: center;
-	padding: 0;
+	gap: 3px;
+	padding: 6px 2px;
+}
+
+.is-collapsed .sidebar-link-label {
+	max-width: 100%;
+	font-size: 10px;
+	font-weight: 500;
+	line-height: 1.15;
+	text-align: center;
+	overflow-wrap: anywhere;
+}
+
+.is-collapsed .sidebar-link.is-active .sidebar-link-label {
+	font-weight: 600;
+}
+
+/* Phones and tablets: the opened sidebar floats over the page. */
+.app-sidebar-spacer {
+	flex: 0 0 76px;
+}
+
+.app-sidebar.is-overlay {
+	position: absolute;
+	z-index: 60;
+	top: 0;
+	bottom: 0;
+	left: 0;
+	height: auto;
+	border-right: 1px solid var(--zc-border);
+	background: var(--zc-bg);
+	box-shadow: var(--zc-shadow-lg);
+	animation: zc-sidebar-in 200ms var(--zc-ease);
+}
+
+.app-sidebar-backdrop {
+	position: absolute;
+	z-index: 55;
+	inset: 0;
+	background: rgb(15 23 42 / 28%);
+	animation: zc-fade-in 160ms ease-out;
+}
+
+@keyframes zc-sidebar-in {
+	from {
+		transform: translateX(-12px);
+		opacity: 0.6;
+	}
 }
 
 /* ---------- Main content panel ---------- */
@@ -264,9 +314,13 @@
 	}
 
 	.app-sidebar.is-collapsed {
-		flex-basis: 60px;
-		width: 60px;
-		padding-inline: 6px;
+		flex-basis: 68px;
+		width: 68px;
+		padding-inline: 4px;
+	}
+
+	.app-sidebar-spacer {
+		flex-basis: 68px;
 	}
 
 	.app-main {
@@ -275,7 +329,7 @@
 	}
 
 	.is-collapsed .sidebar-link {
-		width: 42px;
+		width: 60px;
 	}
 }
 

@@ -1,0 +1,208 @@
+/* Role hierarchy tree (Profile → Organisation): role labels and names joined by connectors. */
+
+.org-chart {
+	--org-gap: 24px;
+	--org-line: 2px;
+	max-height: max(380px, calc(100vh - var(--zc-header-height, 0px) - 300px));
+	overflow: auto;
+	padding: 24px 20px 28px;
+	border: 1px solid var(--zc-border);
+	border-radius: var(--zc-radius-lg);
+	background-color: var(--zc-surface-muted);
+	background-image: radial-gradient(var(--zc-border) 1px, transparent 1px);
+	background-size: 18px 18px;
+	cursor: grab;
+	overscroll-behavior: contain;
+	-webkit-overflow-scrolling: touch;
+}
+
+.org-chart.is-dragging {
+	cursor: grabbing;
+	user-select: none;
+}
+
+/* ---------- Tree layout and connectors ---------- */
+
+.org-level {
+	position: relative;
+	display: flex;
+	justify-content: center;
+	margin: 0;
+	padding: var(--org-gap) 0 0;
+	list-style: none;
+}
+
+.org-level.is-root {
+	width: max-content;
+	min-width: 100%;
+	padding-top: 0;
+}
+
+/* Line down from the parent's names to the rail its child roles hang from. */
+.org-level:not(.is-root)::before {
+	position: absolute;
+	top: 0;
+	left: 50%;
+	height: var(--org-gap);
+	border-left: var(--org-line) solid var(--branch);
+	content: "";
+	transform: translateX(-50%);
+}
+
+.org-branch {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	padding: var(--org-gap) 12px 0;
+}
+
+.org-level.is-root > .org-branch {
+	padding-top: 0;
+}
+
+/* Each child draws its half of the rail plus its own drop, in its branch colour. */
+.org-level:not(.is-root) > .org-branch::before,
+.org-level:not(.is-root) > .org-branch::after {
+	position: absolute;
+	top: 0;
+	width: 50%;
+	height: var(--org-gap);
+	border-top: var(--org-line) solid var(--branch);
+	content: "";
+}
+
+.org-level:not(.is-root) > .org-branch::before {
+	right: 50%;
+}
+
+.org-level:not(.is-root) > .org-branch::after {
+	left: 50%;
+	margin-left: calc(var(--org-line) / -2);
+	border-left: var(--org-line) solid var(--branch);
+}
+
+.org-level:not(.is-root) > .org-branch:first-child::before {
+	border: 0;
+}
+
+.org-level:not(.is-root) > .org-branch:first-child::after {
+	border-radius: 12px 0 0 0;
+}
+
+.org-level:not(.is-root) > .org-branch:last-child::after {
+	border: 0;
+}
+
+.org-level:not(.is-root) > .org-branch:last-child::before {
+	margin-right: calc(var(--org-line) / -2);
+	border-right: var(--org-line) solid var(--branch);
+	border-radius: 0 12px 0 0;
+}
+
+.org-level:not(.is-root) > .org-branch:only-child::before {
+	border: 0;
+}
+
+.org-level:not(.is-root) > .org-branch:only-child::after {
+	border-top: 0;
+	border-radius: 0;
+}
+
+/* ---------- One role: its label, then the names of the people in it ---------- */
+
+.org-node {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+}
+
+.org-role {
+	max-width: 220px;
+	overflow: hidden;
+	padding: 6px 14px;
+	border-radius: 6px;
+	background: var(--branch);
+	color: #fff;
+	font-size: 12px;
+	font-weight: 600;
+	letter-spacing: 0.01em;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	box-shadow: 0 2px 6px color-mix(in srgb, var(--branch) 30%, transparent);
+}
+
+.org-role.is-yours {
+	box-shadow: 0 0 0 3px var(--zc-surface), 0 0 0 5px var(--branch);
+}
+
+.org-team {
+	position: relative;
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 10px;
+	max-width: 520px;
+	margin-top: 18px;
+}
+
+.org-team::before {
+	position: absolute;
+	top: -18px;
+	left: 50%;
+	height: 18px;
+	border-left: var(--org-line) solid var(--branch);
+	content: "";
+	transform: translateX(-50%);
+}
+
+/* Several people share a role: group their names in a light box in the branch colour. */
+.org-team.is-group {
+	padding: 10px;
+	border: 1.5px dashed color-mix(in srgb, var(--branch) 45%, transparent);
+	border-radius: 12px;
+	background: color-mix(in srgb, var(--branch) 5%, transparent);
+}
+
+.org-card {
+	max-width: 180px;
+	overflow: hidden;
+	padding: 9px 16px;
+	border: 1px solid var(--zc-border);
+	border-radius: 8px;
+	background: var(--zc-surface);
+	color: var(--zc-text);
+	font-size: 13px;
+	font-weight: 600;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	box-shadow: 0 1px 2px rgb(15 23 42 / 4%), 0 4px 12px -6px rgb(15 23 42 / 14%);
+}
+
+.org-card.is-you {
+	border-color: var(--zc-accent-border);
+	box-shadow: 0 0 0 3px var(--zc-accent-ring);
+}
+
+@media (max-width: 640px) {
+	.org-chart {
+		--org-gap: 20px;
+		padding: 18px 12px 22px;
+		cursor: auto;
+	}
+
+	.org-branch {
+		padding-left: 8px;
+		padding-right: 8px;
+	}
+
+	.org-card {
+		max-width: 140px;
+		padding: 8px 12px;
+		font-size: 12.5px;
+	}
+}
+
+.org-heading {
+	margin-bottom: 14px;
+}

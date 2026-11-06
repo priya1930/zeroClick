@@ -13,7 +13,11 @@ import { Link, useLocation } from "react-router";
 
 type SidebarProps = {
 	collapsed: boolean;
+	/** Small screens: the open sidebar floats over the page instead of pushing it aside. */
+	overlay?: boolean;
 	onToggle: () => void;
+	/** Called when a page link is chosen. */
+	onNavigate?: () => void;
 };
 
 type NavigationItem = { label: string; path: string; icon: LucideIcon };
@@ -37,11 +41,11 @@ const navigationGroups: { label: string; items: NavigationItem[] }[] = [
 	},
 ];
 
-export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
+export default function Sidebar({ collapsed, overlay = false, onToggle, onNavigate }: SidebarProps) {
 	const location = useLocation();
 
 	return (
-		<aside className={`app-sidebar${collapsed ? " is-collapsed" : ""}`}>
+		<aside className={`app-sidebar${collapsed ? " is-collapsed" : ""}${overlay ? " is-overlay" : ""}`}>
 			<div className="sidebar-header">
 				<Link to="/" className="sidebar-brand" aria-label="ZeroClick home">
 					<span className="sidebar-brand-mark" aria-hidden="true">
@@ -73,10 +77,11 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
 									to={path}
 									className={`sidebar-link${active ? " is-active" : ""}`}
 									aria-current={active ? "page" : undefined}
-									title={collapsed ? label : undefined}
+									onClick={onNavigate}
 								>
 									<Icon className="sidebar-link-icon" size={16} aria-hidden="true" />
-									{!collapsed && <span>{label}</span>}
+									{/* Collapsed, the name sits under the icon. */}
+									<span className="sidebar-link-label">{label}</span>
 								</Link>
 							);
 						})}
