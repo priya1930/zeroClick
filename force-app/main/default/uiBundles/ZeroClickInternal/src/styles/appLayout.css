@@ -44,224 +44,264 @@
 	font-size: 13px;
 }
 
-/* ---------- Sidebar ---------- */
+/* ---------- Sidebar: logo + curved icon rail in the theme colour ---------- */
 
 .app-sidebar {
+	/* Everything follows the theme colour chosen in Settings → Appearance. */
+	--rail-top: color-mix(in srgb, var(--zc-accent) 80%, #ffffff);
+	--rail-mid: var(--zc-accent);
+	--rail-bottom: color-mix(in srgb, var(--zc-accent) 86%, #0b1220);
+	--rail-width: 62px;
+	--rail-curve: 34px;
+	--rail-item: 46px;
 	position: relative;
+	z-index: 20;
 	display: flex;
-	flex: 0 0 216px;
+	flex: 0 0 86px;
 	flex-direction: column;
-	width: 216px;
-	height: 100%;
+	align-items: flex-start;
+	box-sizing: border-box;
+	width: 86px;
 	min-height: 0;
-	padding: 4px 10px 2px;
-	transition: width 220ms cubic-bezier(0.2, 0.8, 0.2, 1), flex-basis 220ms cubic-bezier(0.2, 0.8, 0.2, 1), padding 220ms ease;
+	padding: 6px 0 0;
 }
 
-.app-sidebar.is-collapsed {
-	flex-basis: 76px;
-	width: 76px;
-	padding-inline: 6px;
-}
-
-.sidebar-header {
-	display: flex;
-	min-height: 44px;
-	align-items: center;
-	justify-content: space-between;
-	gap: 8px;
-	padding: 4px 2px 4px 6px;
-}
-
-.is-collapsed .sidebar-header {
-	flex-direction: column;
-	justify-content: center;
-	gap: 10px;
-	padding: 4px 0;
-}
-
+/* Logo, above the rail */
 .sidebar-brand {
-	display: flex;
-	min-width: 0;
-	align-items: center;
-	gap: 10px;
-	color: var(--zc-text);
+	position: relative;
+	display: grid;
+	flex: none;
+	width: var(--rail-width);
+	place-items: center;
+	border-radius: 12px;
 	text-decoration: none;
 }
 
 .sidebar-brand-mark {
-	display: grid;
-	width: 26px;
-	height: 26px;
-	flex: 0 0 26px;
-	place-items: center;
-	border-radius: 8px;
-	background: var(--zc-accent);
+	display: flex;
+	width: 40px;
+	height: 40px;
+	align-items: center;
+	justify-content: center;
+	border-radius: 12px;
+	background: linear-gradient(145deg, var(--rail-top), var(--rail-bottom));
 	color: var(--zc-accent-contrast);
-	font-size: 14px;
+	font-size: 19px;
 	font-weight: 800;
-	box-shadow: var(--zc-shadow-sm);
-	transition: background-color 200ms ease;
+	line-height: 1;
+	letter-spacing: -0.03em;
+	box-shadow: 0 8px 18px -8px color-mix(in srgb, var(--zc-accent) 70%, transparent);
 }
 
-.sidebar-brand-name {
-	overflow: hidden;
-	font-size: 15px;
-	font-weight: 700;
-	letter-spacing: -0.02em;
-	white-space: nowrap;
+.sidebar-brand-mark span {
+	opacity: 0.7;
 }
 
-.sidebar-toggle {
-	display: grid;
-	width: 26px;
-	height: 26px;
-	flex: 0 0 26px;
-	place-items: center;
-	border: 1px solid var(--zc-border-strong);
-	border-radius: var(--zc-radius-sm);
-	background: var(--zc-surface);
-	color: var(--zc-text-muted);
-	cursor: pointer;
-	transition: color 140ms ease, border-color 140ms ease;
+/* The rail: a tab coming out of the left edge of the screen. Its right side is rounded, and the
+   two pseudo-elements add the concave curves where it joins the edge above and below. */
+.sidebar-rail {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	box-sizing: border-box;
+	width: var(--rail-width);
+	flex: none;
+	margin-block: auto;
+	padding: 22px 0 20px;
+	border-radius: 0 var(--rail-curve) var(--rail-curve) 0;
+	background: linear-gradient(180deg, var(--rail-top) 0%, var(--rail-mid) 45%, var(--rail-bottom) 100%);
+	box-shadow: 10px 0 30px -18px color-mix(in srgb, var(--zc-accent) 80%, transparent);
+	color: var(--zc-accent-contrast);
 }
 
-.sidebar-toggle:hover,
-.sidebar-toggle:focus-visible {
-	border-color: var(--zc-accent-border);
-	color: var(--zc-accent);
-	outline: none;
+.sidebar-rail::before,
+.sidebar-rail::after {
+	position: absolute;
+	left: 0;
+	width: var(--rail-curve);
+	height: var(--rail-curve);
+	content: "";
+	pointer-events: none;
+}
+
+.sidebar-rail::before {
+	bottom: 100%;
+	background: radial-gradient(circle at 100% 0, transparent calc(var(--rail-curve) - 0.5px), var(--rail-top) var(--rail-curve));
+}
+
+.sidebar-rail::after {
+	top: 100%;
+	background: radial-gradient(circle at 100% 100%, transparent calc(var(--rail-curve) - 0.5px), var(--rail-bottom) var(--rail-curve));
 }
 
 .sidebar-nav {
 	display: flex;
-	flex: 1;
 	flex-direction: column;
-	gap: 14px;
-	overflow-y: auto;
-	padding: 14px 0;
-	scrollbar-width: none;
-}
-
-.sidebar-group {
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
-}
-
-.sidebar-group-label {
-	margin: 0 0 4px;
-	padding: 0 8px;
-	color: var(--zc-text-subtle);
-	font-size: 10px;
-	font-weight: 600;
-	letter-spacing: 0.07em;
-	text-transform: uppercase;
-}
-
-.is-collapsed .sidebar-group + .sidebar-group {
-	padding-top: 14px;
-	border-top: 1px solid var(--zc-border);
+	align-items: center;
+	gap: 10px;
+	min-height: 0;
 }
 
 .sidebar-link {
-	display: flex;
-	min-height: 32px;
-	align-items: center;
-	gap: 9px;
-	padding: 0 8px;
-	border-radius: var(--zc-radius);
-	color: var(--zc-text-muted);
-	font-size: 13px;
-	font-weight: 500;
+	position: relative;
+	display: grid;
+	width: var(--rail-item);
+	height: var(--rail-item);
+	flex: none;
+	place-items: center;
+	border-radius: 14px;
+	color: color-mix(in srgb, var(--zc-accent-contrast) 88%, transparent);
 	text-decoration: none;
-	transition: background-color 160ms ease, color 160ms ease, box-shadow 160ms ease;
+	transition: background-color 160ms ease, color 160ms ease, box-shadow 160ms ease, transform 160ms var(--zc-ease);
 }
 
 .sidebar-link:hover {
-	background: rgb(15 23 42 / 4%);
-	color: var(--zc-text);
+	background: color-mix(in srgb, var(--zc-accent-contrast) 18%, transparent);
+	color: var(--zc-accent-contrast);
 }
 
-.sidebar-link:focus-visible {
-	outline: 2px solid var(--zc-accent-border);
-	outline-offset: 1px;
-}
-
+/* Current page: white tile with the icon in the theme colour */
 .sidebar-link.is-active {
-	background: var(--zc-surface);
-	color: var(--zc-text);
-	font-weight: 600;
-	box-shadow: var(--zc-shadow);
+	background: #ffffff;
+	color: var(--zc-accent);
+	box-shadow: 0 10px 20px -10px rgb(15 23 42 / 50%);
 }
 
-.sidebar-link.is-active .sidebar-link-icon {
-	color: var(--zc-accent);
+.sidebar-link:active {
+	transform: scale(0.96);
 }
 
 .sidebar-link-icon {
-	flex: 0 0 16px;
-	transition: color 160ms ease;
+	flex: none;
 }
 
-.is-collapsed .sidebar-nav {
-	align-items: center;
-	gap: 12px;
+.sidebar-link:focus-visible,
+.sidebar-avatar:focus-visible {
+	outline: 2px solid #ffffff;
+	outline-offset: 2px;
 }
 
-/* Collapsed: icon with its name underneath. */
-.is-collapsed .sidebar-link {
-	width: 64px;
-	min-height: 48px;
-	flex-direction: column;
-	justify-content: center;
-	gap: 3px;
-	padding: 6px 2px;
+.sidebar-brand:focus-visible {
+	outline: 2px solid var(--zc-accent);
+	outline-offset: 2px;
 }
 
-.is-collapsed .sidebar-link-label {
-	max-width: 100%;
-	font-size: 10px;
+/* Signed-in user's avatar at the bottom of the rail */
+.sidebar-avatar {
+	position: relative;
+	display: grid;
+	flex: none;
+	margin-top: 16px;
+	place-items: center;
+	border-radius: 50%;
+	text-decoration: none;
+}
+
+.sidebar-avatar-image {
+	display: grid;
+	width: 42px;
+	height: 42px;
+	box-sizing: border-box;
+	place-items: center;
+	border: 2px solid rgb(255 255 255 / 85%);
+	border-radius: 50%;
+	background: var(--rail-top);
+	color: var(--zc-accent-contrast);
+	font-size: 12px;
+	font-weight: 700;
+	letter-spacing: 0.02em;
+	object-fit: cover;
+	box-shadow: 0 0 0 4px rgb(255 255 255 / 16%);
+	transition: box-shadow 160ms ease;
+}
+
+.sidebar-avatar:hover .sidebar-avatar-image,
+.sidebar-avatar.is-active .sidebar-avatar-image {
+	box-shadow: 0 0 0 4px rgb(255 255 255 / 32%);
+}
+
+/* Page names: small dark tooltip to the right of each icon (hover and keyboard focus). */
+.app-sidebar [data-tooltip]::after {
+	position: absolute;
+	z-index: 30;
+	top: 50%;
+	left: calc(100% + 12px);
+	padding: 4px 8px;
+	border-radius: 6px;
+	background: #1e1b2e;
+	color: #ffffff;
+	content: attr(data-tooltip);
+	font-size: 11.5px;
 	font-weight: 500;
-	line-height: 1.15;
-	text-align: center;
-	overflow-wrap: anywhere;
+	line-height: 1.3;
+	white-space: nowrap;
+	box-shadow: 0 6px 16px -6px rgb(15 23 42 / 45%);
+	opacity: 0;
+	pointer-events: none;
+	transform: translate(-4px, -50%);
+	transition: opacity 140ms ease, transform 140ms var(--zc-ease);
 }
 
-.is-collapsed .sidebar-link.is-active .sidebar-link-label {
-	font-weight: 600;
+.app-sidebar [data-tooltip]:hover::after,
+.app-sidebar [data-tooltip]:focus-visible::after {
+	opacity: 1;
+	transform: translate(0, -50%);
 }
 
-/* Phones and tablets: the opened sidebar floats over the page. */
-.app-sidebar-spacer {
-	flex: 0 0 76px;
+@media (hover: none) {
+	.app-sidebar [data-tooltip]::after {
+		display: none;
+	}
 }
 
-.app-sidebar.is-overlay {
-	position: absolute;
-	z-index: 60;
-	top: 0;
-	bottom: 0;
-	left: 0;
-	height: auto;
-	border-right: 1px solid var(--zc-border);
-	background: var(--zc-bg);
-	box-shadow: var(--zc-shadow-lg);
-	animation: zc-sidebar-in 200ms var(--zc-ease);
+/* Short windows: tighten the rail so every icon still fits. */
+@media (max-height: 600px) {
+	.app-sidebar {
+		--rail-item: 34px;
+		--rail-curve: 20px;
+	}
+
+	.sidebar-rail {
+		padding-block: 10px;
+	}
+
+	.sidebar-nav {
+		gap: 2px;
+	}
+
+	.sidebar-avatar {
+		margin-top: 8px;
+	}
 }
 
-.app-sidebar-backdrop {
-	position: absolute;
-	z-index: 55;
-	inset: 0;
-	background: rgb(15 23 42 / 28%);
-	animation: zc-fade-in 160ms ease-out;
-}
+/* Very short windows: the logo steps aside so the whole rail still fits. */
+@media (max-height: 420px) {
+	.app-sidebar {
+		--rail-item: 30px;
+		--rail-curve: 14px;
+	}
 
-@keyframes zc-sidebar-in {
-	from {
-		transform: translateX(-12px);
-		opacity: 0.6;
+	.sidebar-brand {
+		display: none;
+	}
+
+	.sidebar-rail {
+		padding-block: 6px;
+	}
+
+	.sidebar-nav {
+		gap: 0;
+	}
+
+	.sidebar-avatar {
+		margin-top: 4px;
+	}
+
+	.sidebar-avatar-image {
+		width: 30px;
+		height: 30px;
+		font-size: 10.5px;
 	}
 }
 
@@ -303,39 +343,34 @@
 }
 
 @media (max-width: 640px) {
+	/* Phones: a slimmer column and rail. */
+	.app-sidebar {
+		--rail-width: 52px;
+		--rail-item: 38px;
+		--rail-curve: 24px;
+		flex-basis: 64px;
+		width: 64px;
+	}
+
+	.sidebar-avatar-image {
+		width: 36px;
+		height: 36px;
+		font-size: 11px;
+	}
+
 	.app-shell {
 		padding: 0;
-	}
-
-	.app-sidebar {
-		flex-basis: 200px;
-		width: 200px;
-		padding-inline: 8px;
-	}
-
-	.app-sidebar.is-collapsed {
-		flex-basis: 68px;
-		width: 68px;
-		padding-inline: 4px;
-	}
-
-	.app-sidebar-spacer {
-		flex-basis: 68px;
 	}
 
 	.app-main {
 		border-width: 0 0 0 1px;
 		border-radius: 0;
 	}
-
-	.is-collapsed .sidebar-link {
-		width: 60px;
-	}
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.app-sidebar,
 	.sidebar-link,
+	.app-sidebar [data-tooltip]::after,
 	.theme-swatch-dot {
 		transition: none;
 	}

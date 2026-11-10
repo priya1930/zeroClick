@@ -1,93 +1,102 @@
+import { useEffect, useState } from "react";
 import {
 	Columns3,
-	PanelLeftClose,
-	PanelLeftOpen,
+	LayoutGrid,
 	StickyNote,
 	Upload,
 	UserRound,
-	UsersRound,
 	Zap,
 	type LucideIcon,
 } from "lucide-react";
 import { Link, useLocation } from "react-router";
-
-type SidebarProps = {
-	collapsed: boolean;
-	/** Small screens: the open sidebar floats over the page instead of pushing it aside. */
-	overlay?: boolean;
-	onToggle: () => void;
-	/** Called when a page link is chosen. */
-	onNavigate?: () => void;
-};
+import { PROFILE_UPDATED_EVENT, profileOverride } from "../api/userDirectory";
+import { currentUserPhoto, loadCurrentUser } from "../api/userProfile";
+import UserAvatar from "./UserAvatar";
 
 type NavigationItem = { label: string; path: string; icon: LucideIcon };
 
-const navigationGroups: { label: string; items: NavigationItem[] }[] = [
-	{
-		label: "Sales",
-		items: [
-			{ label: "Leads", path: "/", icon: UsersRound },
-			{ label: "Kanban View", path: "/kanban", icon: Columns3 },
-			{ label: "Sticky Notes", path: "/sticky-notes", icon: StickyNote },
-			{ label: "CSV Upload", path: "/csv-upload", icon: Upload },
-		],
-	},
-	{
-		label: "Workspace",
-		items: [
-			{ label: "Profile", path: "/profile", icon: UserRound },
-			{ label: "Integrations", path: "/integrations", icon: Zap },
-		],
-	},
+const navigationItems: NavigationItem[] = [
+	{ label: "Leads", path: "/", icon: LayoutGrid },
+	{ label: "Kanban View", path: "/kanban", icon: Columns3 },
+	{ label: "Sticky Notes", path: "/sticky-notes", icon: StickyNote },
+	{ label: "CSV Upload", path: "/csv-upload", icon: Upload },
+	{ label: "Profile", path: "/profile", icon: UserRound },
+	{ label: "Integrations", path: "/integrations", icon: Zap },
 ];
 
-export default function Sidebar({ collapsed, overlay = false, onToggle, onNavigate }: SidebarProps) {
+type CurrentUser = { id: string; name: string; photoUrl: string };
+
+/** The signed-in user's name and Salesforce photo for the avatar at the bottom of the rail. */
+function useCurrentUser(): CurrentUser | null {
+	const [user, setUser] = useState<CurrentUser | null>(null);
+	useEffect(() => {
+		let active = true;
+		function load() {
+			loadCurrentUser()
+				.then((me) => {
+					if (!active) return;
+					// A just-saved photo shows straight away, before Salesforce has processed it.
+					const saved = profileOverride(me.id);
+					const photoUrl = saved?.photoUrl === undefined ? currentUserPhoto(me) : saved.photoUrl ?? "";
+					setUser({ id: me.id, name: saved?.name || me.name || "", photoUrl });
+				})
+				.catch(() => {
+					// The avatar falls back to initials.
+				});
+		}
+		load();
+		window.addEventListener(PROFILE_UPDATED_EVENT, load);
+		return () => {
+			active = false;
+			window.removeEventListener(PROFILE_UPDATED_EVENT, load);
+		};
+	}, []);
+	return user;
+}
+
+/**
+ * Logo on top, then a violet rail running to the bottom of the screen: one icon per page (names
+ * show as tooltips), the current page as a white tile, and the signed-in user's avatar last.
+ */
+export default function Sidebar() {
 	const location = useLocation();
+	const user = useCurrentUser();
+	const profileActive = location.pathname === "/profile";
 
 	return (
-		<aside className={`app-sidebar${collapsed ? " is-collapsed" : ""}${overlay ? " is-overlay" : ""}`}>
-			<div className="sidebar-header">
-				<Link to="/" className="sidebar-brand" aria-label="ZeroClick home">
-					<span className="sidebar-brand-mark" aria-hidden="true">
-						Z
-					</span>
-					{!collapsed && <span className="sidebar-brand-name">ZeroClick</span>}
-				</Link>
-				<button
-					type="button"
-					className="sidebar-toggle"
-					onClick={onToggle}
-					aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-					aria-expanded={!collapsed}
+		<aside className="app-sidebar" aria-label="Main navigation">
+			<Link to="/" className="sidebar-brand" aria-label="ZeroClick home">
+				<span className="sidebar-brand-mark" aria-hidden="true">Z<span>.</span></span>
+			</Link>
+
+			<div className="sidebar-rail">
+				<nav className="sidebar-nav">
+					{navigationItems.map(({ label, path, icon: Icon }) => {
+						const active = location.pathname === path;
+						return (
+							<Link
+								key={path}
+								to={path}
+								className={`sidebar-link${active ? " is-active" : ""}`}
+								aria-current={active ? "page" : undefined}
+								aria-label={label}
+								data-tooltip={label}
+							>
+								<Icon className="sidebar-link-icon" size={20} strokeWidth={1.9} aria-hidden="true" />
+							</Link>
+						);
+					})}
+				</nav>
+
+				<Link
+					to="/profile"
+					className={`sidebar-avatar${profileActive ? " is-active" : ""}`}
+					aria-label={user?.name ? `Profile: ${user.name}` : "Profile"}
+					data-tooltip={user?.name || "Profile"}
 				>
-					{collapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
-				</button>
+					<UserAvatar name={user?.name} photoUrl={user?.photoUrl} className="sidebar-avatar-image" />
+				</Link>
 			</div>
-
-			<nav className="sidebar-nav" aria-label="Main navigation">
-				{navigationGroups.map((group) => (
-					<div key={group.label} className="sidebar-group">
-						{!collapsed && <p className="sidebar-group-label">{group.label}</p>}
-						{group.items.map(({ label, path, icon: Icon }) => {
-							const active = location.pathname === path;
-
-							return (
-								<Link
-									key={path}
-									to={path}
-									className={`sidebar-link${active ? " is-active" : ""}`}
-									aria-current={active ? "page" : undefined}
-									onClick={onNavigate}
-								>
-									<Icon className="sidebar-link-icon" size={16} aria-hidden="true" />
-									{/* Collapsed, the name sits under the icon. */}
-									<span className="sidebar-link-label">{label}</span>
-								</Link>
-							);
-						})}
-					</div>
-				))}
-			</nav>
 		</aside>
 	);
 }
