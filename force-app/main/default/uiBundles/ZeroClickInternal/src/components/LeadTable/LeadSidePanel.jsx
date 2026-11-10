@@ -1,10 +1,11 @@
 /**
  * Side panel for the lead table, ported from the LWC dataTable sliders
- * (companyInformation and zeroClickLeadScoreSlider). It docks to the right edge
+ * (companyInformation and zeroClickLeadScoreSlider). It floats over the right edge
  * and shows either company information or the lead's AI insights.
  */
 import { useEffect, useRef, useState } from "react";
-import { Clock, ExternalLink, Globe, ListChecks, Sparkles, Target, X } from "lucide-react";
+import { createPortal } from "react-dom";
+import { Building2, Clock, ExternalLink, Globe, ListChecks, MapPin, Sparkles, Target, X } from "lucide-react";
 import { executeGraphQL } from "../../api/graphqlClient";
 import { Skeleton } from "../ui/skeleton";
 
@@ -107,7 +108,7 @@ function splitMultiValue(value) {
   return value.split(";").map((item) => item.trim()).filter(Boolean);
 }
 
-function websiteHref(website) {
+export function websiteHref(website) {
   return /^https?:\/\//i.test(website) ? website : `https://${website}`;
 }
 
@@ -278,9 +279,17 @@ function CompanyInformation({ details, lead }) {
         </span>
         <div>
           <h3>{name || "Unknown company"}</h3>
-          {address && <p className="lead-panel-location">{address}</p>}
+          {address && <p className="lead-panel-location"><MapPin size={12} aria-hidden="true" />{address}</p>}
         </div>
       </div>
+
+      {(industry || employees || revenue) && (
+        <div className="lead-panel-stats">
+          {industry && <div><span>Industry</span><strong>{industry}</strong></div>}
+          {employees && <div><span>Employees</span><strong>{Number(employees).toLocaleString()}</strong></div>}
+          {revenue && <div><span>Revenue</span><strong>{revenue}</strong></div>}
+        </div>
+      )}
 
       {description && (
         <section>
@@ -433,7 +442,9 @@ function OpenPanel({ panel, scoreKey, onClose }) {
     <>
       <header className="lead-panel-header">
         <h2 id="lead-side-panel-title">
-          {!isCompany && <Sparkles size={16} aria-hidden="true" />}
+          <span className="lead-panel-title-icon" aria-hidden="true">
+            {isCompany ? <Building2 size={15} /> : <Sparkles size={15} />}
+          </span>
           {isCompany ? "Company Information" : "AI Insights"}
         </h2>
         <div className="lead-panel-header-actions">
@@ -462,7 +473,7 @@ function OpenPanel({ panel, scoreKey, onClose }) {
             </a>
           )}
           <button type="button" className="lead-panel-close" onClick={onClose} aria-label="Close panel">
-            <X size={20} aria-hidden="true" />
+            <X size={17} aria-hidden="true" />
           </button>
         </div>
       </header>
@@ -509,14 +520,16 @@ export default function LeadSidePanel({ panel, scoreKey, onClose }) {
 
   if (!panel) return null;
 
-  return (
+  // Rendered on <body> so nothing on the page can stack above it.
+  return createPortal(
     <aside
       ref={panelRef}
       id="lead-side-panel"
-      className="lead-side-panel"
+      className={`lead-side-panel is-${panel.type}`}
       aria-labelledby="lead-side-panel-title"
     >
       <OpenPanel key={`${panel.type}-${panel.lead.Id}`} panel={panel} scoreKey={scoreKey} onClose={onClose} />
-    </aside>
+    </aside>,
+    document.body
   );
 }

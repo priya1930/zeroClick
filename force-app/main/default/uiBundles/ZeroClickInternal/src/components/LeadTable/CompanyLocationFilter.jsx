@@ -43,6 +43,11 @@ function CountryPicker({ id, options, value, disabled, placeholder, onSelect }) 
     listRef.current?.children[activeIndex]?.scrollIntoView({ block: "nearest" });
   }, [activeIndex, open]);
 
+  // The list opens inline, so bring all of it into view inside the filter card.
+  useEffect(() => {
+    if (open) listRef.current?.parentElement?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [open]);
+
   function openPicker() {
     setQuery("");
     setActiveIndex(Math.max(0, items.findIndex(({ code }) => code === value)));

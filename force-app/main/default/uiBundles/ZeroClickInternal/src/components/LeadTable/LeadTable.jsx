@@ -1,16 +1,20 @@
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowDown, ArrowUp, CheckCircle2, ChevronsUpDown, Inbox, LoaderCircle, Search } from "lucide-react";
 import State from "country-state-city/lib/state";
 import { executeGraphQL } from "../../api/graphqlClient";
 import { readLeadColumns } from "../../api/leadColumns";
 import LeadFilters, { matchesRegion } from "./LeadFilters";
 import LeadActions from "./LeadActions";
 import CountryFlag from "./CountryFlag";
-import LeadSidePanel, { CompanyPanelTrigger, LeadScorePanelTrigger } from "./LeadSidePanel";
+import LeadSidePanel, { CompanyPanelTrigger, LeadScorePanelTrigger, websiteHref } from "./LeadSidePanel";
 import { getCountryCode, matchesContinent } from "./locationUtils";
 import "./LeadTable.css";
 
-const PAGE_SIZE = 10;
+// Rows rendered at first and added each time the user scrolls near the end of the table.
+const RENDER_BATCH = 30;
+// Start rendering the next batch this far before the last row scrolls into view.
+const LOAD_AHEAD_PX = 320;
 const FILTER_FIELDS = [
   "Industry",
   "Funding_Stage__c",
@@ -157,6 +161,12 @@ export function matchesFilters(lead, filters) {
   return true;
 }
 
+function initials(name) {
+  const parts = String(name ?? "").trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return "?";
+  return (parts[0][0] + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
+}
+
 function hasActiveFilters(filters) {
   return Boolean(filters && (
     filters.categories.length ||
@@ -180,8 +190,12 @@ export default function LeadTable() {
   const [filters, setFilters] = useState(null);
   const [sortKey, setSortKey] = useState("Name");
   const [sortDirection, setSortDirection] = useState("asc");
-  const [page, setPage] = useState(1);
+  const [renderCount, setRenderCount] = useState(RENDER_BATCH);
   const [loading, setLoading] = useState(true);
+  // True while later Salesforce pages are still arriving after the first one is shown.
+  const [loadingMore, setLoadingMore] = useState(false);
+  const scrollRef = useRef(null);
+  const sentinelRef = useRef(null);
   const [error, setError] = useState("");
   const [selectedIds, setSelectedIds] = useState([]);
   const [refreshVersion, setRefreshVersion] = useState(0);
@@ -193,6 +207,7 @@ export default function LeadTable() {
 
     async function loadLeads() {
       setLoading(true);
+      setLoadingMore(false);
       setError("");
 
       try {
@@ -200,7 +215,9 @@ export default function LeadTable() {
         setColumns(currentColumns);
         const query = buildLeadsQuery(currentColumns);
 
-        const allLeads = [];
+        // Keyed by Id so a record returned twice (e.g. edited while paging) is never duplicated.
+        const leadsById = new Map();
+        let firstPage = true;
         const queryColumns = [...new Set([
           ...currentColumns.map(({ key }) => key),
           ...FILTER_FIELDS,
@@ -223,9 +240,10 @@ export default function LeadTable() {
             );
           }
 
-          allLeads.push(
-            ...connection.edges.map(({ node }) => mapLead(node, queryColumns))
-          );
+          connection.edges.forEach(({ node }) => {
+            const lead = mapLead(node, queryColumns);
+            leadsById.set(lead.Id, lead);
+          });
 
           hasNextPage = connection.pageInfo.hasNextPage;
           after = connection.pageInfo.endCursor;
@@ -235,10 +253,15 @@ export default function LeadTable() {
               "Salesforce pagination returned no cursor."
             );
           }
-        }
 
-        if (!cancelled) {
-          setLeads(allLeads);
+          if (cancelled) return;
+          // Show the table as soon as the first page arrives; later pages stream in behind it.
+          setLeads([...leadsById.values()]);
+          if (firstPage) {
+            firstPage = false;
+            setLoading(false);
+            setLoadingMore(hasNextPage);
+          }
         }
       } catch (err) {
         if (!cancelled) {
@@ -251,6 +274,7 @@ export default function LeadTable() {
       } finally {
         if (!cancelled) {
           setLoading(false);
+          setLoadingMore(false);
         }
       }
     }
@@ -286,21 +310,34 @@ export default function LeadTable() {
     });
   }, [leads, columns, search, filters, sortKey, sortDirection]);
 
-  const totalPages = Math.max(
-    1,
-    Math.ceil(filteredLeads.length / PAGE_SIZE)
-  );
+  const visibleLeads = filteredLeads.slice(0, renderCount);
+  const hasMoreRows = renderCount < filteredLeads.length;
 
-  const currentPage = Math.min(page, totalPages);
+  // A new search, filter or sort starts again from the top with one batch of rows.
+  function resetScroll() {
+    setRenderCount(RENDER_BATCH);
+    scrollRef.current?.scrollTo({ top: 0 });
+  }
 
-  const visibleLeads = filteredLeads.slice(
-    (currentPage - 1) * PAGE_SIZE,
-    currentPage * PAGE_SIZE
-  );
+  // Render the next batch when the sentinel row nears the bottom of the table's scroll area.
+  useEffect(() => {
+    const wrapper = scrollRef.current;
+    const sentinel = sentinelRef.current;
+    if (!wrapper || !sentinel || !hasMoreRows) return undefined;
+    // The table scrolls inside its card on larger screens; on phones the page itself scrolls.
+    const root = getComputedStyle(wrapper).maxHeight === "none" ? null : wrapper;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        setRenderCount((count) => Math.min(count + RENDER_BATCH, filteredLeads.length));
+      }
+    }, { root, rootMargin: `0px 0px ${LOAD_AHEAD_PX}px 0px` });
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [hasMoreRows, filteredLeads.length, renderCount, loading]);
 
   function handleSearch(value) {
     setSearch(value);
-    setPage(1);
+    resetScroll();
   }
 
   function handleSort(key) {
@@ -313,7 +350,7 @@ export default function LeadTable() {
       setSortDirection("asc");
     }
 
-    setPage(1);
+    resetScroll();
   }
 
   function handleSelectLead(leadId, selected) {
@@ -345,23 +382,26 @@ export default function LeadTable() {
       <div className="lead-heading">
         <div>
           <h1>Leads</h1>
-          <p>View and manage your Salesforce lead records.</p>
         </div>
 
         {/* <span className="lead-count">
-          {loading ? "Loading..." : `${filteredLeads.length} leads`}
+          {loading ? "Loading…" : `${filteredLeads.length.toLocaleString()} leads`}
         </span> */}
       </div>
 
       <div className="lead-toolbar">
-        <div className="lead-toolbar-actions">
-          <LeadFilters
-            leads={leads}
-            onChange={(nextFilters) => {
-              setFilters(nextFilters);
-              setPage(1);
-            }}
+        <label className="lead-search-field">
+          <Search size={15} aria-hidden="true" />
+          <input
+            type="search"
+            className="lead-search"
+            placeholder="Search by name, company, email..."
+            value={search}
+            onChange={(event) => handleSearch(event.target.value)}
+            aria-label="Search leads"
           />
+        </label>
+        <div className="lead-toolbar-actions">
           <LeadActions
             columns={columns}
             filteredLeads={filteredLeads}
@@ -370,15 +410,33 @@ export default function LeadTable() {
             onRefresh={refreshLeads}
           />
         </div>
-        <input
-          type="search"
-          className="lead-search"
-          placeholder="Search by name, company, email..."
-          value={search}
-          onChange={(event) => handleSearch(event.target.value)}
-          aria-label="Search leads"
-        />
       </div>
+
+      <div className="lead-filters">
+
+        <LeadFilters
+          leads={leads}
+          onChange={(nextFilters) => {
+            setFilters(nextFilters);
+            resetScroll();
+          }}
+        />
+
+         {/* <span className="lead-count">
+          {loading ? "Loading…" : `${filteredLeads.length.toLocaleString()}${loadingMore ? "+" : ""} leads`}
+        </span> */}
+  
+        <span>
+              {filteredLeads.length === 0
+                ? "0 records"
+                : `Showing ${visibleLeads.length.toLocaleString()} of ${filteredLeads.length.toLocaleString()}${loadingMore ? "+" : ""} leads`}
+            </span>
+
+
+      </div>
+
+
+
 
       {error && (
         <div className="lead-error" role="alert">
@@ -394,41 +452,45 @@ export default function LeadTable() {
       )}
 
       {!error && loading && (
-        <div className="lead-state" role="status">
-          Loading Lead records from Salesforce...
+        <div className="lead-table-card lead-skeleton" role="status">
+          <span className="lead-sr-only">Loading Lead records from Salesforce...</span>
+          <div className="lead-skeleton-head" aria-hidden="true" />
+          {Array.from({ length: 8 }, (_, index) => (
+            <div key={index} className="lead-skeleton-row" aria-hidden="true">
+              <span /><span /><span /><span /><span /><span />
+            </div>
+          ))}
         </div>
       )}
 
       {!error && !loading && (
-        <>
-          <div className="lead-table-wrapper">
+        <div className="lead-table-card">
+          <div className="lead-table-wrapper" ref={scrollRef}>
             <table className="lead-table">
               <thead>
                 <tr>
                   <th scope="col" className="lead-select-column">
                     <input
                       type="checkbox"
-                      aria-label="Select all Leads on this page"
+                      aria-label="Select all loaded Leads"
                       checked={visibleLeads.length > 0 && visibleLeads.every(({ Id }) => selectedIds.includes(Id))}
                       onChange={(event) => handleSelectPage(event.target.checked)}
                     />
                   </th>
                   {columns.map(({ key, label }) => (
-                    <th key={key} scope="col">
+                    <th key={key} scope="col" aria-sort={sortKey === key ? (sortDirection === "asc" ? "ascending" : "descending") : undefined}>
                       <button
                         type="button"
-                        className="lead-sort-button"
+                        className={`lead-sort-button${sortKey === key ? " is-sorted" : ""}`}
                         onClick={() => handleSort(key)}
                         aria-label={`Sort by ${label}`}
                       >
                         {label}
-                        <span aria-hidden="true">
-                          {sortKey === key
-                            ? sortDirection === "asc"
-                              ? " ↑"
-                              : " ↓"
-                            : " ↕"}
-                        </span>
+                        {sortKey === key
+                          ? sortDirection === "asc"
+                            ? <ArrowUp size={13} aria-hidden="true" />
+                            : <ArrowDown size={13} aria-hidden="true" />
+                          : <ChevronsUpDown size={13} aria-hidden="true" />}
                       </button>
                     </th>
                   ))}
@@ -437,7 +499,7 @@ export default function LeadTable() {
 
               <tbody>
                 {visibleLeads.map((lead) => (
-                  <tr key={lead.Id}>
+                  <tr key={lead.Id} className={selectedIds.includes(lead.Id) ? "is-selected" : undefined}>
                     <td className="lead-select-column">
                       <input
                         type="checkbox"
@@ -447,14 +509,17 @@ export default function LeadTable() {
                       />
                     </td>
                     <td>
-                      <a
-                        className="lead-record-link"
-                        href={`/lightning/r/Lead/${lead.Id}/view`}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        {lead.Name || "Unnamed Lead"}
-                      </a>
+                      <span className="lead-name-cell">
+                        <span className="lead-avatar" aria-hidden="true">{initials(lead.Name)}</span>
+                        <a
+                          className="lead-record-link"
+                          href={`/lightning/r/Lead/${lead.Id}/view`}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          {lead.Name || "Unnamed Lead"}
+                        </a>
+                      </span>
                     </td>
                     {columns.filter(({ key }) => key !== "Name").map(({ key }) => (
                       <td key={key}>
@@ -462,24 +527,38 @@ export default function LeadTable() {
                           ? <CompanyPanelTrigger lead={lead} active={panel?.type === "company" && panel.lead.Id === lead.Id} onOpen={setPanel} />
                           : key === "LeadScore__c"
                             ? <LeadScorePanelTrigger lead={lead} scoreKey={key} active={panel?.type === "insights" && panel.lead.Id === lead.Id} onOpen={setPanel} />
+                            : key === "Website" && lead[key]
+                              ? <a href={websiteHref(String(lead[key]))} target="_blank" rel="noreferrer">{lead[key]}</a>
                             : key === "Email" && lead[key]
-                          ? <a href={`mailto:${lead[key]}`}>{lead[key]}</a>
-                          : key === "Phone" && lead[key]
-                            ? <a href={`tel:${lead[key]}`}>{lead[key]}</a>
-                            : key === "Country" && lead[key]
-                              ? <span className="lead-country"><CountryFlag code={getCountryCode(lead.CountryCode || lead[key])} />{lead[key]}</span>
-                              : key === "Status" && lead[key]
-                                ? <span className="lead-status">{lead[key]}</span>
-                                : lead[key] || "—"}
+                              ? <a href={`mailto:${lead[key]}`}>{lead[key]}</a>
+                              : key === "Phone" && lead[key]
+                                ? <a href={`tel:${lead[key]}`}>{lead[key]}</a>
+                                : key === "Country" && lead[key]
+                                  ? <span className="lead-country"><CountryFlag code={getCountryCode(lead.CountryCode || lead[key])} />{lead[key]}</span>
+                                  : key === "Status" && lead[key]
+                                    ? <span className={`lead-stage is-${String(lead[key]).toLowerCase().replace(/[^a-z]+/g, "-")}`}>{lead[key]}</span>
+                                    : lead[key] || <span className="lead-empty-value">—</span>}
                       </td>
                     ))}
                   </tr>
                 ))}
 
+                {(hasMoreRows || (loadingMore && visibleLeads.length > 0)) && (
+                  <tr className="lead-load-more" ref={sentinelRef}>
+                    <td colSpan={columns.length + 1}>
+                      <span className="lead-load-more-indicator" role="status">
+                        <LoaderCircle size={15} className="lead-spin" aria-hidden="true" />
+                        {loadingMore && !hasMoreRows ? "Loading more leads from Salesforce…" : "Loading more leads…"}
+                      </span>
+                    </td>
+                  </tr>
+                )}
+
                 {visibleLeads.length === 0 && (
                   <tr>
                     <td colSpan={columns.length + 1}>
                       <div className="lead-state">
+                        <Inbox size={22} aria-hidden="true" />
                         {search || hasActiveFilters(filters)
                           ? "No leads match your search or filters."
                           : "No Lead records are available to display."}
@@ -491,39 +570,19 @@ export default function LeadTable() {
             </table>
           </div>
 
-          <div className="lead-pagination">
+          {/* <div className="lead-table-status" aria-live="polite">
             <span>
               {filteredLeads.length === 0
                 ? "0 records"
-                : `${(currentPage - 1) * PAGE_SIZE + 1}–${Math.min(
-                  currentPage * PAGE_SIZE,
-                  filteredLeads.length
-                )} of ${filteredLeads.length}`}
+                : `Showing ${visibleLeads.length.toLocaleString()} of ${filteredLeads.length.toLocaleString()}${loadingMore ? "+" : ""} leads`}
             </span>
-
-            <div className="lead-page-actions">
-              <button
-                type="button"
-                disabled={currentPage <= 1}
-                onClick={() => setPage((p) => p - 1)}
-              >
-                Previous
-              </button>
-
-              <span>
-                Page {currentPage} of {totalPages}
-              </span>
-
-              <button
-                type="button"
-                disabled={currentPage >= totalPages}
-                onClick={() => setPage((p) => p + 1)}
-              >
-                Next
-              </button>
-            </div>
-          </div>
-        </>
+            {loadingMore
+              ? <span className="lead-table-status-note"><LoaderCircle size={13} className="lead-spin" aria-hidden="true" />Fetching more records…</span>
+              : !hasMoreRows && filteredLeads.length > 0 && (
+                <span className="lead-table-status-note is-done"><CheckCircle2 size={13} aria-hidden="true" />All leads loaded</span>
+              )}
+          </div> */}
+        </div>
       )}
 
       <LeadSidePanel panel={panel} scoreKey="LeadScore__c" onClose={closePanel} />

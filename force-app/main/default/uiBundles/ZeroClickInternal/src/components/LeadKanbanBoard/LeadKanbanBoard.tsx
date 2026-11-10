@@ -13,7 +13,7 @@ import {
   type KeyboardEvent,
   type UIEvent,
 } from 'react';
-import { Search } from 'lucide-react';
+import { CalendarDays, RefreshCw, Search, Trash2, X } from 'lucide-react';
 import { executeGraphQL } from '../../api/graphqlClient';
 import { uiApiRequest } from '../../api/salesforce';
 import { Spinner } from '../ui/spinner';
@@ -21,7 +21,19 @@ import { Toaster, toast } from '../ui/sonner';
 import './LeadKanbanBoard.css';
 
 const BATCH_SIZE = 10;
-const STATUS_ORDER = ['New', 'Contacted', 'Engaged', 'Unqualified'];
+type PicklistResponse = { values?: { label: string; value: string }[] };
+type ObjectInfoResponse = { defaultRecordTypeId?: string };
+
+/** Lead Status values in the org's picklist order (default record type). */
+async function loadLeadStatuses(): Promise<string[]> {
+  const info = await uiApiRequest<ObjectInfoResponse>('ui-api/object-info/Lead', 'GET');
+  if (!info.defaultRecordTypeId) return [];
+  const picklist = await uiApiRequest<PicklistResponse>(
+    `ui-api/object-info/Lead/picklist-values/${encodeURIComponent(info.defaultRecordTypeId)}/Status`,
+    'GET'
+  );
+  return (picklist.values ?? []).map(({ value }) => value).filter(Boolean);
+}
 
 const DATE_OPTIONS = [
   { label: 'All Time', value: '' },
@@ -48,6 +60,7 @@ const KANBAN_LEADS_QUERY = `
               Phone { value }
               Status { value }
               CreatedDate { value }
+              IsConverted { value }
               LeadScore__c @optional { value }
             }
           }
@@ -60,6 +73,7 @@ const KANBAN_LEADS_QUERY = `
 type GraphField<T> = { value?: T | null } | null | undefined;
 type KanbanLeadRecord = {
   Id: string;
+  IsConverted?: GraphField<boolean>;
   Name: GraphField<string>;
   Company: GraphField<string>;
   Email: GraphField<string>;
@@ -106,8 +120,9 @@ async function fetchKanbanLeads(): Promise<KanbanLead[]> {
       throw new Error('Salesforce returned no Lead query data.');
     }
 
+    // Converted leads cannot be edited, so they stay off the board (as on the Leads table).
     leads.push(
-      ...connection.edges.map(({ node }) => ({
+      ...connection.edges.filter(({ node }) => node.IsConverted?.value !== true).map(({ node }) => ({
         id: node.Id,
         name: node.Name?.value ?? '',
         company: node.Company?.value ?? '',
@@ -162,18 +177,35 @@ function matchesDateRange(createdDate: string, range: DateRange): boolean {
   }
 }
 
-function getColorClass(status: string): string {
+// Known statuses keep their colours; any other Salesforce status gets one from a small palette.
+const STATUS_TONES = ['tone-1', 'tone-2', 'tone-3', 'tone-4'];
+function getColorClass(status: string, index: number): string {
   switch (status.toLowerCase()) {
     case 'new': return 'new';
+    case 'open': return 'new';
     case 'contacted': return 'contacted';
     case 'engaged': return 'engaged';
     case 'unqualified': return 'unqualified';
-    default: return 'default';
+    case 'qualified': return 'qualified';
+    default: return STATUS_TONES[index % STATUS_TONES.length];
   }
 }
 
 export default function LeadKanbanBoard() {
   const [leads, setLeads] = useState<KanbanLead[]>([]);
+  // Lead Status picklist from Salesforce; decides the columns and their order.
+  const [picklistStatuses, setPicklistStatuses] = useState<string[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    loadLeadStatuses()
+      .then(values => { if (active) setPicklistStatuses(values); })
+      .catch(error => {
+        // Without the picklist the board still shows every status its leads use.
+        console.error('Unable to load Lead Status values:', error);
+      });
+    return () => { active = false; };
+  }, []);
   const [searchKey, setSearchKey] = useState('');
   const [selectedDateFilter, setSelectedDateFilter] = useState('');
   const [fromDate, setFromDate] = useState('');
@@ -222,31 +254,34 @@ export default function LeadKanbanBoard() {
       (!term || lead.name.toLowerCase().includes(term) || lead.company.toLowerCase().includes(term))
       && matchesDateRange(lead.createdDate, appliedRange)
     );
-    return STATUS_ORDER.flatMap(status => {
+    // Picklist order first, then any status leads have that the picklist no longer lists, so no
+    // lead is ever left off the board.
+    const extraStatuses = [...new Set(leads.map(lead => lead.status).filter(Boolean))]
+      .filter(status => !picklistStatuses.includes(status));
+    const statuses = [...picklistStatuses, ...extraStatuses];
+    return statuses.flatMap((status, index) => {
       const columnLeads = filtered.filter(lead => lead.status === status);
-      // Empty statuses stay hidden, except while dragging so they can take a drop
-      if (columnLeads.length === 0 && !draggingId) return [];
+      // Empty statuses stay hidden, except picklist values while dragging so they can take a drop
+      if (columnLeads.length === 0 && !(draggingId && picklistStatuses.includes(status))) return [];
       return [{
         status,
         leads: columnLeads,
         visibleLeads: columnLeads.slice(0, loadedCount),
-        colorClass: `${getColorClass(status)} fade-in`,
+        colorClass: `${getColorClass(status, index)} fade-in`,
       }];
     });
-  }, [leads, searchKey, appliedRange, loadedCount, draggingId]);
+  }, [leads, picklistStatuses, searchKey, appliedRange, loadedCount, draggingId]);
 
-  const activeFilters = useMemo(() => {
-    const badges: string[] = [];
-    if (searchKey) badges.push(`Search: "${searchKey}"`);
+  // Leads shown on the board after search and date filters (for the toolbar count).
+  const visibleLeadCount = columns.reduce((total, col) => total + col.leads.length, 0);
+
+  // Text on the date chip, e.g. "All time", "This Month", "2024-04-01 → 2024-04-30".
+  const dateChipLabel = useMemo(() => {
     if (appliedRange.filter === 'CUSTOM') {
-      if (appliedRange.from && appliedRange.to) {
-        badges.push(`Date: ${appliedRange.from} → ${appliedRange.to}`);
-      }
-    } else if (appliedRange.filter) {
-      badges.push(`Date: ${appliedRange.filter.replace(/_/g, ' ')}`);
+      return appliedRange.from && appliedRange.to ? `${appliedRange.from} → ${appliedRange.to}` : 'Custom range';
     }
-    return badges;
-  }, [searchKey, appliedRange]);
+    return DATE_OPTIONS.find(opt => opt.value === appliedRange.filter && opt.value)?.label ?? 'All time';
+  }, [appliedRange]);
 
   const hasActiveFilters = !!(selectedDateFilter || fromDate || toDate);
 
@@ -264,7 +299,10 @@ export default function LeadKanbanBoard() {
     setIsFilterPanelOpen(true);
   }
 
-  function handleWrapperMouseLeave() {
+  function handleWrapperMouseLeave(event: { currentTarget: HTMLElement }) {
+    // Keep the card open while a date field inside it is in use (its picker sits outside the card).
+    const active = document.activeElement;
+    if (active instanceof HTMLInputElement && event.currentTarget.contains(active)) return;
     // Delay close so moving between button ↔ popup doesn't snap shut
     closeTimer.current = setTimeout(() => {
       setIsFilterPanelOpen(false);
@@ -317,6 +355,15 @@ export default function LeadKanbanBoard() {
       applyRange({ filter: 'CUSTOM', from: nextFrom, to: nextTo });
       setIsCustomDate(false);
     }
+  }
+
+  // Clears only the date filter (the chip's ✕ and trash); the search text stays.
+  function clearDateFilter() {
+    setSelectedDateFilter('');
+    setFromDate('');
+    setToDate('');
+    setIsCustomDate(false);
+    applyRange(NO_DATE_RANGE);
   }
 
   function clearAllFilters() {
@@ -396,9 +443,10 @@ export default function LeadKanbanBoard() {
 
   /* -------------------- LAZY LOADING -------------------- */
 
-  function handleBoardScroll(event: UIEvent<HTMLDivElement>) {
-    const board = event.currentTarget;
-    if (board.scrollTop + board.clientHeight >= board.scrollHeight - 100) {
+  // Each column scrolls on its own; nearing the end of any column loads the next batch.
+  function handleColumnScroll(event: UIEvent<HTMLDivElement>) {
+    const list = event.currentTarget;
+    if (list.scrollTop + list.clientHeight >= list.scrollHeight - 100) {
       loadMoreForAllColumns();
     }
   }
@@ -418,47 +466,78 @@ export default function LeadKanbanBoard() {
     <div className="lead-kanban">
       <Toaster />
 
-      {/* Kanban Header */}
+      {/* Kanban Header: search and filter chips on the left (same controls as the Leads page,
+          styles/controls.css), board actions on the right. */}
       <div className="kanbanHeader">
-        <div className="header-right">
-          {/* Hover wrapper keeps panel open while cursor is anywhere inside */}
-          <div
-            className="filter-hover-wrapper"
-            onMouseEnter={cancelClose}
-            onMouseLeave={handleWrapperMouseLeave}
-          >
-            <button
-              type="button"
-              className="filter-trigger-btn"
-              aria-expanded={isFilterPanelOpen}
-              onMouseEnter={handleTriggerMouseEnter}
-              onClick={() => setIsFilterPanelOpen(open => !open)}
-            >
-              <span className="filter-icon-wrap">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <line x1="4" y1="6" x2="20" y2="6" />
-                  <line x1="8" y1="12" x2="16" y2="12" />
-                  <line x1="11" y1="18" x2="13" y2="18" />
-                </svg>
-              </span>
-              {isFilterPanelOpen ? 'Close' : 'Filters'}
-              {activeFilters.length > 0 && (
-                <span className="filter-count-badge">{activeFilters.length}</span>
-              )}
-            </button>
+        <div className="kanban-toolbar-left">
+          <label className="lead-search-field">
+            <Search size={15} aria-hidden="true" />
+            <input
+              className="lead-search"
+              type="search"
+              aria-label="Search leads"
+              placeholder="Search by name or company..."
+              value={searchKey}
+              onChange={event => handleSearchInput(event.target.value)}
+              onKeyDown={handleKeyDown}
+            />
+          </label>
 
-            {isFilterPanelOpen && (
-              <div className="filter-popup">
-                <div className="sidebar-body">
-                  <div className="sidebar-section">
-                    <p className="sidebar-section-label">Date Range</p>
-                    <p className="sidebar-section-sublabel">Select a preset or a custom range</p>
-                    <div className="date-pills-grid">
+          <div className="lead-filter-bar" role="group" aria-label="Kanban filters">
+            {/* Hover wrapper keeps the card open while the cursor is anywhere inside */}
+            <div
+              className="lead-filter-chip-wrap"
+              onMouseEnter={handleTriggerMouseEnter}
+              onMouseLeave={handleWrapperMouseLeave}
+            >
+              <div className={`lead-filter-chip${hasActiveFilters ? ' is-applied' : ''}${isFilterPanelOpen ? ' is-open' : ''}`}>
+                <button
+                  type="button"
+                  className="lead-filter-chip-main"
+                  aria-expanded={isFilterPanelOpen}
+                  aria-haspopup="dialog"
+                  title="Created date"
+                  onClick={() => setIsFilterPanelOpen(open => !open)}
+                >
+                  <CalendarDays size={14} aria-hidden="true" />
+                  <span>{dateChipLabel}</span>
+                </button>
+                {hasActiveFilters && (
+                  <button
+                    type="button"
+                    className="lead-filter-chip-clear"
+                    aria-label="Clear Created date filter"
+                    title="Clear filter"
+                    onClick={clearDateFilter}
+                  >
+                    <X size={12} strokeWidth={2.5} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+
+              {isFilterPanelOpen && (
+                <div className="lead-filter-editor" role="dialog" aria-label="Created date filter">
+                  <div className="lead-filter-editor-header">
+                    <h3>Created date</h3>
+                    {hasActiveFilters && (
+                      <button
+                        type="button"
+                        className="lead-filter-remove"
+                        aria-label="Clear Created date filter"
+                        title="Clear filter"
+                        onClick={clearDateFilter}
+                      >
+                        <Trash2 size={15} aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+                  <div className="lead-filter-editor-body">
+                    <div className="lead-filter-options">
                       {DATE_OPTIONS.map(opt => (
                         <button
                           key={opt.value}
                           type="button"
-                          className={`date-pill${selectedDateFilter === opt.value ? ' date-pill-active' : ''}`}
+                          className={`lead-filter-option${selectedDateFilter === opt.value ? ' is-selected' : ''}`}
                           aria-pressed={selectedDateFilter === opt.value}
                           onClick={() => handleDatePillClick(opt.value)}
                         >
@@ -468,8 +547,8 @@ export default function LeadKanbanBoard() {
                     </div>
 
                     {isCustomDate && (
-                      <div className="custom-date-container">
-                        <label className="customdate">
+                      <div className="lead-filter-date-range">
+                        <label>
                           From
                           <input
                             type="date"
@@ -477,7 +556,7 @@ export default function LeadKanbanBoard() {
                             onChange={event => handleCustomDateChange(event.target.value, toDate)}
                           />
                         </label>
-                        <label className="customdate">
+                        <label>
                           To
                           <input
                             type="date"
@@ -489,62 +568,26 @@ export default function LeadKanbanBoard() {
                     )}
                   </div>
                 </div>
-
-                <div className="sidebar-footer">
-                  {hasActiveFilters && (
-                    <button type="button" className="btn-reset" onClick={clearAllFilters}>
-                      Clear Filters
-                    </button>
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
-
-          {activeFilters.length > 0 && (
-            <div className="active-badge-row">
-              {activeFilters.map(label => (
-                <span key={label} className="filter-badge">{label}</span>
-              ))}
-              <button type="button" className="clear-all-btn" onClick={clearAllFilters}>
-                Clear All
-              </button>
+              )}
             </div>
-          )}
+          </div>
         </div>
 
-        <div className="sidebar-sectionContainer">
-          <div className="sidebar-section">
-            <div className="search-wrapper">
-              <input
-                className="search-input"
-                type="text"
-                aria-label="Search leads"
-                placeholder="Search for leads..."
-                value={searchKey}
-                onChange={event => handleSearchInput(event.target.value)}
-                onKeyDown={handleKeyDown}
-              />
-              {searchKey && (
-                <button
-                  type="button"
-                  className="clear-btn"
-                  aria-label="Clear search"
-                  onClick={() => handleSearchInput('')}
-                >
-                  ✕
-                </button>
-              )}
-              <Search className="search-icon" size={14} aria-hidden="true" />
-            </div>
-          </div>
+        <div className="kanban-toolbar-right">
+          <span className="lead-count" aria-live="polite">
+            {isInitialLoading ? 'Loading…' : `${visibleLeadCount.toLocaleString()} ${visibleLeadCount === 1 ? 'lead' : 'leads'}`}
+          </span>
+          <button type="button" className="workspace-button kanban-refresh" disabled={isInitialLoading} onClick={() => void loadLeads()}>
+            <RefreshCw size={14} className={isInitialLoading ? 'workspace-spin' : undefined} aria-hidden="true" />
+            Refresh
+          </button>
         </div>
       </div>
 
       {/* kanban view */}
       <div className="page-wrapper">
         <div className="kanban-card-container">
-          <div className="kanban-board" onScroll={handleBoardScroll}>
+          <div className="kanban-board">
             {isInitialLoading ? (
               <div className="spinner-container">
                 <Spinner className="size-8" />
@@ -560,6 +603,7 @@ export default function LeadKanbanBoard() {
                 >
                   <h2 className="column-header">{col.status} ({col.leads.length})</h2>
 
+                  <div className="kanban-column-body" onScroll={handleColumnScroll}>
                   {draggingId && dragOverStatus === col.status
                     && !col.leads.some(lead => lead.id === draggingId) && (
                     <div className="drop-placeholder">Drop to move to {col.status}</div>
@@ -597,6 +641,12 @@ export default function LeadKanbanBoard() {
                       </div>
                     </div>
                   ))}
+                  {isScrollLoading && col.visibleLeads.length < col.leads.length && (
+                    <div className="scroll-spinner">
+                      <Spinner className="size-5" />
+                    </div>
+                  )}
+                  </div>
                 </div>
               ))
             ) : (
@@ -613,12 +663,6 @@ export default function LeadKanbanBoard() {
         </div>
       </div>
 
-      {/* Spinners */}
-      {isScrollLoading && (
-        <div className="scroll-spinner">
-          <Spinner className="size-6" />
-        </div>
-      )}
     </div>
   );
 }

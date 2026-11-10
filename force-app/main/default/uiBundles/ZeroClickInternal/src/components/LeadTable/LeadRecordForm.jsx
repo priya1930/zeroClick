@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { LoaderCircle, X } from "lucide-react";
 import { uiApiRequest } from "../../api/salesforce";
+import { useAnimatedClose } from "../../hooks/useAnimatedClose";
 import "./LeadRecordForm.css";
 
 const MASTER_RECORD_TYPE_ID = "012000000000000AAA";
@@ -143,6 +144,17 @@ export default function LeadRecordForm({ recordId, onClose, onSaved, notify }) {
   const [initialValues, setInitialValues] = useState({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  // Blocks a second submit (double click or Enter) while a save is in flight.
+  const savingRef = useRef(false);
+  const [closing, requestClose] = useAnimatedClose(onClose);
+
+  useEffect(() => {
+    function handleKeyDown(event) {
+      if (event.key === "Escape" && !savingRef.current) requestClose();
+    }
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [requestClose]);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -222,6 +234,8 @@ export default function LeadRecordForm({ recordId, onClose, onSaved, notify }) {
 
   async function handleSubmit(event) {
     event.preventDefault();
+    if (savingRef.current) return;
+    savingRef.current = true;
     setSaving(true);
     setError("");
 
@@ -240,16 +254,17 @@ export default function LeadRecordForm({ recordId, onClose, onSaved, notify }) {
       }
       notify(isEdit ? "Lead updated successfully." : "Lead created successfully.", "success");
       onSaved?.();
-      onClose();
+      requestClose();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to save the Lead. Please try again.");
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   }
 
   return (
-    <div className="lead-action-backdrop" role="presentation">
+    <div className={`lead-action-backdrop${closing ? " is-closing" : ""}`} role="presentation">
       <section
         className="lead-action-dialog lead-record-dialog"
         role="dialog"
@@ -264,7 +279,7 @@ export default function LeadRecordForm({ recordId, onClose, onSaved, notify }) {
           <button
             type="button"
             className="lead-action-close"
-            onClick={onClose}
+            onClick={requestClose}
             disabled={saving}
             aria-label="Close Lead form"
           >
@@ -272,7 +287,7 @@ export default function LeadRecordForm({ recordId, onClose, onSaved, notify }) {
           </button>
         </header>
 
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={handleSubmit} aria-busy={saving}>
           <div className="lead-action-dialog-body">
             {loading && (
               <p role="status" className="lead-record-loading">
@@ -351,7 +366,7 @@ export default function LeadRecordForm({ recordId, onClose, onSaved, notify }) {
           </div>
 
           <footer className="lead-action-dialog-footer">
-            <button type="button" className="lead-action-secondary" onClick={onClose} disabled={saving}>
+            <button type="button" className="lead-action-secondary" onClick={requestClose} disabled={saving}>
               Cancel
             </button>
             <button
@@ -360,7 +375,7 @@ export default function LeadRecordForm({ recordId, onClose, onSaved, notify }) {
               disabled={saving || loading || !sections.length || (isEdit && !changedFields.length)}
             >
               {saving && <LoaderCircle size={16} className="lead-action-spinner" aria-hidden="true" />}
-              {saving ? "Saving Lead..." : "Save"}
+              {saving ? (isEdit ? "Saving changes..." : "Saving Lead...") : isEdit ? "Save changes" : "Save"}
             </button>
           </footer>
         </form>

@@ -1,19 +1,60 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { CalendarDays, ChevronDown, Filter, MapPin, RotateCcw, UserRound, UsersRound, X } from "lucide-react";
+import {
+  Building2,
+  CalendarDays,
+  CircleDollarSign,
+  Cpu,
+  MapPin,
+  Plus,
+  RotateCcw,
+  Trash2,
+  UserRound,
+  UsersRound,
+  X,
+} from "lucide-react";
 import { uiApiRequest } from "../../api/salesforce";
+import { loadUserDirectory, PROFILE_UPDATED_EVENT } from "../../api/userDirectory";
+import { EXIT_ANIMATION_MS } from "../../hooks/useAnimatedClose";
+import UserAvatar from "../UserAvatar";
+
+// Owner filter options: active people who can own records (system, guest and integration-only
+// user types are left out), A–Z, with their Salesforce profile photos.
+async function loadOwnerOptions(refresh = false) {
+  const users = await loadUserDirectory(refresh);
+  const people = users.filter(({ userType }) => userType === "Standard");
+  return (people.length ? people : users).map((user) => ({
+    label: user.name,
+    value: user.id,
+    description: user.title,
+    photoUrl: user.smallPhotoUrl,
+  }));
+}
 
 export { matchesRegion } from "./locationUtils";
 const CompanyLocationFilter = lazy(() => import("./CompanyLocationFilter"));
 
 const FILTERS = [
-  { id: "company", label: "Company Location", icon: MapPin },
-  { id: "industry", label: "Industry", icon: Filter },
-  { id: "funding", label: "Revenue", icon: Filter },
-  { id: "technology", label: "Technology", icon: Filter },
-  { id: "people", label: "People", icon: UsersRound },
+  { id: "date", label: "Created date", icon: CalendarDays },
+  { id: "industry", label: "Industry", icon: Building2 },
+  { id: "company", label: "Company location", icon: MapPin },
+  { id: "funding", label: "Revenue", icon: CircleDollarSign },
+  { id: "technology", label: "Technology", icon: Cpu },
+  { id: "people", label: "Name", icon: UsersRound },
   { id: "owner", label: "Owner", icon: UserRound },
-  { id: "date", label: "Date", icon: CalendarDays },
 ];
+
+// Chips shown before the user adds any; the rest come from the "+" menu.
+const DEFAULT_CHIPS = ["date", "industry"];
+
+const FILTER_STATE_KEYS = {
+  company: "company",
+  industry: "categories",
+  funding: "funding",
+  technology: "technologies",
+  people: "people",
+  owner: "owner",
+  date: "date",
+};
 
 const DATE_PRESETS = [
   { value: "TODAY", label: "Today" },
@@ -104,10 +145,33 @@ function emptyFilters() {
   };
 }
 
+function formatShortDate(value) {
+  const [year, month, day] = String(value).split("-").map(Number);
+  if (!year || !month || !day) return value;
+  return new Date(year, month - 1, day).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
+
+// Hover intent: a short delay before opening avoids cards popping up while the cursor
+// just passes by; the close delay lets the cursor cross the gap between chip and card.
+const HOVER_OPEN_DELAY_MS = 90;
+const HOVER_CLOSE_DELAY_MS = 220;
+
 export default function LeadFilters({ leads, onChange }) {
-  const [isOpen, setIsOpen] = useState(false);
-  const [activeFilter, setActiveFilter] = useState("company");
+  // openId is a filter id (its editor is open), "add" (the Add Filter menu) or null.
+  const [openId, setOpenId] = useState(null);
+  // The popover that is playing its exit animation.
+  const [closingId, setClosingId] = useState(null);
+  // Chips playing their removal animation.
+  const [leavingChips, setLeavingChips] = useState([]);
+  const [visibleChips, setVisibleChips] = useState(DEFAULT_CHIPS);
   const [filters, setFilters] = useState(emptyFilters);
+  const barRef = useRef(null);
+  const openIdRef = useRef(null);
+  const openTimer = useRef(null);
+  const closeTimer = useRef(null);
+  const exitTimer = useRef(null);
+  // True when the open card was opened by a click, so a second click closes it.
+  const pinnedRef = useRef(false);
   const [options, setOptions] = useState({
     categories: [],
     funding: [],
@@ -116,7 +180,6 @@ export default function LeadFilters({ leads, onChange }) {
   });
   const [optionsLoading, setOptionsLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
-  const closeTimer = useRef(null);
 
   useEffect(() => {
     let active = true;
@@ -182,25 +245,12 @@ export default function LeadFilters({ leads, onChange }) {
         let ownerLoadError = "";
 
         try {
-          const soql =
-            "SELECT Id, Name FROM User WHERE IsActive = true ORDER BY Name LIMIT 200";
-
-          const response = await uiApiRequest(
-            `query?q=${encodeURIComponent(soql)}`,
-            "GET"
-          );
-
-          console.log("Owner query response:", response);
-
-          if (!Array.isArray(response.records)) {
-            throw new Error("Owner query response does not contain a records array.");
+          // The REST SOQL endpoint (query?q=) is not served in this runtime (it returns an HTML page),
+          // so active users are read through the GraphQL UI API, the same way the leads are loaded.
+          owners = await loadOwnerOptions();
+          if (owners.length === 0) {
+            throw new Error("Salesforce returned no User records for the Owner filter.");
           }
-
-          owners = response.records.map((user) => ({
-            label: user.Name,
-            value: user.Id,
-          }));
-
         } catch (cause) {
           console.error("Error loading Owner options:", cause);
           ownerLoadError =
@@ -230,8 +280,95 @@ export default function LeadFilters({ leads, onChange }) {
     return () => { active = false; };
   }, []);
 
+  // Keep owner photos current after the signed-in user edits their profile picture.
+  useEffect(() => {
+    let active = true;
+    function refreshOwners() {
+      loadOwnerOptions()
+        .then((owners) => { if (active && owners.length) setOptions((current) => ({ ...current, owners })); })
+        .catch(() => undefined);
+    }
+    window.addEventListener(PROFILE_UPDATED_EVENT, refreshOwners);
+    return () => {
+      active = false;
+      window.removeEventListener(PROFILE_UPDATED_EVENT, refreshOwners);
+    };
+  }, []);
+
+  function clearTimers() {
+    window.clearTimeout(openTimer.current);
+    window.clearTimeout(closeTimer.current);
+  }
+
+  function showPopover(id, pinned) {
+    clearTimers();
+    window.clearTimeout(exitTimer.current);
+    setClosingId(null);
+    pinnedRef.current = pinned;
+    openIdRef.current = id;
+    setOpenId(id);
+  }
+
+  // Closes whatever is open, letting it fade out first.
+  function hidePopover() {
+    clearTimers();
+    const current = openIdRef.current;
+    if (!current) return;
+    openIdRef.current = null;
+    pinnedRef.current = false;
+    setOpenId(null);
+    setClosingId(current);
+    window.clearTimeout(exitTimer.current);
+    exitTimer.current = window.setTimeout(() => setClosingId(null), EXIT_ANIMATION_MS);
+  }
+
+  function hoverOpen(id) {
+    window.clearTimeout(closeTimer.current);
+    if (openIdRef.current === id) return;
+    window.clearTimeout(openTimer.current);
+    // Switching straight from one open card to another needs no delay.
+    const delay = openIdRef.current ? 0 : HOVER_OPEN_DELAY_MS;
+    openTimer.current = window.setTimeout(() => showPopover(id, false), delay);
+  }
+
+  // `id` is the chip (or "add") the pointer left. Only that chip's own card may close: when the
+  // Add Filter menu collapses after picking a filter, its mouseleave must not close the editor
+  // that was just opened for the new chip (this is what hid the Owner options).
+  function hoverLeave(id) {
+    window.clearTimeout(openTimer.current);
+    if (openIdRef.current !== id) return;
+    // Keep the card open while the user is typing or picking a value inside it.
+    const active = document.activeElement;
+    if (active && barRef.current?.contains(active) && active.matches("input, select, textarea")) return;
+    window.clearTimeout(closeTimer.current);
+    closeTimer.current = window.setTimeout(hidePopover, HOVER_CLOSE_DELAY_MS);
+  }
+
+  function clickToggle(id) {
+    if (openIdRef.current === id && pinnedRef.current) hidePopover();
+    else showPopover(id, true);
+  }
+
+  // Close on outside click or Escape.
+  useEffect(() => {
+    if (!openId) return undefined;
+    function handlePointerDown(event) {
+      if (barRef.current && !barRef.current.contains(event.target)) hidePopover();
+    }
+    function handleKeyDown(event) {
+      if (event.key === "Escape") hidePopover();
+    }
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [openId]);
+
   useEffect(() => () => {
-    if (closeTimer.current) window.clearTimeout(closeTimer.current);
+    clearTimers();
+    window.clearTimeout(exitTimer.current);
   }, []);
 
   const leadDerived = useMemo(() => ({
@@ -242,21 +379,23 @@ export default function LeadFilters({ leads, onChange }) {
       .map((value) => ({ label: value, value })),
   }), [leads]);
 
+  // Lead count per owner, shown next to each person in the Owner filter.
+  const leadCountByOwner = useMemo(() => {
+    const counts = new Map();
+    leads.forEach((lead) => {
+      const ownerId = String(lead.OwnerId ?? "");
+      if (ownerId) counts.set(ownerId, (counts.get(ownerId) ?? 0) + 1);
+    });
+    return counts;
+  }, [leads]);
+  const [ownerQuery, setOwnerQuery] = useState("");
+
   const resolvedOptions = {
     categories: options.categories.length ? options.categories : leadDerived.categories,
     funding: options.funding.length ? options.funding : leadDerived.funding,
     technologies: options.technologies.length ? options.technologies : leadDerived.technologies,
     owners: options.owners,
   };
-
-  const selectedCount = filters.categories.length
-    + filters.funding.length
-    + filters.technologies.length
-    + filters.owner.length
-    + (filters.people.name.trim() ? 1 : 0)
-    + (filters.company.continent || filters.company.country || filters.company.region !== "ALL"
-      || filters.company.states.length || filters.company.cities.length ? 1 : 0)
-    + (filters.date.from && filters.date.to ? 1 : 0);
 
   function change(next) {
     setFilters(next);
@@ -293,21 +432,70 @@ export default function LeadFilters({ leads, onChange }) {
 
   function reset() {
     change(emptyFilters());
+    setVisibleChips(DEFAULT_CHIPS);
+    hidePopover();
   }
 
-  function clearActiveFilter() {
-    const defaults = emptyFilters();
-    const filterKeys = {
-      company: "company",
-      industry: "categories",
-      funding: "funding",
-      technology: "technologies",
-      people: "people",
-      owner: "owner",
-      date: "date",
-    };
-    const key = filterKeys[activeFilter];
-    if (key) change({ ...filters, [key]: defaults[key] });
+  function addFilter(filterId) {
+    setVisibleChips((current) => current.includes(filterId) ? current : [...current, filterId]);
+    showPopover(filterId, true);
+  }
+
+  // Removes a chip with a short fade/scale; default chips stay and just reset to "Any …".
+  function removeFilter(filterId) {
+    const key = FILTER_STATE_KEYS[filterId];
+    if (key) change({ ...filters, [key]: emptyFilters()[key] });
+    if (openIdRef.current === filterId) hidePopover();
+    if (DEFAULT_CHIPS.includes(filterId)) return;
+    setLeavingChips((current) => [...current, filterId]);
+    window.setTimeout(() => {
+      setVisibleChips((current) => current.filter((id) => id !== filterId));
+      setLeavingChips((current) => current.filter((id) => id !== filterId));
+    }, EXIT_ANIMATION_MS);
+  }
+
+  function labelsFor(values, options) {
+    return values.map((value) => options.find((option) => option.value === value)?.label ?? value);
+  }
+
+  function summarize(names, emptyText, noun) {
+    if (names.length === 0) return emptyText;
+    if (names.length === 1) return names[0];
+    return `${noun}: ${names.length}`;
+  }
+
+  // Short text shown on each chip, e.g. "All time", "Software", "Industry: 3".
+  function chipLabel(filterId) {
+    switch (filterId) {
+      case "date": {
+        const preset = DATE_PRESETS.find(({ value }) => value === filters.date.type);
+        if (preset) return preset.label;
+        if (filters.date.from && filters.date.to) {
+          return `${formatShortDate(filters.date.from)} – ${formatShortDate(filters.date.to)}`;
+        }
+        return "All time";
+      }
+      case "industry":
+        return summarize(labelsFor(filters.categories, resolvedOptions.categories), "Any industry", "Industry");
+      case "funding":
+        return summarize(labelsFor(filters.funding, resolvedOptions.funding), "Any revenue", "Revenue");
+      case "technology":
+        return summarize(labelsFor(filters.technologies, resolvedOptions.technologies), "Any technology", "Technology");
+      case "owner":
+        return summarize(labelsFor(filters.owner, resolvedOptions.owners), "Any owner", "Owners");
+      case "people":
+        return filters.people.name.trim() ? `Name: ${filters.people.name.trim()}` : "Any name";
+      case "company": {
+        const { company } = filters;
+        const place = company.cities[0] || company.states[0] || company.country || company.continent
+          || (company.region !== "ALL" ? company.region : "");
+        if (!place) return "Any location";
+        const extra = company.cities.length + company.states.length - 1;
+        return extra > 0 ? `${place} +${extra}` : place;
+      }
+      default:
+        return "";
+    }
   }
 
   function isFilterApplied(filterId) {
@@ -357,8 +545,57 @@ export default function LeadFilters({ leads, onChange }) {
     );
   }
 
-  function renderActiveFilter() {
-    switch (activeFilter) {
+  function renderOwnerOptions() {
+    const owners = resolvedOptions.owners;
+    if (owners.length === 0) {
+      return optionsLoading ? null : <p className="lead-filter-empty">No Salesforce users are available for this filter.</p>;
+    }
+    const term = ownerQuery.trim().toLocaleLowerCase();
+    const visible = term
+      ? owners.filter(({ label, description }) => `${label} ${description ?? ""}`.toLocaleLowerCase().includes(term))
+      : owners;
+    return (
+      <>
+        {owners.length > 5 && (
+          <input
+            type="search"
+            className="lead-filter-search lead-owner-search"
+            placeholder="Search users"
+            aria-label="Search owners"
+            value={ownerQuery}
+            onChange={(event) => setOwnerQuery(event.target.value)}
+          />
+        )}
+        <div className="lead-owner-list" role="group" aria-label="Lead owners">
+          {visible.map(({ label, value, description, photoUrl }) => {
+            const selected = filters.owner.includes(value);
+            const count = leadCountByOwner.get(value) ?? 0;
+            return (
+              <button
+                key={value}
+                type="button"
+                className={`lead-owner-option${selected ? " is-selected" : ""}`}
+                aria-pressed={selected}
+                onClick={() => toggleValue("owner", value)}
+              >
+                <UserAvatar name={label} photoUrl={photoUrl} className="zc-avatar lead-owner-avatar" />
+                <span className="lead-owner-text">
+                  <span>{label}</span>
+                  {description && <small>{description}</small>}
+                </span>
+                <span className={`lead-owner-count${count ? "" : " is-zero"}`} title={`${count} loaded lead${count === 1 ? "" : "s"}`}>{count}</span>
+                <span className="lead-owner-check" aria-hidden="true" />
+              </button>
+            );
+          })}
+          {visible.length === 0 && <p className="lead-filter-empty">No users match “{ownerQuery.trim()}”.</p>}
+        </div>
+      </>
+    );
+  }
+
+  function renderFilterEditor(filterId) {
+    switch (filterId) {
       case "company":
         return (
           <div className="lead-filter-location">
@@ -410,7 +647,7 @@ export default function LeadFilters({ leads, onChange }) {
           </label>
         );
       case "owner":
-        return <>{renderOptions("owner", resolvedOptions.owners)}</>;
+        return renderOwnerOptions();
       case "date":
         return (
           <>
@@ -441,66 +678,119 @@ export default function LeadFilters({ leads, onChange }) {
     }
   }
 
+  const hiddenFilters = FILTERS.filter(({ id }) => !visibleChips.includes(id));
+  const anyApplied = FILTERS.some(({ id }) => isFilterApplied(id));
+
   return (
-    <div
-      className="lead-filters"
-      onMouseEnter={() => {
-        if (closeTimer.current) window.clearTimeout(closeTimer.current);
-        closeTimer.current = null;
-      }}
-      onMouseLeave={() => {
-        closeTimer.current = window.setTimeout(() => setIsOpen(false), 180);
-      }}
-    >
-      <button
-        type="button"
-        className={`lead-filter-trigger${selectedCount ? " has-active" : ""}`}
-        aria-expanded={isOpen}
-        aria-haspopup="dialog"
-        onClick={() => setIsOpen((current) => !current)}
-      >
-        <Filter size={16} aria-hidden="true" />
-        Filters
-        {selectedCount > 0 && <span className="lead-filter-count">{selectedCount}</span>}
-        <ChevronDown className={isOpen ? "is-rotated" : ""} size={15} aria-hidden="true" />
-      </button>
+    <div className="lead-filter-bar" ref={barRef} role="group" aria-label="Lead filters">
+      {visibleChips.map((filterId) => {
+        const filter = FILTERS.find(({ id }) => id === filterId);
+        if (!filter) return null;
+        const { label, icon: Icon } = filter;
+        const applied = isFilterApplied(filterId);
+        const open = openId === filterId;
+        const closing = closingId === filterId;
+        const leaving = leavingChips.includes(filterId);
 
-      {isOpen && (
-        <div className="lead-filter-popover" role="dialog" aria-label="Filter leads">
-          <div className="lead-filter-popover-header">
-            <div><h2>Filter Leads</h2><p>Choose criteria to narrow your lead list.</p></div>
-            <button type="button" className="lead-filter-close" aria-label="Close filters" onClick={() => setIsOpen(false)}><X size={18} /></button>
-          </div>
-          <div className="lead-filter-pills" role="tablist" aria-label="Filter categories">
-            {FILTERS.map(({ id, label, icon: Icon }) => {
-              const active = activeFilter === id;
-              const applied = isFilterApplied(id);
-              return (
-                <button key={id} type="button" role="tab" aria-selected={active} className={`lead-filter-pill${active ? " is-current" : ""}${applied ? " is-applied" : ""}`} onClick={() => setActiveFilter(id)}>
-                  <Icon size={15} aria-hidden="true" />{label}
+        return (
+          <div
+            key={filterId}
+            className={`lead-filter-chip-wrap${leaving ? " is-leaving" : ""}`}
+            onMouseEnter={() => hoverOpen(filterId)}
+            onMouseLeave={() => hoverLeave(filterId)}
+          >
+            <div className={`lead-filter-chip${applied ? " is-applied" : ""}${open ? " is-open" : ""}`}>
+              <button
+                type="button"
+                className="lead-filter-chip-main"
+                aria-expanded={open}
+                aria-haspopup="dialog"
+                title={label}
+                onClick={() => clickToggle(filterId)}
+              >
+                <Icon size={14} aria-hidden="true" />
+                <span>{chipLabel(filterId)}</span>
+              </button>
+              {applied && (
+                <button
+                  type="button"
+                  className="lead-filter-chip-clear"
+                  aria-label={`Clear ${label} filter`}
+                  title="Clear filter"
+                  onClick={() => removeFilter(filterId)}
+                >
+                  <X size={12} strokeWidth={2.5} aria-hidden="true" />
                 </button>
-              );
-            })}
-          </div>
+              )}
+            </div>
 
-          {/*   
-          testing
-          */}
-          <div className="lead-filter-content">
-            <h3>{FILTERS.find(({ id }) => id === activeFilter)?.label} Criteria</h3>
-            {optionsLoading && <p className="lead-filter-hint" role="status">Loading Salesforce filter options…</p>}
-            {/* {loadError && <p className="lead-filter-warning" role="status">{loadError}</p>} */}
-            {renderActiveFilter()}
+            {(open || closing) && (
+              <div
+                className={`lead-filter-editor is-${filterId}${closing ? " is-closing" : ""}`}
+                role="dialog"
+                aria-label={`${label} filter`}
+              >
+                <div className="lead-filter-editor-header">
+                  <h3>{label}</h3>
+                  <button
+                    type="button"
+                    className="lead-filter-remove"
+                    aria-label={`Remove ${label} filter`}
+                    title="Remove filter"
+                    onClick={() => removeFilter(filterId)}
+                  >
+                    <Trash2 size={15} aria-hidden="true" />
+                  </button>
+                </div>
+                <div className="lead-filter-editor-body">
+                  {optionsLoading && filterId !== "date" && filterId !== "people" && filterId !== "company" && (
+                    <p className="lead-filter-hint" role="status">Loading Salesforce filter options…</p>
+                  )}
+                  {renderFilterEditor(filterId)}
+                </div>
+              </div>
+            )}
           </div>
-          <div className="lead-filter-footer">
-            <span>{selectedCount ? `${selectedCount} active filter${selectedCount === 1 ? "" : "s"}` : "No filters selected"}</span>
-            <button type="button" onClick={clearActiveFilter} disabled={!isFilterApplied(activeFilter)}>
-              Clear current
+        );
+      })}
+
+      <div
+        className="lead-filter-chip-wrap"
+        onMouseEnter={() => {
+          if (openIdRef.current === "add") window.clearTimeout(closeTimer.current);
+        }}
+        onMouseLeave={() => hoverLeave("add")}
+      >
+        <button
+          type="button"
+          className={`lead-filter-add${openId === "add" ? " is-open" : ""}`}
+          aria-label="Add filter"
+          title="Add filter"
+          aria-expanded={openId === "add"}
+          aria-haspopup="menu"
+          onClick={() => clickToggle("add")}
+        >
+          <Plus size={15} aria-hidden="true" />
+        </button>
+
+        {(openId === "add" || closingId === "add") && (
+          <div className={`lead-filter-menu${closingId === "add" ? " is-closing" : ""}`} role="menu" aria-label="Add filter">
+            <p className="lead-filter-menu-title">Add Filter</p>
+            {hiddenFilters.map(({ id, label, icon: Icon }) => (
+              <button key={id} type="button" role="menuitem" className="lead-filter-menu-item" onClick={() => addFilter(id)}>
+                <Icon size={15} aria-hidden="true" />
+                {label}
+              </button>
+            ))}
+            {hiddenFilters.length === 0 && <p className="lead-filter-menu-empty">All filters are already shown.</p>}
+            <div className="lead-filter-menu-divider" aria-hidden="true"><span>or</span></div>
+            <button type="button" role="menuitem" className="lead-filter-menu-item" disabled={!anyApplied} onClick={reset}>
+              <RotateCcw size={15} aria-hidden="true" />
+              Clear all filters
             </button>
-            <button type="button" onClick={reset}><RotateCcw size={14} />Reset Filter</button>
           </div>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 }

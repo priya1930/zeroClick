@@ -1,5 +1,37 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
-import { AlertCircle, Check, LoaderCircle, Trash2, Upload, StickyNote, Plus } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type ReactNode } from "react";
+import {
+	AlertCircle,
+	ArrowDown,
+	ArrowUp,
+	Building2,
+	CalendarDays,
+	Check,
+	ChevronDown,
+	CircleCheck,
+	CircleDot,
+	Clock,
+	CloudUpload,
+	FileSpreadsheet,
+	Flag,
+	Info,
+	LoaderCircle,
+	Lock,
+	Minus,
+	Palette,
+	Pencil,
+	Pin,
+	Plus,
+	RefreshCw,
+	RotateCcw,
+	Search,
+	StickyNote,
+	Trash2,
+	TriangleAlert,
+	Upload,
+	UserRound,
+	X,
+	type LucideIcon,
+} from "lucide-react";
 import { executeGraphQL } from "../api/graphqlClient";
 import {
 	CSV_PREVIEW_PAGE_SIZE,
@@ -22,6 +54,12 @@ import {
 import { settingsRequest, taskRestRequest, uiApiRequest } from "../api/salesforce";
 import LeadKanbanBoard from "../components/LeadKanbanBoard/LeadKanbanBoard";
 import Integrations from "../components/Integrations/Integrations";
+import ThemePicker from "../components/ThemePicker";
+import { useAnimatedClose } from "../hooks/useAnimatedClose";
+import DateField, { parseIsoDate } from "../components/forms/DateField";
+import PopoverSelect, { type SelectOption } from "../components/forms/PopoverSelect";
+import UserAvatar from "../components/UserAvatar";
+import { useUserDirectory } from "../hooks/useUserDirectory";
 import "./WorkspacePages.css";
 
 type GraphField<T> = { value?: T | null } | null;
@@ -91,17 +129,27 @@ function asNote(record: TaskApiRecord): Note {
 function WorkspacePage({
 	title,
 	description,
+	icon,
+	actions,
 	children,
 }: {
 	title: string;
 	description: string;
+	/** Optional icon tile shown before the title. */
+	icon?: ReactNode;
+	/** Optional buttons aligned to the right of the heading. */
+	actions?: ReactNode;
 	children: ReactNode;
 }) {
 	return (
 		<main className="workspace-page">
-			<header className="workspace-heading">
-				<h1>{title}</h1>
-				<p>{description}</p>
+			<header className={`workspace-heading${icon || actions ? " has-extras" : ""}`}>
+				{icon && <span className="workspace-heading-icon" aria-hidden="true">{icon}</span>}
+				<div className="workspace-heading-text">
+					<h1>{title}</h1>
+					<p>{description}</p>
+				</div>
+				{actions && <div className="workspace-heading-actions">{actions}</div>}
 			</header>
 			{children}
 		</main>
@@ -151,7 +199,7 @@ export function CsvUploadPage() {
 	const [isLoadingPermission, setIsLoadingPermission] = useState(true);
 	const [isLoadingJobs, setIsLoadingJobs] = useState(true);
 	const [jobs, setJobs] = useState<BatchJob[]>([]);
-	const [showSample, setShowSample] = useState(false);
+	const [isDragging, setIsDragging] = useState(false);
 	const [editingRow, setEditingRow] = useState<CsvRow | null>(null);
 	const [editFields, setEditFields] = useState<Record<string, string>>({});
 	const fileInput = useRef<HTMLInputElement>(null);
@@ -263,7 +311,6 @@ export function CsvUploadPage() {
 		setPreviewPage(1);
 		setError("");
 		setImportMessage("");
-		setShowSample(false);
 		setEditingRow(null);
 		setEditFields({});
 		if (fileInput.current) fileInput.current.value = "";
@@ -331,188 +378,229 @@ export function CsvUploadPage() {
 		}
 	}
 
+	const csvPageProps = {
+		title: "CSV Upload",
+		description: "Bulk-import leads into Salesforce from a spreadsheet.",
+		icon: <FileSpreadsheet size={20} />,
+	};
+
 	if (isLoadingPermission) {
-		return <WorkspacePage title="CSV Upload" description="Preview and import lead records from a CSV file.">
+		return <WorkspacePage {...csvPageProps}>
 			<div className="workspace-state" role="status"><LoaderCircle className="workspace-spin" size={20} /> Checking CSV import access…</div>
 		</WorkspacePage>;
 	}
 
 	if (canImport === false) {
-		return <WorkspacePage title="CSV Upload" description="Preview and import lead records from a CSV file.">
-			<div className="csv-no-permission" role="status">
-				<strong>You don't have permission to upload lead data. Please contact your manager.</strong>
+		return <WorkspacePage {...csvPageProps}>
+			<div className="workspace-empty csv-locked" role="status">
+				<div className="workspace-empty-icon"><Lock size={22} /></div>
+				<h2>You don't have permission to upload lead data.</h2>
+				<p>Please contact your manager to request CSV import access.</p>
 			</div>
 		</WorkspacePage>;
 	}
 
 	if (canImport === null) {
-		return <WorkspacePage title="CSV Upload" description="Preview and import lead records from a CSV file.">
+		return <WorkspacePage {...csvPageProps}>
 			<PageError message={permissionError || "Unable to check CSV import access."} onRetry={() => { setIsLoadingPermission(true); void checkPermission(); }} />
 		</WorkspacePage>;
 	}
 
+	// 1 = choose a file, 2 = review rows, 3 = importing / imported.
+	const step = isImporting || importMessage ? 3 : rows.length > 0 ? 2 : 1;
+	const latestJob = jobs[0];
+	const latestProgress = latestJob
+		? latestJob.status === "Completed"
+			? 100
+			: latestJob.total > 0 ? Math.min(100, Math.round((latestJob.processed / latestJob.total) * 100)) : 0
+		: 0;
+
 	return (
-		<WorkspacePage title="CSV Upload" description="Preview and import lead records from a CSV file.">
-			<section className="workspace-card">
-				<div className="workspace-section-heading">
-					<div>
-						<h2>Import leads</h2>
-						{/* <p className="workspace-muted">Choose a CSV file, review its rows, then import up to 50,000 leads.</p> */}
+		<WorkspacePage
+			{...csvPageProps}
+			actions={
+				<div className="csv-sample-hover">
+					<button type="button" className="workspace-button" aria-describedby="csv-sample-tooltip" onClick={downloadSample}>
+						Sample CSV
+					</button>
+					<div id="csv-sample-tooltip" className="csv-sample-tooltip" role="tooltip">
+						<strong>Example CSV data</strong>
+						<pre>{CSV_SAMPLE}</pre>
 					</div>
-					<Upload size={21} aria-hidden="true" />
 				</div>
-				{error && <PageError message={error} />}
-				{/* {importMessage && <p className="workspace-success" role="status"><Check size={16} />{importMessage}</p>} */}
-				{importMessage && <p>{importMessage}</p>}
-				{!fileName && (
-					<>
+			}
+		>
+			<ol className="csv-steps" aria-label="Import progress">
+				{["Upload file", "Review rows", "Import to Salesforce"].map((label, index) => {
+					const number = index + 1;
+					const state = number < step ? "is-done" : number === step ? "is-current" : "";
+					return (
+						<li key={label} className={`csv-step ${state}`} aria-current={number === step ? "step" : undefined}>
+							<span className="csv-step-dot">{number < step ? <Check size={13} strokeWidth={3} aria-hidden="true" /> : number}</span>
+							<span className="csv-step-label">{label}</span>
+						</li>
+					);
+				})}
+			</ol>
+
+			<div className="csv-layout">
+				<section className="workspace-card csv-upload-card">
+					{error && <PageError message={error} />}
+					{importMessage && (
+						<div className="csv-success" role="status">
+							<CircleCheck size={20} aria-hidden="true" />
+							<div>
+								<strong>{importMessage}</strong>
+								<p>Salesforce is processing the file. Track progress in the import status below.</p>
+							</div>
+						</div>
+					)}
+
+					{!fileName && (
 						<label
-							className="workspace-file-picker"
+							className={`csv-dropzone${isDragging ? " is-dragging" : ""}${isImporting ? " is-disabled" : ""}`}
+							onDragEnter={(event) => { event.preventDefault(); setIsDragging(true); }}
 							onDragOver={(event) => event.preventDefault()}
-							onDrop={(event) => { event.preventDefault(); void selectFile(event.dataTransfer.files[0]); }}
+							onDragLeave={(event) => {
+								if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setIsDragging(false);
+							}}
+							onDrop={(event) => { event.preventDefault(); setIsDragging(false); void selectFile(event.dataTransfer.files[0]); }}
 						>
-							<span>Choose a CSV file or drag and drop it here</span>
+							<span className="csv-dropzone-icon" aria-hidden="true"><CloudUpload size={26} /></span>
+							<strong>{isDragging ? "Drop the file to upload" : "Drag and drop your CSV file here"}</strong>
+							<span className="csv-dropzone-text">or <span className="csv-dropzone-browse">browse your computer</span></span>
+							<span className="csv-dropzone-meta">.csv files only · up to 50,000 records</span>
 							<input
 								ref={fileInput}
+								className="csv-file-input"
 								type="file"
 								accept=".csv,text/csv"
+								aria-label="Choose a CSV file"
 								disabled={isImporting}
 								onChange={(event) => void selectFile(event.currentTarget.files?.[0])}
 							/>
 						</label>
-						<div className="csv-upload-links">
-							<button type="button" className="workspace-link-button" onClick={() => setShowSample((current) => !current)}>
-								{showSample ? "Hide CSV format" : "CSV format and sample"}
-							</button>
-							<button type="button" className="workspace-link-button" onClick={downloadSample}>Download sample CSV</button>
-						</div>
-						{showSample && (
-							<div className="csv-sample-panel">
-								<strong>Expected CSV headers</strong>
-								<p className="workspace-muted">Use Salesforce Lead API field names. FirstName is required by this screen; Company defaults to “Not Provided” when blank.</p>
-								<div className="workspace-table-wrap">
-									<table className="workspace-table">
-										<thead><tr>{["FirstName", "LastName", "Email", "Phone"].map((header) => <th key={header}>{header}</th>)}</tr></thead>
-										<tbody>
-											<tr><td>John</td><td>Doe</td><td>john@example.com</td><td>9876543210</td></tr>
-											<tr><td>Jane</td><td>Doe</td><td>jane@example.com</td><td>9876500000</td></tr>
-										</tbody>
-									</table>
+					)}
+
+					{fileName && (
+						<>
+							<div className="csv-file-card">
+								<span className="csv-file-icon" aria-hidden="true"><FileSpreadsheet size={20} /></span>
+								<div className="csv-file-info">
+									<strong>{fileName}</strong>
+									<span>{rows.length.toLocaleString()} {rows.length === 1 ? "record" : "records"} · {headers.length} {headers.length === 1 ? "column" : "columns"}</span>
 								</div>
+								<button type="button" className="workspace-icon-button" disabled={isImporting} aria-label="Remove file" title="Remove file" onClick={clearPreview}>
+									<X size={16} aria-hidden="true" />
+								</button>
 							</div>
-						)}
-					</>
-				)}
-				{fileName && <p className="workspace-selection">{fileName} · {rows.length.toLocaleString()} records</p>}
-				{rows.length > 0 && (
-					<>
-						<div className="workspace-table-wrap">
-							<table className="workspace-table">
-								<thead><tr>{headers.map((header) => <th key={header}>{header}</th>)}<th>Actions</th></tr></thead>
-								<tbody>{rows.slice((displayedPage - 1) * CSV_PREVIEW_PAGE_SIZE, displayedPage * CSV_PREVIEW_PAGE_SIZE).map((row) => (
-									<tr key={row.id}>
-										{headers.map((header) => <td key={header} className="csv-preview-cell">{String(row[header] ?? "")}</td>)}
-										<td className="csv-row-actions">
-											<button className="workspace-button" type="button" disabled={isImporting} onClick={() => openEditModal(row)}>Edit</button>
-											<button className="workspace-icon-button" type="button" disabled={isImporting} aria-label={`Delete row ${row.id}`} onClick={() => setRows((current) => current.filter((item) => item.id !== row.id))}><Trash2 size={16} /></button>
-										</td>
-									</tr>
-								))}</tbody>
-							</table>
-						</div>
-						<div className="workspace-pagination">
-							<span>Page {displayedPage} of {totalPages} · {rows.length.toLocaleString()} records</span>
-							<div>
-								<button type="button" className="workspace-button" disabled={displayedPage <= 1} onClick={() => setPreviewPage((current) => Math.max(1, current - 1))}>Previous</button>
-								<button type="button" className="workspace-button" disabled={displayedPage >= totalPages} onClick={() => setPreviewPage((current) => current + 1)}>Next</button>
-							</div>
-						</div>
-						{hasMultilineValues && <p className="csv-warning" role="alert">Embedded line breaks are not supported by the existing Salesforce batch parser. Remove them before importing.</p>}
-						<div className="workspace-form-actions">
-							<button type="button" className="workspace-button" disabled={isImporting} onClick={clearPreview}>Cancel</button>
-							<button type="button" className="workspace-button workspace-button-primary" disabled={isImporting || rows.length === 0 || hasMultilineValues} onClick={() => void importRows()}>
-								{isImporting ? <LoaderCircle className="workspace-spin" size={16} /> : <Upload size={16} />}
-								Import to Salesforce
-							</button>
-						</div>
-					</>
-				)}
-			</section>
+							{headers.length > 0 && (
+								<div className="csv-columns" aria-label="Detected columns">
+									{headers.map((header) => <span key={header} className="csv-column-chip">{header}</span>)}
+								</div>
+							)}
+						</>
+					)}
 
-			{jobs.length > 0 ? (
-				<section className="workspace-card csv-jobs-card">
-					{jobsError && <PageError message={jobsError} onRetry={refreshJobs} />}
-					<div className="workspace-table-wrap">
-						<table className="workspace-table csv-jobs-table">
-							<thead>
-								<tr>
-									<th>Job ID</th>
-									<th>Status</th>
-									<th>Processed records</th>
-									<th>Total records</th>
-									<th>Errors</th>
-									<th>Created By</th>
-									<th>Created Date</th>
-									<th>Completed Date</th>
-									<th>Progress</th>
-								</tr>
-							</thead>
-
-							<tbody>
-								{jobs.slice(0, 1).map((job) => {
-									const progress = job.status === "Completed"
-										? 100
-										: job.total > 0
-											? Math.min(
-												100,
-												Math.round((job.processed / job.total) * 100)
-											)
-											: 0;
-
-									return (
-										<tr key={job.jobId}>
-											<td>{job.jobId}</td>
-											<td>{job.status}</td>
-											<td>{job.processed}</td>
-											<td>{job.total}</td>
-											<td>{job.errors}</td>
-											<td>{job.createdByName || "—"}</td>
-											<td>
-												{job.createdDate
-													? new Date(job.createdDate).toLocaleString()
-													: "—"}
-											</td>
-											<td>
-												{job.completedDate
-													? new Date(job.completedDate).toLocaleString()
-													: "—"}
-											</td>
-											<td>
-												<Progress
-													value={progress}
-													label={`${progress}%`}
-												/>
+					{rows.length > 0 && (
+						<>
+							<div className="workspace-table-wrap csv-preview-wrap">
+								<table className="workspace-table csv-preview-table">
+									<thead><tr><th className="csv-row-number">#</th>{headers.map((header) => <th key={header}>{header}</th>)}<th className="csv-row-actions-head"><span className="workspace-sr-only">Actions</span></th></tr></thead>
+									<tbody>{rows.slice((displayedPage - 1) * CSV_PREVIEW_PAGE_SIZE, displayedPage * CSV_PREVIEW_PAGE_SIZE).map((row, index) => (
+										<tr key={row.id}>
+											<td className="csv-row-number">{(displayedPage - 1) * CSV_PREVIEW_PAGE_SIZE + index + 1}</td>
+											{headers.map((header) => <td key={header} className="csv-preview-cell">{String(row[header] ?? "") || <span className="csv-empty-cell">—</span>}</td>)}
+											<td className="csv-row-actions">
+												<button className="workspace-icon-button" type="button" disabled={isImporting} aria-label={`Edit row ${row.id}`} title="Edit row" onClick={() => openEditModal(row)}><Pencil size={14} /></button>
+												<button className="workspace-icon-button is-danger" type="button" disabled={isImporting} aria-label={`Delete row ${row.id}`} title="Delete row" onClick={() => setRows((current) => current.filter((item) => item.id !== row.id))}><Trash2 size={14} /></button>
 											</td>
 										</tr>
-									);
-								})}
-							</tbody>
-						</table>
+									))}</tbody>
+								</table>
+							</div>
+							<div className="workspace-pagination">
+								<span>Page {displayedPage} of {totalPages} · {rows.length.toLocaleString()} records</span>
+								<div>
+									<button type="button" className="workspace-button" disabled={displayedPage <= 1} onClick={() => setPreviewPage((current) => Math.max(1, current - 1))}>Previous</button>
+									<button type="button" className="workspace-button" disabled={displayedPage >= totalPages} onClick={() => setPreviewPage((current) => current + 1)}>Next</button>
+								</div>
+							</div>
+							{hasMultilineValues && <p className="csv-warning" role="alert"><TriangleAlert size={15} aria-hidden="true" />Embedded line breaks are not supported by the existing Salesforce batch parser. Remove them before importing.</p>}
+							<div className="csv-import-bar">
+								<p>Ready to import <strong>{rows.length.toLocaleString()}</strong> {rows.length === 1 ? "lead" : "leads"} into Salesforce.</p>
+								<div className="workspace-form-actions">
+									<button type="button" className="workspace-button" disabled={isImporting} onClick={clearPreview}>Cancel</button>
+									<button type="button" className="workspace-button workspace-button-primary" disabled={isImporting || rows.length === 0 || hasMultilineValues} onClick={() => void importRows()}>
+										{isImporting ? <LoaderCircle className="workspace-spin" size={16} /> : <Upload size={16} />}
+										{isImporting ? "Importing…" : "Import to Salesforce"}
+									</button>
+								</div>
+							</div>
+						</>
+					)}
+				</section>
+
+				<aside className="workspace-card csv-guide" aria-labelledby="csv-guide-title">
+					<h2 id="csv-guide-title"><Info size={16} aria-hidden="true" />Before you upload</h2>
+					<ul className="csv-checklist">
+						<li><Check size={14} aria-hidden="true" />Use Salesforce Lead API field names as headers (FirstName, LastName, Email, Phone…).</li>
+						<li><Check size={14} aria-hidden="true" />FirstName is required for every row.</li>
+						<li><Check size={14} aria-hidden="true" />Company defaults to “Not Provided” when blank.</li>
+						<li><Check size={14} aria-hidden="true" />Remove line breaks inside cells.</li>
+						<li><Check size={14} aria-hidden="true" />Up to 50,000 records per file.</li>
+					</ul>
+				</aside>
+			</div>
+
+			{latestJob ? (
+				<section className="workspace-card csv-job-card" aria-labelledby="csv-job-title">
+					<div className="csv-job-header">
+						<div>
+							<h2 id="csv-job-title">Latest import</h2>
+							<p className="workspace-muted csv-job-id">Job {latestJob.jobId}</p>
+						</div>
+						<span className={`csv-job-status is-${latestJob.status.toLowerCase().replace(/[^a-z]+/g, "-")}`}>{latestJob.status}</span>
+						<button type="button" className="workspace-icon-button" aria-label="Refresh import status" title="Refresh" onClick={refreshJobs}>
+							<RefreshCw size={15} aria-hidden="true" />
+						</button>
 					</div>
+					{jobsError && <PageError message={jobsError} onRetry={refreshJobs} />}
+					<Progress value={latestProgress} label={`${latestProgress}%`} />
+					<dl className="csv-job-stats">
+						<div><dt>Processed</dt><dd>{latestJob.processed.toLocaleString()}</dd></div>
+						<div><dt>Total records</dt><dd>{latestJob.total.toLocaleString()}</dd></div>
+						<div className={latestJob.errors ? "has-errors" : undefined}><dt>Errors</dt><dd>{latestJob.errors.toLocaleString()}</dd></div>
+					</dl>
+					<dl className="csv-job-meta">
+						<div><dt>Created by</dt><dd>{latestJob.createdByName || "—"}</dd></div>
+						<div><dt>Started</dt><dd>{latestJob.createdDate ? new Date(latestJob.createdDate).toLocaleString() : "—"}</dd></div>
+						<div><dt>Completed</dt><dd>{latestJob.completedDate ? new Date(latestJob.completedDate).toLocaleString() : "—"}</dd></div>
+					</dl>
 				</section>
 			) : null}
 
-
 			{editingRow && (
-				<div className="csv-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setEditingRow(null); }}>
-					<section className="csv-edit-modal" role="dialog" aria-modal="true" aria-labelledby="csv-edit-title">
-						<header><h2 id="csv-edit-title">Edit preview row {editingRow.id}</h2></header>
-						<div className="csv-edit-fields">
-							{headers.map((header) => <label key={header}>{header}<textarea rows={2} value={editFields[header] ?? ""} onChange={(event) => setEditFields((current) => ({ ...current, [header]: event.target.value }))} /></label>)}
+				<div className="lead-action-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setEditingRow(null); }}>
+					<section className="lead-action-dialog csv-edit-dialog" role="dialog" aria-modal="true" aria-labelledby="csv-edit-title">
+						<header className="lead-action-dialog-header">
+							<div>
+								<h2 id="csv-edit-title">Edit row {editingRow.id}</h2>
+								<p>Changes apply to this preview before you import.</p>
+							</div>
+							<button type="button" className="lead-action-close" aria-label="Close" onClick={() => setEditingRow(null)}><X size={18} aria-hidden="true" /></button>
+						</header>
+						<div className="lead-action-dialog-body csv-edit-grid">
+							{headers.map((header) => (
+								<label key={header} className="zc-field">
+									<span className="zc-label">{header}</span>
+									<textarea className="zc-textarea" rows={1} value={editFields[header] ?? ""} onChange={(event) => setEditFields((current) => ({ ...current, [header]: event.target.value }))} />
+								</label>
+							))}
 						</div>
-						<footer>
-							<button type="button" className="workspace-button" onClick={() => setEditingRow(null)}>Cancel</button>
-							<button type="button" className="workspace-button workspace-button-primary" onClick={saveEditedRow}>Save</button>
+						<footer className="lead-action-dialog-footer">
+							<button type="button" className="lead-action-secondary" onClick={() => setEditingRow(null)}>Cancel</button>
+							<button type="button" className="lead-action-primary" onClick={saveEditedRow}><Check size={15} aria-hidden="true" />Save row</button>
 						</footer>
 					</section>
 				</div>
@@ -521,8 +609,102 @@ export function CsvUploadPage() {
 	);
 }
 
+type TaskPicklist = { values: string[]; defaultValue: string };
+type TaskPicklists = { status: TaskPicklist; priority: TaskPicklist };
+type PicklistValuesResponse = { values?: { value: string }[]; defaultValue?: { value?: string } | null };
+
+/** Task Status and Priority values (and defaults) from the org's picklists, default record type. */
+async function loadTaskPicklists(): Promise<TaskPicklists> {
+	const info = await uiApiRequest<{ defaultRecordTypeId?: string }>("ui-api/object-info/Task", "GET");
+	if (!info.defaultRecordTypeId) throw new Error("Salesforce did not return the Task record type.");
+	const [status, priority] = await Promise.all(["Status", "Priority"].map(async (field) => {
+		const response = await uiApiRequest<PicklistValuesResponse>(
+			`ui-api/object-info/Task/picklist-values/${encodeURIComponent(info.defaultRecordTypeId ?? "")}/${field}`,
+			"GET"
+		);
+		const values = (response.values ?? []).map(({ value }) => value).filter(Boolean);
+		return { values, defaultValue: response.defaultValue?.value || values[0] || "" };
+	}));
+	return { status, priority };
+}
+
+/** Completed notes (status starting with Complete, e.g. Salesforce Completed) are not flagged as due. */
+function isCompleteStatus(status: string): boolean {
+	return /^complete/i.test(status.trim());
+}
+const NOTE_TITLE_MAX = 80;
+const NOTE_DESCRIPTION_MAX = 500;
+
+const NOTE_PRIORITY_ICONS: Record<string, LucideIcon | undefined> = {
+	high: ArrowUp,
+	medium: Minus,
+	low: ArrowDown,
+};
+
+// Matches the card colours in WorkspacePages.css (.note-priority-* / .note-status.is-*).
+const NOTE_PRIORITY_TONES: Record<string, string> = {
+	high: "#c62828",
+	medium: "#b45309",
+	normal: "#1d5fc2",
+	low: "#4b5563",
+};
+const NOTE_STATUS_TONES: Record<string, string> = {
+	"not-started": "#8a8f9c",
+	"in-progress": "#1d5fc2",
+	"waiting-on-someone": "#d97706",
+	"waiting-on-someone-else": "#d97706",
+	complete: "#15803d",
+	completed: "#15803d",
+	deferred: "#6b7280",
+};
+
+type NoteFormErrors = Partial<Record<"title" | "description" | "dueDate", string>>;
+
+// "Waiting on someone" -> "waiting-on-someone", used to colour the status pill.
+function statusSlug(status: string): string {
+	return status.toLowerCase().replace(/[^a-z]+/g, "-");
+}
+
+function noteInitials(name: string): string {
+	const parts = name.trim().split(/\s+/).filter(Boolean);
+	if (!parts.length) return "—";
+	return (parts[0][0] + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
+}
+
+// "2026-10-22" -> "Oct 22": short enough for the card's due-date chip.
+function formatShortNoteDate(value: string): string {
+	const date = parseIsoDate(value);
+	return date ? date.toLocaleDateString(undefined, { day: "numeric", month: "short" }) : value;
+}
+
+/** "overdue" / "today" for open notes, so the card can flag them. */
+function noteDueState(dueDate: string, status: string): "overdue" | "today" | "" {
+	const date = parseIsoDate(dueDate);
+	if (!date || isCompleteStatus(status)) return "";
+	const today = new Date();
+	today.setHours(0, 0, 0, 0);
+	if (date.getTime() < today.getTime()) return "overdue";
+	if (date.getTime() === today.getTime()) return "today";
+	return "";
+}
+
+// Custom validation replaces the browser's built-in "required" bubbles.
+function validateNote(values: { title: string; description: string; dueDate: string }): NoteFormErrors {
+	const errors: NoteFormErrors = {};
+	const title = values.title.trim();
+	if (!title) errors.title = "Add a title so the note is easy to find.";
+	else if (title.length > NOTE_TITLE_MAX) errors.title = `Keep the title to ${NOTE_TITLE_MAX} characters or fewer.`;
+	if (values.description.length > NOTE_DESCRIPTION_MAX) {
+		errors.description = `Keep the description to ${NOTE_DESCRIPTION_MAX} characters or fewer.`;
+	}
+	if (values.dueDate && !parseIsoDate(values.dueDate)) errors.dueDate = "Pick a valid date.";
+	return errors;
+}
+
 export function StickyNotesPage() {
 	const [notes, setNotes] = useState<Note[]>([]);
+	// Salesforce profile photos for note owners and the assignee picker.
+	const { byId: userDirectory } = useUserDirectory();
 	const [assignees, setAssignees] = useState<Assignee[]>([]);
 	const [assigneeId, setAssigneeId] = useState("");
 	const [assigneesLoading, setAssigneesLoading] = useState(true);
@@ -531,11 +713,82 @@ export function StickyNotesPage() {
 	const [title, setTitle] = useState("");
 	const [description, setDescription] = useState("");
 	const [dueDate, setDueDate] = useState("");
-	const [priority, setPriority] = useState("Medium");
-	const [status, setStatus] = useState("Not Started");
+	// Task picklists from Salesforce drive the status and priority choices.
+	const [picklists, setPicklists] = useState<TaskPicklists | null>(null);
+	const [priority, setPriority] = useState("");
+	const [status, setStatus] = useState("");
 	const [loading, setLoading] = useState(true);
 	const [saving, setSaving] = useState(false);
 	const [error, setError] = useState("");
+	// The create/edit form lives in a popup instead of sitting on the page.
+	const [formOpen, setFormOpen] = useState(false);
+	const [formClosing, requestFormClose] = useAnimatedClose(() => setFormOpen(false));
+	const [formErrors, setFormErrors] = useState<NoteFormErrors>({});
+	const [submitAttempted, setSubmitAttempted] = useState(false);
+	// Board search and filters (client-side over the loaded notes).
+	const [noteSearch, setNoteSearch] = useState("");
+	const [statusFilter, setStatusFilter] = useState("");
+	const [priorityFilter, setPriorityFilter] = useState("");
+	const [dueFilter, setDueFilter] = useState<"" | "overdue" | "today">("");
+	// Delete confirmation.
+	const [pendingDelete, setPendingDelete] = useState<Note | null>(null);
+	const [deleting, setDeleting] = useState(false);
+	const [deleteClosing, requestDeleteClose] = useAnimatedClose(() => setPendingDelete(null));
+
+	useEffect(() => {
+		let active = true;
+		loadTaskPicklists()
+			.then((loaded) => { if (active) setPicklists(loaded); })
+			.catch((cause: unknown) => {
+				console.error("Unable to load Task picklists:", cause);
+			});
+		return () => { active = false; };
+	}, []);
+
+	// If the picklists can't be read, offer the values the loaded notes already use.
+	const noteStatuses = picklists?.status.values.length
+		? picklists.status.values
+		: [...new Set(notes.map((note) => note.status).filter(Boolean))];
+	const notePriorities = picklists?.priority.values.length
+		? picklists.priority.values
+		: [...new Set(notes.map((note) => note.priority).filter(Boolean))];
+	const defaultStatus = picklists?.status.defaultValue || noteStatuses[0] || "";
+	const defaultPriority = picklists?.priority.defaultValue || notePriorities[0] || "";
+	const completeStatus = noteStatuses.find(isCompleteStatus) ?? "";
+
+	function openNewNote() {
+		setEditingId("");
+		setTitle("");
+		setDescription("");
+		setDueDate("");
+		setPriority(defaultPriority);
+		setStatus(defaultStatus);
+		setAssigneeId("");
+		setError("");
+		setFormErrors({});
+		setSubmitAttempted(false);
+		setFormOpen(true);
+	}
+
+	function closeForm() {
+		if (!saving) requestFormClose();
+	}
+
+	function closeDeleteDialog() {
+		if (!deleting) requestDeleteClose();
+	}
+
+	// Escape closes the open dialog, unless a dropdown inside it is open (Escape closes that first).
+	useEffect(() => {
+		if (!formOpen && !pendingDelete) return undefined;
+		function handleKeyDown(event: KeyboardEvent) {
+			if (event.key !== "Escape" || document.querySelector("[data-radix-popper-content-wrapper]")) return;
+			if (pendingDelete) closeDeleteDialog();
+			else closeForm();
+		}
+		document.addEventListener("keydown", handleKeyDown);
+		return () => document.removeEventListener("keydown", handleKeyDown);
+	}, [formOpen, pendingDelete, saving, deleting]);
 
 	async function loadNotes() {
 		setLoading(true);
@@ -552,7 +805,6 @@ export function StickyNotesPage() {
 			setLoading(false);
 		}
 	}
-
 
 	async function loadAssignees() {
 		setAssigneesLoading(true);
@@ -581,11 +833,28 @@ export function StickyNotesPage() {
 		}
 	}
 
-
 	useEffect(() => { void loadNotes(); void loadAssignees(); }, []);
 
-	async function saveNote(event: React.FormEvent<HTMLFormElement>) {
+	// Re-check a field as the user fixes it, once they have tried to submit.
+	function revalidate(next: Partial<{ title: string; description: string; dueDate: string }>) {
+		if (submitAttempted) setFormErrors(validateNote({ title, description, dueDate, ...next }));
+	}
+
+	function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
 		event.preventDefault();
+		setSubmitAttempted(true);
+		const errors = validateNote({ title, description, dueDate });
+		setFormErrors(errors);
+		const firstInvalid = (["title", "description", "dueDate"] as const).find((key) => errors[key]);
+		if (firstInvalid) {
+			document.getElementById(`note-${firstInvalid}`)?.focus();
+			return;
+		}
+		void saveNote();
+	}
+
+	async function saveNote() {
+		if (saving) return;
 		setSaving(true);
 		setError("");
 		try {
@@ -607,6 +876,7 @@ export function StickyNotesPage() {
 			setDueDate("");
 			setAssigneeId("");
 			setEditingId("");
+			requestFormClose();
 			await loadNotes();
 		} catch (cause) {
 			setError(cause instanceof Error ? cause.message : "Unable to create the task.");
@@ -636,77 +906,368 @@ export function StickyNotesPage() {
 	}
 
 	async function deleteNote(note: Note) {
-		if (!window.confirm(`Delete "${note.title}"?`)) return;
+		if (deleting) return;
+		setDeleting(true);
 		try {
 			await taskRestRequest(`?taskId=${encodeURIComponent(note.id)}`, "DELETE");
 			setNotes((current) => current.filter((item) => item.id !== note.id));
 		} catch (cause) {
 			setError(cause instanceof Error ? cause.message : "Unable to delete the task.");
+		} finally {
+			setDeleting(false);
+			requestDeleteClose();
 		}
 	}
 
+	function clearNoteFilters() {
+		setNoteSearch("");
+		setStatusFilter("");
+		setPriorityFilter("");
+		setDueFilter("");
+	}
+
+	function choosePriorityWithKeys(event: React.KeyboardEvent<HTMLDivElement>) {
+		const step = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 0;
+		if (!step) return;
+		event.preventDefault();
+		const index = (notePriorities.indexOf(priority) + step + notePriorities.length) % notePriorities.length;
+		setPriority(notePriorities[index]);
+		event.currentTarget.querySelector<HTMLButtonElement>(`[data-value="${notePriorities[index]}"]`)?.focus();
+	}
+
+	const assigneeOptions: SelectOption[] = [
+		{ value: "", label: "Me (current user)", description: "Notes are assigned to you by default", leading: <span className="zc-avatar is-me" aria-hidden="true">ME</span> },
+		...assignees.map((assignee) => ({
+			value: assignee.id,
+			label: assignee.name,
+			description: assignee.title || assignee.department || undefined,
+			leading: userDirectory.get(assignee.id)?.smallPhotoUrl
+				? <UserAvatar name={assignee.name} photoUrl={userDirectory.get(assignee.id)?.smallPhotoUrl} className="zc-avatar" />
+				: <span className="zc-avatar" aria-hidden="true">{noteInitials(assignee.name)}</span>,
+		})),
+	];
+	const statusOptions: SelectOption[] = noteStatuses.map((value) => ({
+		value,
+		label: value,
+		leading: <span className="zc-dot" style={{ "--dot": NOTE_STATUS_TONES[statusSlug(value)] } as CSSProperties} aria-hidden="true" />,
+	}));
+
+	const statusFilterOptions: SelectOption[] = [
+		{ value: "", label: "All statuses", leading: <CircleDot size={14} aria-hidden="true" /> },
+		...statusOptions,
+	];
+	const priorityFilterOptions: SelectOption[] = [
+		{ value: "", label: "All priorities", leading: <Flag size={14} aria-hidden="true" /> },
+		...notePriorities.map((value) => {
+			const Icon = NOTE_PRIORITY_ICONS[value.toLowerCase()];
+			const tone = NOTE_PRIORITY_TONES[value.toLowerCase()];
+			return {
+				value,
+				label: value,
+				leading: Icon
+					? <Icon size={14} strokeWidth={2.5} style={{ color: tone }} aria-hidden="true" />
+					: <span className="zc-dot" style={{ "--dot": tone } as CSSProperties} aria-hidden="true" />,
+			};
+		}),
+	];
+
+	const searchTerm = noteSearch.trim().toLowerCase();
+	const visibleNotes = notes.filter((note) =>
+		(!searchTerm || `${note.title} ${note.description} ${note.ownerName}`.toLowerCase().includes(searchTerm))
+		&& (!statusFilter || note.status === statusFilter)
+		&& (!priorityFilter || note.priority === priorityFilter)
+		&& (!dueFilter || noteDueState(note.dueDate, note.status) === dueFilter)
+	);
+	const filtersActive = Boolean(searchTerm || statusFilter || priorityFilter || dueFilter);
+	const overdueCount = notes.filter((note) => noteDueState(note.dueDate, note.status) === "overdue").length;
+	const dueTodayCount = notes.filter((note) => noteDueState(note.dueDate, note.status) === "today").length;
+	const completeCount = notes.filter((note) => isCompleteStatus(note.status)).length;
+	// Summary tiles double as quick filters.
+	const noteStats = [
+		{ key: "all", label: "All notes", value: notes.length, icon: StickyNote, active: !filtersActive, onClick: clearNoteFilters },
+		{ key: "overdue", label: "Overdue", value: overdueCount, icon: Clock, active: dueFilter === "overdue", onClick: () => setDueFilter((current) => current === "overdue" ? "" : "overdue") },
+		{ key: "today", label: "Due today", value: dueTodayCount, icon: CalendarDays, active: dueFilter === "today", onClick: () => setDueFilter((current) => current === "today" ? "" : "today") },
+		{ key: "complete", label: "Completed", value: completeCount, icon: CircleCheck, active: Boolean(completeStatus) && statusFilter === completeStatus, onClick: () => setStatusFilter((current) => current === completeStatus ? "" : completeStatus) },
+	];
+	const dueDateState = noteDueState(dueDate, status);
+
 	return (
-		<WorkspacePage title="Sticky Notes" description="Create and manage task notes, due dates, priorities, and statuses.">
-			<form className="workspace-card note-form" onSubmit={(event) => void saveNote(event)}>
-				<div className="workspace-section-heading"><div><h2>{editingId ? "Edit note" : "Create a note"}</h2></div><StickyNote size={21} /></div>
-				<label>Title<input required maxLength={80} value={title} onChange={(event) => setTitle(event.target.value)} /></label>
-				<label>Description<textarea maxLength={500} rows={3} value={description} onChange={(event) => setDescription(event.target.value)} /></label>
-				<div className="workspace-form-row">
-					<label>Due date<input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} /></label>
-					<label>Priority<select value={priority} onChange={(event) => setPriority(event.target.value)}><option>High</option><option>Medium</option><option>Normal</option><option>Low</option></select></label>
-					<label>Status<select value={status} onChange={(event) => setStatus(event.target.value)}><option>Not Started</option><option>In Progress</option><option>Waiting on someone</option><option>Complete</option></select></label>
-				</div>
-
-				<label>
-					Assign to
-					<select
-						value={assigneeId}
-						onChange={(event) => setAssigneeId(event.target.value)}
-						disabled={assigneesLoading || assignees.length === 0}
-					>
-						<option value="">
-							{assigneesLoading
-								? "Loading users…"
-								: assigneeError
-									? "Unable to load users"
-									: assignees.length > 0
-										? "Current user"
-										: "No users available"}
-						</option>
-
-						{assignees.map((assignee) => (
-							<option key={assignee.id} value={assignee.id}>
-								{assignee.name}
-								{assignee.title
-									? ` · ${assignee.title}`
-									: assignee.department
-										? ` · ${assignee.department}`
-										: ""}
-							</option>
-						))}
-					</select>
-				</label>
-				{assigneeError && <p className="workspace-muted" role="alert">Unable to load assignees: {assigneeError}</p>}
-
-				<div className="workspace-form-actions">
-					{editingId && <button className="workspace-button" type="button" onClick={() => { setEditingId(""); setTitle(""); setDescription(""); setDueDate(""); setAssigneeId(""); }}>Cancel edit</button>}
-					<button className="workspace-button workspace-button-primary" type="submit" disabled={saving}>{saving ? <LoaderCircle className="workspace-spin" size={16} /> : editingId ? <Check size={16} /> : <Plus size={16} />}{editingId ? "Save changes" : "Create note"}</button>
-				</div>
-			</form>
-			{error && <PageError message={error} onRetry={() => void loadNotes()} />}
-			{loading ? <p className="workspace-state" role="status">Loading Salesforce tasks…</p> : (
-				<div className="note-grid">
-					{notes.map((note) => (
-						<article className={`note-card note-priority-${note.priority.toLowerCase()}`} key={note.id}>
-							<div className="note-card-top"><span className="note-priority">{note.priority}</span><div className="note-card-actions">
-
-								<button className="workspace-icon-button" type="button" aria-label={`Delete ${note.title}`} onClick={() => void deleteNote(note)}><Trash2 size={16} /></button></div></div>
-							<h2>{note.title || "Untitled note"}</h2>
-							<p>{note.description || "No description."}</p>
-							<div className="note-card-meta">{note.dueDate && <span>Due {note.dueDate}</span>}{note.ownerName && <span>Assigned to {note.ownerName}</span>}<select aria-label={`Status for ${note.title}`} value={note.status} onChange={(event) => void changeStatus(note, event.target.value)}><option>Not Started</option><option>In Progress</option><option>Waiting on someone</option><option>Complete</option></select></div>
-						</article>
+		<WorkspacePage
+			title="Sticky Notes"
+			description={loading
+				? "Loading your board…"
+				: filtersActive
+					? `Showing ${visibleNotes.length} of ${notes.length} ${notes.length === 1 ? "task" : "tasks"}`
+					: `${notes.length} ${notes.length === 1 ? "task" : "tasks"} pinned`}
+			icon={<Pin size={20} />}
+		>
+			{!loading && notes.length > 0 && (
+				<div className="note-stats" role="group" aria-label="Board summary">
+					{noteStats.map(({ key, label, value, icon: Icon, active, onClick }) => (
+						<button key={key} type="button" className={`note-stat is-${key}${active ? " is-active" : ""}`} aria-pressed={active} onClick={onClick}>
+							<span className="note-stat-icon" aria-hidden="true"><Icon size={16} /></span>
+							<span className="note-stat-text"><strong>{value}</strong><span>{label}</span></span>
+						</button>
 					))}
-					{notes.length === 0 && <div className="workspace-empty"><div className="workspace-empty-icon"><StickyNote size={24} /></div><h2>No tasks yet</h2><p>Create a note to track follow-ups and ideas.</p></div>}
+				</div>
+			)}
+
+			<div className="note-toolbar">
+				<div className="note-toolbar-left">
+					<label className="lead-search-field">
+						<Search size={15} aria-hidden="true" />
+						<input className="lead-search" type="search" aria-label="Search notes" placeholder="Search notes, descriptions, owners…"
+							value={noteSearch} onChange={(event) => setNoteSearch(event.target.value)} />
+					</label>
+					<div className="lead-filter-bar" role="group" aria-label="Note filters">
+						<div className={`lead-filter-chip zc-chip-select${statusFilter ? " is-applied" : ""}`}>
+							<PopoverSelect id="note-filter-status" ariaLabel="Filter by status" value={statusFilter} options={statusFilterOptions}
+								onChange={setStatusFilter} triggerClassName="lead-filter-chip-main" showCaret={!statusFilter} />
+							{statusFilter && (
+								<button type="button" className="lead-filter-chip-clear" aria-label="Clear status filter" title="Clear filter"
+									onClick={() => setStatusFilter("")}><X size={12} strokeWidth={2.5} aria-hidden="true" /></button>
+							)}
+						</div>
+						<div className={`lead-filter-chip zc-chip-select${priorityFilter ? " is-applied" : ""}`}>
+							<PopoverSelect id="note-filter-priority" ariaLabel="Filter by priority" value={priorityFilter} options={priorityFilterOptions}
+								onChange={setPriorityFilter} triggerClassName="lead-filter-chip-main" showCaret={!priorityFilter} />
+							{priorityFilter && (
+								<button type="button" className="lead-filter-chip-clear" aria-label="Clear priority filter" title="Clear filter"
+									onClick={() => setPriorityFilter("")}><X size={12} strokeWidth={2.5} aria-hidden="true" /></button>
+							)}
+						</div>
+						<button type="button" className="lead-filter-reset" disabled={!filtersActive} onClick={clearNoteFilters}>
+							<RotateCcw size={13} aria-hidden="true" />Clear
+						</button>
+					</div>
+				</div>
+				<div className="note-toolbar-right">
+					<button className="workspace-button workspace-button-primary note-post-button" type="button" onClick={openNewNote}>
+						<Plus size={16} aria-hidden="true" />Post a Note
+					</button>
+				</div>
+			</div>
+
+			{formOpen && (
+				<div
+					className={`lead-action-backdrop${formClosing ? " is-closing" : ""}`}
+					role="presentation"
+					onMouseDown={(event) => {
+						if (event.target === event.currentTarget) closeForm();
+					}}
+				>
+					<section className="lead-action-dialog note-dialog" role="dialog" aria-modal="true" aria-labelledby="note-dialog-title">
+						<header className="lead-action-dialog-header">
+							<div className="note-dialog-heading">
+								<span className="note-dialog-icon" aria-hidden="true"><StickyNote size={18} /></span>
+								<div>
+									<h2 id="note-dialog-title">{editingId ? "Edit note" : "Post a note"}</h2>
+									<p>Pin a task to the board with a due date, priority and owner.</p>
+								</div>
+							</div>
+							<button type="button" className="lead-action-close" onClick={closeForm} disabled={saving} aria-label="Close note form">
+								<X size={18} aria-hidden="true" />
+							</button>
+						</header>
+						<form className="note-form" noValidate onSubmit={handleSubmit} aria-busy={saving}>
+							<div className="lead-action-dialog-body note-form-body">
+								<div className="zc-form-grid">
+									<div className="zc-field is-wide">
+										<div className="zc-label-row">
+											<label className="zc-label" htmlFor="note-title">Title<span className="zc-required" aria-hidden="true">*</span></label>
+											<span className={`zc-counter${title.length > NOTE_TITLE_MAX - 10 ? " is-near-limit" : ""}`} aria-hidden="true">{title.length}/{NOTE_TITLE_MAX}</span>
+										</div>
+										<input id="note-title" className="zc-input" value={title} maxLength={NOTE_TITLE_MAX} autoFocus
+											placeholder="e.g. Follow up on the pricing proposal"
+											aria-required="true" aria-invalid={Boolean(formErrors.title)} aria-describedby={formErrors.title ? "note-title-error" : undefined}
+											onChange={(event) => { setTitle(event.target.value); revalidate({ title: event.target.value }); }} />
+										{formErrors.title && <p id="note-title-error" className="zc-field-error"><AlertCircle size={13} aria-hidden="true" />{formErrors.title}</p>}
+									</div>
+
+									<div className="zc-field is-wide">
+										<div className="zc-label-row">
+											<label className="zc-label" htmlFor="note-description">Description<span className="zc-optional">(optional)</span></label>
+											<span className={`zc-counter${description.length > NOTE_DESCRIPTION_MAX - 50 ? " is-near-limit" : ""}`} aria-hidden="true">{description.length}/{NOTE_DESCRIPTION_MAX}</span>
+										</div>
+										<textarea id="note-description" className="zc-textarea" rows={3} value={description} maxLength={NOTE_DESCRIPTION_MAX}
+											placeholder="Add details, context or next steps"
+											aria-invalid={Boolean(formErrors.description)} aria-describedby={formErrors.description ? "note-description-error" : undefined}
+											onChange={(event) => { setDescription(event.target.value); revalidate({ description: event.target.value }); }} />
+										{formErrors.description && <p id="note-description-error" className="zc-field-error"><AlertCircle size={13} aria-hidden="true" />{formErrors.description}</p>}
+									</div>
+
+									<div className="zc-field">
+										<span className="zc-label" id="note-dueDate-label">Due date<span className="zc-optional">(optional)</span></span>
+										<DateField id="note-dueDate" value={dueDate} labelledBy="note-dueDate-label"
+											invalid={Boolean(formErrors.dueDate)}
+											describedBy={formErrors.dueDate ? "note-dueDate-error" : dueDateState ? "note-dueDate-hint" : undefined}
+											onChange={(next) => { setDueDate(next); revalidate({ dueDate: next }); }} />
+										{formErrors.dueDate
+											? <p id="note-dueDate-error" className="zc-field-error"><AlertCircle size={13} aria-hidden="true" />{formErrors.dueDate}</p>
+											: dueDateState === "overdue"
+												? <p id="note-dueDate-hint" className="zc-field-hint"><Clock size={12} aria-hidden="true" />This date is in the past.</p>
+												: dueDateState === "today"
+													? <p id="note-dueDate-hint" className="zc-field-hint"><Clock size={12} aria-hidden="true" />Due today.</p>
+													: null}
+									</div>
+
+									<div className="zc-field">
+										<span className="zc-label" id="note-status-label">Status</span>
+										<PopoverSelect id="note-status" labelledBy="note-status-label" value={status} options={statusOptions} onChange={setStatus} />
+									</div>
+
+									<div className="zc-field is-wide">
+										<span className="zc-label" id="note-assignee-label">Assign to</span>
+										<PopoverSelect
+											id="note-assignee"
+											labelledBy="note-assignee-label"
+											value={assigneeId}
+											options={assigneeOptions}
+											onChange={setAssigneeId}
+											searchable
+											searchPlaceholder="Search people…"
+											emptyText="No people match your search"
+											disabled={assigneesLoading}
+											placeholder={assigneesLoading ? "Loading people…" : "Me (current user)"}
+											describedBy={assigneeError ? "note-assignee-error" : undefined}
+										/>
+										{assigneeError && <p id="note-assignee-error" className="zc-field-hint">Only you can be assigned right now: {assigneeError}</p>}
+									</div>
+
+									<div className="zc-field is-wide">
+										<span className="zc-label" id="note-priority-label">Priority</span>
+										<div className="zc-segmented" role="radiogroup" aria-labelledby="note-priority-label" onKeyDown={choosePriorityWithKeys}>
+											{notePriorities.map((value) => {
+												const key = value.toLowerCase();
+												const Icon = NOTE_PRIORITY_ICONS[key];
+												const checked = priority === value;
+												return (
+													<button key={value} type="button" role="radio" data-value={value} aria-checked={checked} tabIndex={checked ? 0 : -1}
+														className="zc-segment" style={{ "--tone": NOTE_PRIORITY_TONES[key] } as CSSProperties}
+														onClick={() => setPriority(value)}>
+														{Icon ? <Icon size={13} strokeWidth={2.5} aria-hidden="true" /> : <span className="zc-dot" style={{ "--dot": NOTE_PRIORITY_TONES[key] } as CSSProperties} aria-hidden="true" />}
+														{value}
+													</button>
+												);
+											})}
+										</div>
+									</div>
+								</div>
+								{error && <p className="lead-action-error" role="alert">{error}</p>}
+							</div>
+
+							<footer className="lead-action-dialog-footer">
+								<button className="lead-action-secondary" type="button" onClick={closeForm} disabled={saving}>Cancel</button>
+								<button className="lead-action-primary" type="submit" disabled={saving}>
+									{saving ? <LoaderCircle className="lead-action-spinner" size={15} aria-hidden="true" /> : editingId ? <Check size={15} aria-hidden="true" /> : <Pin size={15} aria-hidden="true" />}
+									{saving ? "Saving…" : editingId ? "Save changes" : "Post note"}
+								</button>
+							</footer>
+						</form>
+					</section>
+				</div>
+			)}
+
+			{pendingDelete && (
+				<div
+					className={`lead-action-backdrop${deleteClosing ? " is-closing" : ""}`}
+					role="presentation"
+					onMouseDown={(event) => {
+						if (event.target === event.currentTarget) closeDeleteDialog();
+					}}
+				>
+					<section className="lead-action-dialog lead-confirm-dialog is-danger" role="alertdialog" aria-modal="true"
+						aria-labelledby="note-delete-title" aria-describedby="note-delete-description" aria-busy={deleting}>
+						<header className="lead-action-dialog-header">
+							<div className="lead-confirm-heading">
+								<span className="lead-confirm-icon is-danger" aria-hidden="true"><TriangleAlert size={18} /></span>
+								<h2 id="note-delete-title">Delete note?</h2>
+							</div>
+							<button type="button" className="lead-action-close" onClick={closeDeleteDialog} disabled={deleting} aria-label="Close dialog">
+								<X size={18} aria-hidden="true" />
+							</button>
+						</header>
+						<div className="lead-action-dialog-body" id="note-delete-description">
+							<p>Delete <strong>{pendingDelete.title || "Untitled note"}</strong> from the board?</p>
+						</div>
+						<footer className="lead-action-dialog-footer">
+							<button type="button" className="lead-action-secondary" onClick={closeDeleteDialog} disabled={deleting} autoFocus>Cancel</button>
+							<button type="button" className="lead-action-danger" onClick={() => void deleteNote(pendingDelete)} disabled={deleting}>
+								{deleting ? <LoaderCircle size={15} className="lead-action-spinner" aria-hidden="true" /> : <Trash2 size={15} aria-hidden="true" />}
+								{deleting ? "Deleting…" : "Yes, Delete"}
+							</button>
+						</footer>
+					</section>
+				</div>
+			)}
+
+			{error && !formOpen && <PageError message={error} onRetry={() => void loadNotes()} />}
+			{loading ? (
+				<div className="note-grid" role="status" aria-label="Loading Salesforce tasks">
+					{Array.from({ length: 4 }, (_, index) => <div key={index} className="note-card note-card-skeleton" aria-hidden="true" />)}
+				</div>
+			) : (
+				<div className="note-grid">
+					{visibleNotes.map((note) => {
+						const notePriority = note.priority.toLowerCase();
+						const PriorityIcon = NOTE_PRIORITY_ICONS[notePriority];
+						const due = noteDueState(note.dueDate, note.status);
+						return (
+							<article className={`note-card note-priority-${notePriority}${isCompleteStatus(note.status) ? " is-complete" : ""}`} key={note.id}>
+								<div className="note-card-top">
+									<span className={`note-priority-badge is-${notePriority}`}>
+										{PriorityIcon && <PriorityIcon size={12} strokeWidth={2.75} aria-hidden="true" />}
+										{note.priority}
+									</span>
+									<span className={`note-status is-${statusSlug(note.status)}`}>
+										<PopoverSelect id={`note-status-${note.id}`} ariaLabel={`Status for ${note.title}`} value={note.status}
+											options={statusOptions} onChange={(next) => { if (next !== note.status) void changeStatus(note, next); }}
+											triggerClassName="note-status-trigger" />
+									</span>
+								</div>
+								<h2>{note.title || "Untitled note"}</h2>
+								<p>{note.description || "No description."}</p>
+								<div className="note-card-footer">
+									<span className="note-owner" title={note.ownerName ? `Assigned to ${note.ownerName}` : "Unassigned"}>
+										{userDirectory.get(note.ownerId)?.smallPhotoUrl
+											? <UserAvatar name={note.ownerName} photoUrl={userDirectory.get(note.ownerId)?.smallPhotoUrl} className="note-avatar" />
+											: <span className="note-avatar" aria-hidden="true">{noteInitials(note.ownerName)}</span>}
+										<span className="note-owner-name">{note.ownerName || "Unassigned"}</span>
+									</span>
+									{note.dueDate && (
+										<span className={`note-due${due ? ` is-${due}` : ""}`}>
+											{due === "overdue" ? <Clock size={13} aria-hidden="true" /> : <CalendarDays size={13} aria-hidden="true" />}
+											{due === "overdue" ? "Overdue · " : due === "today" ? "Today · " : ""}
+											{formatShortNoteDate(note.dueDate)}
+										</span>
+									)}
+									<button className="note-delete" type="button" aria-label={`Delete ${note.title}`} title="Delete note" onClick={() => setPendingDelete(note)}>
+										<Trash2 size={14} aria-hidden="true" />
+									</button>
+								</div>
+							</article>
+						);
+					})}
+					{notes.length > 0 && visibleNotes.length === 0 && (
+						<div className="workspace-empty note-empty">
+							<div className="workspace-empty-icon"><Search size={22} /></div>
+							<h2>No notes match</h2>
+							<p>Try a different search or clear the filters.</p>
+							<button className="workspace-button" type="button" onClick={clearNoteFilters}>
+								<RotateCcw size={15} aria-hidden="true" />Clear filters
+							</button>
+						</div>
+					)}
+					{notes.length === 0 && (
+						<div className="workspace-empty note-empty">
+							<div className="workspace-empty-icon"><StickyNote size={24} /></div>
+							<h2>No notes pinned yet</h2>
+							<p>Post a note to track follow-ups and ideas.</p>
+							<button className="workspace-button workspace-button-primary" type="button" onClick={openNewNote}>
+								<Plus size={16} aria-hidden="true" />Post a Note
+							</button>
+						</div>
+					)}
 				</div>
 			)}
 		</WorkspacePage>
@@ -715,7 +1276,7 @@ export function StickyNotesPage() {
 
 export function KanbanPage() {
 	return (
-		<WorkspacePage title="Kanban View" description="Search, filter, and move leads through their Salesforce statuses.">
+		<WorkspacePage title="Kanban View" description="">
 			<LeadKanbanBoard />
 		</WorkspacePage>
 	);
@@ -814,6 +1375,7 @@ function asTeamMember(record: TeamMemberApiRecord): TeamMember {
 
 function PermissionAssignment() {
 	const [users, setUsers] = useState<TeamMember[]>([]);
+	const { byId: userDirectory } = useUserDirectory();
 	const [roles, setRoles] = useState<string[]>([]);
 	const [departments, setDepartments] = useState<string[]>([]);
 	const [search, setSearch] = useState("");
@@ -959,18 +1521,41 @@ function PermissionAssignment() {
 				</div>
 			</div>
 			{error && <PageError message={error} />}
+			{/* Same search bar and filter chips as the Leads page (styles/controls.css) */}
 			<div className="permission-filters">
-				<input type="search" aria-label="Search members" placeholder="Search members…"
-					value={search} onChange={(event) => setSearch(event.target.value)} />
-				<select aria-label="Filter by role" value={roleFilter} onChange={(event) => setRoleFilter(event.target.value)}>
-					<option value="">All roles</option>
-					{roles.map((role) => <option key={role} value={role}>{role}</option>)}
-				</select>
-				<select aria-label="Filter by department" value={deptFilter} onChange={(event) => setDeptFilter(event.target.value)}>
-					<option value="">All departments</option>
-					{departments.map((department) => <option key={department} value={department}>{department}</option>)}
-				</select>
-				<button type="button" className="workspace-button" onClick={clearFilters}>Clear</button>
+				<label className="lead-search-field">
+					<Search size={15} aria-hidden="true" />
+					<input className="lead-search" type="search" aria-label="Search members" placeholder="Search members…"
+						value={search} onChange={(event) => setSearch(event.target.value)} />
+				</label>
+				<div className="lead-filter-bar" role="group" aria-label="Member filters">
+					<div className={`lead-filter-chip lead-filter-select${roleFilter ? " is-applied" : ""}`}>
+						<UserRound size={14} aria-hidden="true" />
+						<select aria-label="Filter by role" value={roleFilter} onChange={(event) => setRoleFilter(event.target.value)}>
+							<option value="">All roles</option>
+							{roles.map((role) => <option key={role} value={role}>{role}</option>)}
+						</select>
+						{roleFilter
+							? <button type="button" className="lead-filter-chip-clear" aria-label="Clear role filter" title="Clear filter"
+								onClick={() => setRoleFilter("")}><X size={12} strokeWidth={2.5} aria-hidden="true" /></button>
+							: <ChevronDown className="lead-filter-select-caret" size={13} aria-hidden="true" />}
+					</div>
+					<div className={`lead-filter-chip lead-filter-select${deptFilter ? " is-applied" : ""}`}>
+						<Building2 size={14} aria-hidden="true" />
+						<select aria-label="Filter by department" value={deptFilter} onChange={(event) => setDeptFilter(event.target.value)}>
+							<option value="">All departments</option>
+							{departments.map((department) => <option key={department} value={department}>{department}</option>)}
+						</select>
+						{deptFilter
+							? <button type="button" className="lead-filter-chip-clear" aria-label="Clear department filter" title="Clear filter"
+								onClick={() => setDeptFilter("")}><X size={12} strokeWidth={2.5} aria-hidden="true" /></button>
+							: <ChevronDown className="lead-filter-select-caret" size={13} aria-hidden="true" />}
+					</div>
+					<button type="button" className="lead-filter-reset" onClick={clearFilters}
+						disabled={!search && !roleFilter && !deptFilter}>
+						<RotateCcw size={13} aria-hidden="true" />Clear
+					</button>
+				</div>
 			</div>
 			{loading ? (
 				<div className="workspace-state" role="status">Loading team members…</div>
@@ -989,7 +1574,9 @@ function PermissionAssignment() {
 								<label key={user.id} className="permission-item">
 									<input type="checkbox" checked={selectedIds.has(user.id)}
 										onChange={(event) => toggleUser(user.id, event.target.checked)} />
-									<span className="permission-avatar" aria-hidden="true">{user.initials}</span>
+									{userDirectory.get(user.id)?.smallPhotoUrl
+										? <UserAvatar name={user.name} photoUrl={userDirectory.get(user.id)?.smallPhotoUrl} className="permission-avatar" />
+										: <span className="permission-avatar" aria-hidden="true">{user.initials}</span>}
 									<span className="permission-user">
 										<strong>{user.name}</strong>
 										<small>{user.role}</small>
@@ -1190,6 +1777,22 @@ export function SettingsPage() {
 
 	return (
 		<WorkspacePage title="Settings" description="Configure lead-list columns and workspace preferences.">
+			<section className="workspace-card">
+				<div className="settings-card-heading">
+					<Palette size={20} aria-hidden="true" />
+					<div>
+						<h2>Appearance</h2>
+						<p className="workspace-muted">Pick a theme color for buttons, highlights, and navigation. Your choice is saved in this browser.</p>
+					</div>
+				</div>
+				<ThemePicker variant="full" />
+				<div className="theme-preview" aria-label="Theme preview">
+					<button type="button" className="workspace-button workspace-button-primary" tabIndex={-1}>Primary action</button>
+					<button type="button" className="workspace-button" tabIndex={-1}>Secondary</button>
+					<span className="theme-preview-chip">Open lead</span>
+					<span className="theme-preview-link">Linked record</span>
+				</div>
+			</section>
 			<PermissionAssignment />
 			{error && <PageError message={error} />}
 			<section className="workspace-card field-settings">

@@ -1,0 +1,480 @@
+/*
+ * Shared form controls (used by the Sticky Notes form; reusable anywhere):
+ * fields, labels, validation messages, a dropdown trigger + menu (components/forms/PopoverSelect),
+ * a calendar date field (components/forms/DateField) and a segmented choice control.
+ */
+
+/* ---------- Layout ---------- */
+
+.zc-form-grid {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 14px 12px;
+}
+
+.zc-form-grid .is-wide {
+	grid-column: 1 / -1;
+}
+
+.zc-field {
+	display: flex;
+	min-width: 0;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.zc-label-row {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.zc-label {
+	color: var(--zc-text);
+	font-size: 12.5px;
+	font-weight: 600;
+}
+
+.zc-label .zc-required {
+	margin-left: 2px;
+	color: var(--zc-danger);
+}
+
+.zc-label .zc-optional {
+	margin-left: 4px;
+	color: var(--zc-text-subtle);
+	font-weight: 400;
+}
+
+.zc-counter {
+	color: var(--zc-text-subtle);
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+}
+
+.zc-counter.is-near-limit {
+	color: var(--zc-warning);
+}
+
+.zc-field-hint,
+.zc-field-error {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	margin: 0;
+	font-size: 11.5px;
+	line-height: 1.4;
+}
+
+.zc-field-hint {
+	color: var(--zc-text-muted);
+}
+
+.zc-field-error {
+	color: var(--zc-danger);
+	animation: zc-fade-in 160ms ease-out;
+}
+
+/* ---------- Text inputs ---------- */
+
+.zc-input,
+.zc-textarea {
+	box-sizing: border-box;
+	width: 100%;
+	min-height: 36px;
+	padding: 8px 11px;
+	border: 1px solid var(--zc-border-strong);
+	border-radius: var(--zc-radius);
+	background: var(--zc-surface);
+	color: var(--zc-text);
+	font: inherit;
+	font-size: 13px;
+	transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+}
+
+.zc-textarea {
+	min-height: 84px;
+	line-height: 1.5;
+	resize: vertical;
+}
+
+.zc-input::placeholder,
+.zc-textarea::placeholder {
+	color: var(--zc-text-subtle);
+}
+
+.zc-input:hover,
+.zc-textarea:hover,
+.zc-select-trigger:hover {
+	border-color: var(--zc-accent-border);
+}
+
+.zc-input:focus,
+.zc-textarea:focus,
+.zc-select-trigger:focus-visible,
+.zc-select-trigger[data-state="open"] {
+	border-color: var(--zc-accent);
+	outline: none;
+	box-shadow: 0 0 0 3px var(--zc-accent-ring);
+}
+
+.zc-input[aria-invalid="true"],
+.zc-textarea[aria-invalid="true"],
+.zc-select-trigger.is-invalid {
+	border-color: var(--zc-danger);
+	background: color-mix(in srgb, var(--zc-danger-soft) 45%, var(--zc-surface));
+}
+
+.zc-input[aria-invalid="true"]:focus,
+.zc-textarea[aria-invalid="true"]:focus {
+	box-shadow: 0 0 0 3px color-mix(in srgb, var(--zc-danger) 18%, transparent);
+}
+
+/* ---------- Dropdown trigger ---------- */
+
+.zc-select-trigger {
+	display: flex;
+	box-sizing: border-box;
+	width: 100%;
+	min-height: 36px;
+	align-items: center;
+	gap: 8px;
+	padding: 0 10px 0 11px;
+	border: 1px solid var(--zc-border-strong);
+	border-radius: var(--zc-radius);
+	background: var(--zc-surface);
+	color: var(--zc-text);
+	font: inherit;
+	font-size: 13px;
+	text-align: left;
+	cursor: pointer;
+	transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+}
+
+.zc-select-trigger:disabled {
+	background: var(--zc-surface-muted);
+	color: var(--zc-text-subtle);
+	cursor: not-allowed;
+}
+
+.zc-select-trigger.is-empty .zc-select-value {
+	color: var(--zc-text-subtle);
+}
+
+.zc-select-value {
+	min-width: 0;
+	flex: 1;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.zc-select-icon {
+	flex: none;
+	color: var(--zc-text-muted);
+}
+
+.zc-select-caret {
+	flex: none;
+	color: var(--zc-text-muted);
+	transition: transform 180ms var(--zc-ease);
+}
+
+.zc-select-trigger[data-state="open"] .zc-select-caret {
+	transform: rotate(180deg);
+}
+
+/* ---------- Dropdown menu (portalled; above dialogs) ---------- */
+
+.zc-menu {
+	z-index: 1100;
+	display: flex;
+	width: var(--radix-popover-trigger-width);
+	min-width: 220px;
+	max-width: calc(100vw - 24px);
+	flex-direction: column;
+	gap: 4px;
+	padding: 6px;
+	border: 1px solid var(--zc-border);
+	border-radius: var(--zc-radius-lg);
+	background: var(--zc-surface);
+	box-shadow: var(--zc-shadow-lg);
+	color: var(--zc-text);
+	font-family: var(--zc-font);
+	font-size: 13px;
+}
+
+.zc-menu-search {
+	position: relative;
+	display: flex;
+	align-items: center;
+}
+
+.zc-menu-search > svg {
+	position: absolute;
+	left: 9px;
+	color: var(--zc-text-subtle);
+	pointer-events: none;
+}
+
+.zc-menu-search input {
+	box-sizing: border-box;
+	width: 100%;
+	min-height: 32px;
+	padding: 0 10px 0 29px;
+	border: 1px solid var(--zc-border);
+	border-radius: var(--zc-radius);
+	background: var(--zc-surface-muted);
+	color: var(--zc-text);
+	font: inherit;
+	font-size: 12.5px;
+	outline: none;
+}
+
+.zc-menu-search input:focus {
+	border-color: var(--zc-accent);
+	background: var(--zc-surface);
+}
+
+.zc-menu-list {
+	max-height: min(260px, 45vh);
+	margin: 0;
+	padding: 0;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	list-style: none;
+	outline: none;
+}
+
+.zc-option {
+	display: flex;
+	min-height: 34px;
+	align-items: center;
+	gap: 9px;
+	padding: 5px 8px;
+	border-radius: var(--zc-radius-sm);
+	cursor: pointer;
+	scroll-margin: 4px;
+	transition: background-color 100ms ease;
+}
+
+.zc-option.is-active {
+	background: var(--zc-surface-muted);
+}
+
+.zc-option.is-selected {
+	color: var(--zc-accent-strong);
+	font-weight: 600;
+}
+
+.zc-option-text {
+	display: flex;
+	min-width: 0;
+	flex: 1;
+	flex-direction: column;
+}
+
+.zc-option-text > span,
+.zc-option-text small {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.zc-option-text small {
+	color: var(--zc-text-muted);
+	font-size: 11.5px;
+	font-weight: 400;
+}
+
+.zc-option-check {
+	flex: none;
+	color: var(--zc-accent);
+}
+
+.zc-menu-empty {
+	padding: 14px 8px;
+	color: var(--zc-text-muted);
+	font-size: 12.5px;
+	text-align: center;
+}
+
+/* ---------- Avatars and dots used inside options ---------- */
+
+.zc-avatar {
+	display: grid;
+	width: 24px;
+	height: 24px;
+	flex: none;
+	place-items: center;
+	border-radius: 50%;
+	background: var(--zc-accent-soft);
+	color: var(--zc-accent-strong);
+	font-size: 9.5px;
+	font-weight: 700;
+}
+
+.zc-avatar.is-me {
+	background: var(--zc-accent);
+	color: var(--zc-accent-contrast);
+}
+
+.zc-dot {
+	width: 8px;
+	height: 8px;
+	flex: none;
+	margin: 0 3px;
+	border-radius: 50%;
+	background: var(--dot, var(--zc-text-subtle));
+	box-shadow: 0 0 0 3px color-mix(in srgb, var(--dot, var(--zc-text-subtle)) 18%, transparent);
+}
+
+/* ---------- Date field ---------- */
+
+.zc-date-field {
+	position: relative;
+}
+
+.zc-date-field .zc-select-trigger {
+	padding-right: 32px;
+}
+
+.zc-field-clear {
+	position: absolute;
+	top: 50%;
+	right: 7px;
+	display: grid;
+	width: 22px;
+	height: 22px;
+	place-items: center;
+	padding: 0;
+	border: 0;
+	border-radius: 50%;
+	background: transparent;
+	color: var(--zc-text-muted);
+	cursor: pointer;
+	transform: translateY(-50%);
+	transition: background-color 140ms ease, color 140ms ease;
+}
+
+.zc-field-clear:hover,
+.zc-field-clear:focus-visible {
+	background: var(--zc-surface-muted);
+	color: var(--zc-text);
+	outline: none;
+}
+
+.zc-date-menu {
+	width: auto;
+	min-width: 0;
+	padding: 8px;
+}
+
+.zc-date-presets {
+	display: flex;
+	gap: 6px;
+	padding-bottom: 8px;
+	border-bottom: 1px solid var(--zc-border);
+}
+
+.zc-date-preset {
+	flex: 1;
+	min-height: 28px;
+	padding: 0 8px;
+	border: 1px solid var(--zc-border);
+	border-radius: var(--zc-radius);
+	background: var(--zc-surface);
+	color: var(--zc-text);
+	font: inherit;
+	font-size: 12px;
+	font-weight: 500;
+	white-space: nowrap;
+	cursor: pointer;
+	transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.zc-date-preset:hover,
+.zc-date-preset:focus-visible {
+	border-color: var(--zc-accent-border);
+	background: var(--zc-accent-softer);
+	outline: none;
+}
+
+/* ---------- Segmented choice (radio group) ---------- */
+
+.zc-segmented {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(70px, 1fr));
+	gap: 4px;
+	padding: 3px;
+	border: 1px solid var(--zc-border);
+	border-radius: var(--zc-radius);
+	background: var(--zc-surface-muted);
+}
+
+.zc-segment {
+	display: inline-flex;
+	min-height: 28px;
+	align-items: center;
+	justify-content: center;
+	gap: 5px;
+	padding: 0 8px;
+	border: 1px solid transparent;
+	border-radius: var(--zc-radius-sm);
+	background: transparent;
+	color: var(--zc-text-muted);
+	font: inherit;
+	font-size: 12.5px;
+	font-weight: 500;
+	white-space: nowrap;
+	cursor: pointer;
+	transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.zc-segment:hover {
+	color: var(--zc-text);
+}
+
+.zc-segment:focus-visible {
+	outline: none;
+	box-shadow: 0 0 0 3px var(--zc-accent-ring);
+}
+
+.zc-segment[aria-checked="true"] {
+	border-color: color-mix(in srgb, var(--tone, var(--zc-accent)) 30%, transparent);
+	background: var(--zc-surface);
+	color: var(--tone, var(--zc-accent-strong));
+	font-weight: 650;
+	box-shadow: var(--zc-shadow-sm);
+}
+
+@media (max-width: 520px) {
+	.zc-form-grid {
+		grid-template-columns: 1fr;
+	}
+
+	.zc-segmented {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+
+/* Salesforce profile photos use the same box as the initials they replace. */
+img.zc-avatar,
+img.is-photo {
+	display: block;
+	object-fit: cover;
+	background: var(--zc-surface-muted);
+}
+
+/* Person icon shown instead of initials for your own avatar when you have no photo. */
+.is-icon {
+	display: grid;
+	place-items: center;
+}
+
+.zc-avatar-icon {
+	width: 58%;
+	height: 58%;
+	flex: none;
+}
