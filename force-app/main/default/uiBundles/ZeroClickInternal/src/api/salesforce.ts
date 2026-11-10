@@ -101,10 +101,14 @@ async function apexRestRequest<T>(
 		headers: body === undefined ? undefined : { "Content-Type": "application/json" },
 		body: body === undefined ? undefined : JSON.stringify(body),
 	});
+	// Apex methods declared `void` (e.g. TaskRestController's PATCH and DELETE) answer 200 with an
+	// empty body: that is a success with no data. A body that is present but not JSON (such as an
+	// HTML error page) is still an invalid response.
 	let responseBody: unknown = null;
-	if (response.status !== 204) {
+	const text = response.status === 204 ? "" : await response.text();
+	if (text.trim()) {
 		try {
-			responseBody = await response.json();
+			responseBody = JSON.parse(text);
 		} catch {
 			if (response.ok) {
 				throw new Error(`Salesforce Apex REST returned an invalid response (${response.status}).`);

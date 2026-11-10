@@ -251,9 +251,9 @@ export default function ProfilePage() {
 						</div>
 					</div>
 					<div className="agent-actions">
-						<button type="button" className="workspace-button profile-edit-trigger" onClick={() => setEditing(true)}>
+						{/* <button type="button" className="workspace-button profile-edit-trigger" onClick={() => setEditing(true)}>
 							<UserRoundPen size={15} aria-hidden="true" />Edit profile
-						</button>
+						</button> */}
 						<a className="agent-action is-primary" href={profile.email ? `mailto:${profile.email}` : undefined} title="Message" aria-label="Message">
 							<MessageSquare size={18} aria-hidden="true" />
 						</a>
