@@ -1,6 +1,6 @@
-#root {
+/* #root {
 	min-height: 100vh;
-}
+} */
 
 .skip-link {
 	position: absolute;
@@ -26,8 +26,15 @@
 
 /* Height of .app-header-salesforce above; the app below fills exactly the rest of the window,
    so the window never scrolls and the header always stays the topmost, visible element. */
-:root {
+
+/* :root {
 	--zc-header-height: 35.5px;
+} */
+
+/* The .app-header-salesforce bar is switched off (commented out in appLayout.tsx), so it takes
+   no height: the app fills the whole window. */
+:root {
+	--zc-header-height: 30px;
 }
 
 .app-shell {
@@ -187,6 +194,17 @@
 	outline-offset: 2px;
 }
 
+/* Account group (Settings, Log out) above the avatar, set off by a thin line */
+.sidebar-footer {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 8px;
+	margin-top: 14px;
+	padding-top: 14px;
+	border-top: 1px solid color-mix(in srgb, var(--zc-accent-contrast) 22%, transparent);
+}
+
 /* Signed-in user's avatar at the bottom of the rail */
 .sidebar-avatar {
 	position: relative;
@@ -273,6 +291,12 @@
 	.sidebar-avatar {
 		margin-top: 8px;
 	}
+
+	.sidebar-footer {
+		gap: 2px;
+		margin-top: 8px;
+		padding-top: 8px;
+	}
 }
 
 /* Very short windows: the logo steps aside so the whole rail still fits. */
@@ -320,17 +344,6 @@
 	border-radius: 12px;
 	background: var(--zc-surface);
 	box-shadow: var(--zc-shadow-sm);
-}
-
-/* Profile menu sits in the panel's top-right corner, level with the page title; titles leave room for it. */
-.app-main > .app-profile-corner {
-	top: 16px;
-	right: 20px;
-}
-
-.app-main .lead-heading,
-.app-main .workspace-heading {
-	padding-right: 64px;
 }
 
 /* After navigation the page heading receives focus for screen readers; no visible ring needed. */

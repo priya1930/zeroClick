@@ -2,9 +2,10 @@ import { useEffect, useState } from "react";
 import {
 	Columns3,
 	LayoutGrid,
+	LogOut,
+	Settings,
 	StickyNote,
 	Upload,
-	UserRound,
 	Zap,
 	type LucideIcon,
 } from "lucide-react";
@@ -20,7 +21,7 @@ const navigationItems: NavigationItem[] = [
 	{ label: "Kanban View", path: "/kanban", icon: Columns3 },
 	{ label: "Sticky Notes", path: "/sticky-notes", icon: StickyNote },
 	{ label: "CSV Upload", path: "/csv-upload", icon: Upload },
-	{ label: "Profile", path: "/profile", icon: UserRound },
+	// { label: "Profile", path: "/profile", icon: UserRound },
 	{ label: "Integrations", path: "/integrations", icon: Zap },
 ];
 
@@ -62,6 +63,9 @@ export default function Sidebar() {
 	const location = useLocation();
 	const user = useCurrentUser();
 	const profileActive = location.pathname === "/profile";
+	const settingsActive = location.pathname === "/settings";
+	// Ends the Salesforce session (same as the logout in the old profile menu).
+	const logoutUrl = `${globalThis.SFDC_ENV?.orgUrl ?? ""}/secur/logout.jsp`;
 
 	return (
 		<aside className="app-sidebar" aria-label="Main navigation">
@@ -87,6 +91,22 @@ export default function Sidebar() {
 						);
 					})}
 				</nav>
+
+				{/* Account: settings, logout and the signed-in user (previously the top-right profile menu). */}
+				<div className="sidebar-footer" role="group" aria-label="Account">
+					<Link
+						to="/settings"
+						className={`sidebar-link${settingsActive ? " is-active" : ""}`}
+						aria-current={settingsActive ? "page" : undefined}
+						aria-label="Settings"
+						data-tooltip="Settings"
+					>
+						<Settings className="sidebar-link-icon" size={20} strokeWidth={1.9} aria-hidden="true" />
+					</Link>
+					<a href={logoutUrl} className="sidebar-link is-logout" aria-label="Log out" data-tooltip="Log out">
+						<LogOut className="sidebar-link-icon" size={20} strokeWidth={1.9} aria-hidden="true" />
+					</a>
+				</div>
 
 				<Link
 					to="/profile"

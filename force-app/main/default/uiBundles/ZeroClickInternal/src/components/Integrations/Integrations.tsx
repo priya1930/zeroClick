@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import Loader from "../Loader";
 import { ArrowLeft, ArrowLeftRight, Check, LoaderCircle, Lock, Pencil, Plug, Trash2, X } from "lucide-react";
 import { integrationRequest } from "../../api/salesforce";
 import { Toaster, toast } from "../ui/sonner";
@@ -359,7 +360,7 @@ function CrmConfiguration({
 									</div>
 
 									{loadingMappings ? (
-										<p className="workspace-muted" role="status">Loading mappings…</p>
+										<Loader size="sm" label="Loading mappings…" />
 									) : mappings.length === 0 ? (
 										<div className="crm-mapping-empty">
 											<p>No field mappings yet</p>
@@ -544,7 +545,7 @@ export default function Integrations() {
 					)}
 
 					{loading ? (
-						<div className="workspace-state" role="status">Loading integrations…</div>
+						<Loader size="lg" label="Loading integrations…" />
 					) : integrations.length === 0 && !error ? (
 						<div className="workspace-card integrations-empty">
 							<Plug size={28} aria-hidden="true" />

@@ -1885,3 +1885,847 @@
   order: 3;
   text-align: right;
 }
+
+/* -------------------- GLASS LIST STYLE --------------------
+   Flat rows separated by thin dividers on one glass panel (dark dashboard reference), replacing
+   the boxed card rows. Works in both light and dark mode through the theme tokens. */
+
+.lead-table-card {
+  border-radius: 16px;
+}
+
+.lead-table-wrapper {
+  padding: 0 4px 4px;
+  background: transparent;
+}
+
+.lead-table {
+  border-spacing: 0;
+}
+
+.lead-table th {
+  padding: 13px 14px 11px;
+  border-bottom: 1px solid var(--zc-border);
+  background: var(--zc-surface);
+  color: var(--zc-text-subtle);
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+}
+
+.lead-table td,
+.lead-table td:first-child,
+.lead-table td:last-child {
+  padding: 12px 14px;
+  border: 0;
+  border-bottom: 1px solid var(--zc-border);
+  border-radius: 0;
+  background: transparent;
+}
+
+.lead-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.lead-table tbody tr:hover td {
+  border-color: var(--zc-border);
+  background: var(--zc-accent-softer);
+}
+
+.lead-table tbody tr:hover td:first-child {
+  box-shadow: inset 3px 0 0 var(--zc-accent);
+}
+
+.lead-table tbody tr.is-selected td {
+  border-color: var(--zc-border);
+  background: var(--zc-accent-soft);
+}
+
+.lead-table tbody tr.is-selected td:first-child {
+  box-shadow: inset 3px 0 0 var(--zc-accent);
+}
+
+.lead-table .lead-record-link {
+  color: var(--zc-text);
+  font-weight: 600;
+}
+
+/* Initials avatar in the theme colour, like the people list in the reference. */
+.lead-avatar {
+  width: 28px;
+  height: 28px;
+  flex-basis: 28px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--zc-accent) 70%, #ffffff), var(--zc-accent));
+  color: var(--zc-accent-contrast);
+  font-size: 10px;
+  box-shadow: 0 4px 10px -4px color-mix(in srgb, var(--zc-accent) 70%, transparent);
+}
+
+/* Status pills with a leading dot. */
+.lead-stage {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-weight: 600;
+}
+
+.lead-stage::before {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: currentColor;
+  content: "";
+}
+
+/* ==================== LEADS PAGE: CORPORATE GLASS ====================
+   Faint grid backdrop, one glass control bar (search + filters + count), and a gridded table
+   with subtle motion. Scoped to .lead-page / .lead-controls so the Kanban filters keep theirs. */
+
+.lead-page {
+  position: relative;
+  isolation: isolate;
+}
+
+.lead-page > :not(.lead-page-aurora) {
+  position: relative;
+  z-index: 1;
+}
+
+/* Aurora behind the heading: three large blurred colour clouds that blend and drift slowly.
+   Colours follow the theme accent; no lines or shapes, just light. */
+.lead-page-aurora {
+  position: absolute;
+  z-index: 0;
+  top: -40px;
+  right: -24px;
+  left: -24px;
+  height: 230px;
+  overflow: hidden;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 45%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 0%, #000 45%, transparent 100%);
+}
+
+.lead-aurora-blob {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(60px);
+  opacity: 0.55;
+  will-change: transform;
+}
+
+.lead-aurora-blob.is-one {
+  top: -30px;
+  left: 6%;
+  width: 46%;
+  height: 190px;
+  background: var(--zc-accent);
+  animation: lead-aurora-a 22s ease-in-out infinite alternate;
+}
+
+.lead-aurora-blob.is-two {
+  top: -60px;
+  left: 38%;
+  width: 40%;
+  height: 180px;
+  background: color-mix(in srgb, var(--zc-accent) 40%, #3b82f6);
+  opacity: 0.45;
+  animation: lead-aurora-b 26s ease-in-out infinite alternate;
+}
+
+.lead-aurora-blob.is-three {
+  top: -20px;
+  right: 2%;
+  width: 34%;
+  height: 160px;
+  background: color-mix(in srgb, var(--zc-accent) 45%, #ec4899);
+  opacity: 0.35;
+  animation: lead-aurora-c 30s ease-in-out infinite alternate;
+}
+
+@keyframes lead-aurora-a {
+  from { transform: translate(0, 0) scale(1); }
+  to { transform: translate(8%, 14px) scale(1.12); }
+}
+
+@keyframes lead-aurora-b {
+  from { transform: translate(0, 0) scale(1.05); }
+  to { transform: translate(-10%, 20px) scale(0.92); }
+}
+
+@keyframes lead-aurora-c {
+  from { transform: translate(0, 0) scale(0.95); }
+  to { transform: translate(-6%, -10px) scale(1.1); }
+}
+
+/* On light backgrounds the glow stays softer. */
+:root:not(.dark) .lead-aurora-blob {
+  opacity: 0.22;
+}
+
+:root:not(.dark) .lead-aurora-blob.is-two,
+:root:not(.dark) .lead-aurora-blob.is-three {
+  opacity: 0.16;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lead-aurora-blob {
+    animation: none;
+  }
+}
+
+/* ---------- Heading ---------- */
+
+.lead-page .lead-heading {
+  align-items: flex-end;
+  margin-bottom: 22px;
+  padding-top: 10px;
+}
+
+.lead-heading-text {
+  display: grid;
+  gap: 4px;
+}
+
+.lead-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--zc-accent-strong);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.lead-eyebrow::before {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--zc-accent);
+  box-shadow: 0 0 0 3px var(--zc-accent-soft), 0 0 12px var(--zc-accent);
+  content: "";
+}
+
+.lead-page .lead-heading h1 {
+  font-size: 24px;
+  font-weight: 750;
+  letter-spacing: -0.025em;
+}
+
+/* ---------- Control bar: search | filters | result count ---------- */
+
+.lead-controls {
+  z-index: 5 !important; /* filter cards open over the table below */
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--zc-border);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--zc-surface) 84%, transparent);
+  box-shadow: var(--zc-shadow-sm), inset 0 1px 0 rgb(255 255 255 / 4%);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.lead-controls .lead-search-field {
+  flex: 0 1 300px;
+  min-width: 200px;
+}
+
+.lead-controls .lead-search {
+  border-radius: 10px;
+  background: var(--zc-surface-muted);
+}
+
+.lead-controls-divider {
+  width: 1px;
+  height: 26px;
+  flex: none;
+  background: var(--zc-border-strong);
+}
+
+.lead-controls .lead-filter-bar {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.lead-results {
+  margin-left: auto;
+  padding: 5px 11px;
+  border: 1px solid var(--zc-border);
+  border-radius: 999px;
+  background: var(--zc-surface-muted);
+  color: var(--zc-text-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.lead-results strong {
+  color: var(--zc-text);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Filter chips */
+.lead-controls .lead-filter-chip {
+  border: 1px solid var(--zc-border-strong);
+  border-radius: 10px;
+  background: var(--zc-surface-muted);
+  transition: border-color 160ms ease, background-color 160ms ease, box-shadow 160ms ease;
+}
+
+.lead-controls .lead-filter-chip:hover,
+.lead-controls .lead-filter-chip.is-open {
+  border-color: var(--zc-accent-border);
+  box-shadow: 0 0 0 3px var(--zc-accent-softer);
+}
+
+.lead-controls .lead-filter-chip.is-applied {
+  border-color: var(--zc-accent-border);
+  background: var(--zc-accent-soft);
+  box-shadow: 0 8px 18px -12px var(--zc-accent);
+}
+
+.lead-controls .lead-filter-chip-main {
+  font-weight: 600;
+}
+
+.lead-controls .lead-filter-chip-main svg {
+  color: var(--zc-accent-strong);
+}
+
+.lead-controls .lead-filter-add {
+  border: 1px dashed var(--zc-border-strong);
+  border-radius: 10px;
+  background: transparent;
+}
+
+.lead-controls .lead-filter-add:hover,
+.lead-controls .lead-filter-add.is-open {
+  border-style: solid;
+  border-color: var(--zc-accent-border);
+  background: var(--zc-accent-softer);
+  color: var(--zc-accent-strong);
+}
+
+.lead-filter-clear-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 9px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--zc-text-muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.lead-filter-clear-all:hover {
+  background: var(--zc-danger-soft);
+  color: var(--zc-danger);
+}
+
+.lead-filter-clear-all:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--zc-accent-ring);
+}
+
+/* Filter cards and the Add Filter menu: frosted panels */
+.lead-controls .lead-filter-editor,
+.lead-controls .lead-filter-menu {
+  border-color: var(--zc-border-strong);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--zc-surface) 95%, transparent);
+  box-shadow: var(--zc-shadow-lg);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+.lead-controls .lead-filter-editor-header {
+  border-bottom-color: var(--zc-border);
+}
+
+.lead-controls .lead-filter-editor-header h3 {
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--zc-text-muted);
+}
+
+/* Multi-select filters (Industry, Revenue, Technology) as a checkbox list. */
+.lead-controls .lead-filter-editor:is(.is-industry, .is-technology, .is-funding) .lead-filter-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 2px 6px;
+}
+
+.lead-controls .lead-filter-editor:is(.is-industry, .is-technology, .is-funding) .lead-filter-option {
+  justify-content: flex-start;
+  gap: 9px;
+  padding: 7px 9px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--zc-text);
+  text-align: left;
+}
+
+.lead-controls .lead-filter-editor:is(.is-industry, .is-technology, .is-funding) .lead-filter-option::before {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  box-sizing: border-box;
+  border: 1.5px solid var(--zc-border-strong);
+  border-radius: 4px;
+  content: "";
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.lead-controls .lead-filter-editor:is(.is-industry, .is-technology, .is-funding) .lead-filter-option:hover {
+  background: var(--zc-surface-hover);
+}
+
+.lead-controls .lead-filter-editor:is(.is-industry, .is-technology, .is-funding) .lead-filter-option.is-selected {
+  border-color: transparent;
+  background: var(--zc-accent-softer);
+  color: var(--zc-text);
+  font-weight: 600;
+}
+
+.lead-controls .lead-filter-editor:is(.is-industry, .is-technology, .is-funding) .lead-filter-option.is-selected::before {
+  border-color: var(--zc-accent);
+  background: var(--zc-accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-6.5' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 11px no-repeat;
+}
+
+/* Single-choice options (dates, regions): solid pill when chosen. */
+.lead-controls .lead-filter-editor:not(.is-industry):not(.is-technology):not(.is-funding) .lead-filter-option {
+  border-radius: 8px;
+  background: var(--zc-surface-muted);
+}
+
+.lead-controls .lead-filter-editor:not(.is-industry):not(.is-technology):not(.is-funding) .lead-filter-option.is-selected {
+  border-color: var(--zc-accent);
+  background: var(--zc-accent);
+  color: var(--zc-accent-contrast);
+}
+
+/* ---------- Table: light grid, alternate rows, accent header line, gentle motion ---------- */
+
+.lead-page .lead-table-card {
+  position: relative;
+  overflow: hidden;
+}
+
+/* Thin theme-colour line across the top of the table card. */
+.lead-page .lead-table-card::before {
+  position: absolute;
+  z-index: 3;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--zc-accent) 25%, color-mix(in srgb, var(--zc-accent) 45%, #22d3ee) 75%, transparent);
+  content: "";
+  opacity: 0.85;
+}
+
+/* .lead-page .lead-table th,
+.lead-page .lead-table td,
+.lead-page .lead-table td:first-child,
+.lead-page .lead-table td:last-child {
+  border-right: 1px solid var(--zc-grid);
+} */
+
+.lead-page .lead-table th:last-child,
+.lead-page .lead-table td:last-child {
+  border-right: 0;
+}
+
+.lead-page .lead-table td {
+  border-bottom-color: var(--zc-grid);
+}
+
+.lead-page .lead-table th {
+  border-bottom: 1px solid var(--zc-grid-strong);
+}
+
+.lead-page .lead-table tbody tr:nth-child(even) td {
+  background: var(--zc-row-alt);
+}
+
+/* Hover/selection beat the alternate-row tint. */
+.lead-page .lead-table tbody tr:nth-child(n):hover td {
+  background: var(--zc-accent-softer);
+}
+
+.lead-page .lead-table tbody tr:nth-child(n).is-selected td {
+  background: var(--zc-accent-soft);
+}
+
+.lead-page .lead-table tbody tr:hover .lead-avatar {
+  box-shadow: 0 0 0 3px var(--zc-accent-soft), 0 4px 10px -4px var(--zc-accent);
+}
+
+/* Rows fade up gently as they appear (first screenful staggered). */
+@keyframes lead-row-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+.lead-page .lead-table tbody tr:not(.lead-load-more) {
+  animation: lead-row-in 320ms var(--zc-ease) backwards;
+}
+
+.lead-page .lead-table tbody tr:nth-child(2) { animation-delay: 20ms; }
+.lead-page .lead-table tbody tr:nth-child(3) { animation-delay: 40ms; }
+.lead-page .lead-table tbody tr:nth-child(4) { animation-delay: 60ms; }
+.lead-page .lead-table tbody tr:nth-child(5) { animation-delay: 80ms; }
+.lead-page .lead-table tbody tr:nth-child(6) { animation-delay: 100ms; }
+.lead-page .lead-table tbody tr:nth-child(7) { animation-delay: 120ms; }
+.lead-page .lead-table tbody tr:nth-child(8) { animation-delay: 140ms; }
+.lead-page .lead-table tbody tr:nth-child(9) { animation-delay: 160ms; }
+.lead-page .lead-table tbody tr:nth-child(10) { animation-delay: 180ms; }
+.lead-page .lead-table tbody tr:nth-child(n + 11) { animation-delay: 200ms; }
+
+/* ---------- Small screens ---------- */
+
+@media (max-width: 760px) {
+  .lead-controls .lead-search-field {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  .lead-controls-divider {
+    display: none;
+  }
+
+  .lead-results {
+    margin-left: 0;
+  }
+
+  .lead-page .lead-heading h1 {
+    font-size: 21px;
+  }
+}
+
+/* Actions button stays highlighted while its dropdown is open: deeper accent, a glowing ring
+   and a slight pressed position, so it is clear which control the menu belongs to. */
+.lead-actions-trigger {
+  transition: background-color 160ms ease, border-color 160ms ease, box-shadow 180ms ease, transform 120ms ease;
+}
+
+.lead-actions-trigger.is-open,
+.lead-actions-trigger.is-open:hover {
+  border-color: var(--zc-accent-hover);
+  background: var(--zc-accent-hover);
+  color: var(--zc-accent-contrast);
+  box-shadow:
+    0 0 0 3px var(--zc-accent-ring),
+    0 10px 24px -10px var(--zc-accent);
+  transform: translateY(1px);
+}
+
+:root.dark .lead-actions-trigger.is-open,
+:root.dark .lead-actions-trigger.is-open:hover {
+  box-shadow:
+    0 0 0 3px var(--zc-accent-ring),
+    0 0 22px -4px color-mix(in srgb, var(--zc-accent) 70%, transparent);
+}
+
+/* The Actions menu (in the heading) must open over the filter bar below it. */
+.lead-page > .lead-heading {
+  z-index: 6;
+}
+
+/* ==================== DETAIL CARD TRIGGERS: CLEARLY HOVERABLE ====================
+   Company names and score pills open a detail card. At rest they carry a visible hint; on
+   hover a thin bar fills under them during the short hover delay, then the card opens. */
+
+.lead-table {
+  /* Same as HOVER_OPEN_DELAY in LeadSidePanel.jsx. */
+  --lead-hover-delay: 200ms;
+}
+
+/* Header icon next to "Company" and "Lead Score" */
+.lead-th-hint {
+  margin-left: 2px;
+  color: var(--zc-accent-strong);
+  opacity: 0.75;
+}
+
+/* Company name: dotted underline and a faint "open card" icon at rest */
+.lead-panel-trigger {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  text-decoration: none;
+}
+
+.lead-panel-trigger-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-decoration: underline dotted color-mix(in srgb, var(--zc-accent) 55%, transparent);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 4px;
+  transition: text-decoration-color 160ms ease;
+}
+
+.lead-panel-trigger-icon {
+  flex: none;
+  color: var(--zc-accent-strong);
+  opacity: 0.35;
+  transform: translateX(-2px);
+  transition: opacity 160ms ease, transform 200ms var(--zc-ease);
+}
+
+.lead-panel-trigger:hover .lead-panel-trigger-icon,
+.lead-panel-trigger:focus-visible .lead-panel-trigger-icon,
+.lead-panel-trigger.is-active .lead-panel-trigger-icon {
+  opacity: 1;
+  transform: translateX(1px);
+}
+
+.lead-panel-trigger:hover .lead-panel-trigger-text,
+.lead-panel-trigger.is-active .lead-panel-trigger-text {
+  text-decoration-color: transparent;
+}
+
+.lead-panel-trigger:hover {
+  box-shadow: inset 0 0 0 1px var(--zc-accent-border), 0 6px 14px -10px var(--zc-accent);
+}
+
+/* Hover progress bar: fills while the card is about to open */
+.lead-panel-trigger::after,
+.lead-score-pill::after {
+  position: absolute;
+  right: 6px;
+  bottom: -1px;
+  left: 6px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--zc-accent);
+  content: "";
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 120ms ease;
+  pointer-events: none;
+}
+
+.lead-panel-trigger:hover::after,
+.lead-score-pill:hover::after {
+  transform: scaleX(1);
+  transition: transform var(--lead-hover-delay) linear;
+}
+
+.lead-panel-trigger.is-active::after,
+.lead-score-pill.is-active::after {
+  transform: scaleX(0);
+}
+
+/* Score pill: a soft ring in its own tone at rest, so it reads as a button */
+.lead-score-pill {
+  position: relative;
+  box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 22%, transparent);
+}
+
+.lead-score-pill::after {
+  right: 10px;
+  bottom: -4px;
+  left: 10px;
+  background: currentColor;
+}
+
+/* The row whose card is open stays highlighted */
+.lead-table tbody tr:has([data-lead-panel-trigger].is-active) td {
+  background: var(--zc-accent-soft);
+}
+
+.lead-table tbody tr:has([data-lead-panel-trigger].is-active) td:first-child {
+  box-shadow: inset 3px 0 0 var(--zc-accent);
+}
+
+/* ==================== DETAIL CARD: OPEN / CLOSE ANIMATION ==================== */
+
+.lead-side-panel {
+  transform-origin: right center;
+  animation: lead-panel-in 420ms cubic-bezier(0.22, 1.2, 0.36, 1) both;
+}
+
+@keyframes lead-panel-in {
+  0% {
+    opacity: 0;
+    transform: translateX(36px) scale(0.96);
+    filter: blur(2px);
+  }
+  60% {
+    opacity: 1;
+    filter: blur(0);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+.lead-side-panel.is-closing {
+  pointer-events: none;
+  animation: lead-panel-out 200ms ease-in both;
+}
+
+@keyframes lead-panel-out {
+  to {
+    opacity: 0;
+    transform: translateX(24px) scale(0.98);
+  }
+}
+
+/* An accent line sweeps across the top of the card as it opens */
+.lead-side-panel::before {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 3px;
+  background: linear-gradient(90deg, var(--zc-accent), color-mix(in srgb, var(--zc-accent) 45%, #22d3ee));
+  content: "";
+  transform-origin: left center;
+  animation: lead-panel-line 520ms 120ms var(--zc-ease) both;
+}
+
+@keyframes lead-panel-line {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+/* Header and blocks fade up one after another (also when switching to another lead) */
+.lead-side-panel .lead-panel-header,
+.lead-side-panel .lead-panel-body > * {
+  animation: lead-panel-item 360ms var(--zc-ease) both;
+}
+
+@keyframes lead-panel-item {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.lead-side-panel .lead-panel-header { animation-delay: 60ms; }
+.lead-side-panel .lead-panel-body > :nth-child(1) { animation-delay: 120ms; }
+.lead-side-panel .lead-panel-body > :nth-child(2) { animation-delay: 170ms; }
+.lead-side-panel .lead-panel-body > :nth-child(3) { animation-delay: 220ms; }
+.lead-side-panel .lead-panel-body > :nth-child(4) { animation-delay: 270ms; }
+.lead-side-panel .lead-panel-body > :nth-child(5) { animation-delay: 320ms; }
+.lead-side-panel .lead-panel-body > :nth-child(n + 6) { animation-delay: 360ms; }
+
+/* Stat tiles pop in */
+.lead-side-panel .lead-panel-stats > div {
+  animation: lead-panel-tile 380ms cubic-bezier(0.22, 1.2, 0.36, 1) both;
+}
+
+.lead-side-panel .lead-panel-stats > div:nth-child(2) { animation-delay: 60ms; }
+.lead-side-panel .lead-panel-stats > div:nth-child(3) { animation-delay: 120ms; }
+
+@keyframes lead-panel-tile {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lead-side-panel,
+  .lead-side-panel.is-closing,
+  .lead-side-panel::before,
+  .lead-side-panel .lead-panel-header,
+  .lead-side-panel .lead-panel-body > *,
+  .lead-side-panel .lead-panel-stats > div {
+    animation: none;
+  }
+
+  .lead-panel-trigger::after,
+  .lead-score-pill::after {
+    display: none;
+  }
+}
+
+/* The company button clips its overflow (for long names), so its bar sits just inside it. */
+.lead-panel-trigger::after {
+  bottom: 0;
+}
+
+.lead-panel-trigger-text {
+  min-width: 0;
+}
+
+/* ==================== ONE SCROLL AREA ====================
+   Only the table scrolls (one vertical + one horizontal scrollbar). The page fits the content
+   panel exactly, the table card takes the remaining height, and the aurora glow stays inside
+   the page instead of bleeding past its edges (which made the panel scroll sideways). */
+
+.lead-page-aurora {
+  right: 0;
+  left: 0;
+}
+
+@media (min-width: 641px) {
+  .app-main:has(.lead-page) {
+    overflow: hidden;
+  }
+
+  .app-main:has(.lead-page) #main-content {
+    height: 100%;
+  }
+
+  .lead-page {
+    display: flex;
+    height: 100%;
+    min-height: 0;
+    flex-direction: column;
+    padding-bottom: 16px;
+  }
+
+  .lead-page > :not(.lead-page-aurora) {
+    flex: none;
+  }
+
+  .lead-page > .lead-table-card {
+    display: flex;
+    flex: 1 1 auto;
+    min-height: 0;
+    flex-direction: column;
+  }
+
+  /* The table's own scroll box fills the card. A max-height (not "none") also tells the
+     lazy-loading observer in LeadTable.jsx that this box is the scroll container. */
+  .lead-page .lead-table-wrapper {
+    flex: 1 1 auto;
+    min-height: 160px;
+    max-height: 100%;
+  }
+
+  /* The page-level loader centres inside the card instead of forcing its own height. */
+  .lead-page > .lead-table-card .zc-loader.is-lg {
+    min-height: 100%;
+  }
+}

@@ -1,6 +1,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, CheckCircle2, ChevronsUpDown, Inbox, LoaderCircle, Search } from "lucide-react";
+import { ArrowDown, ArrowUp, CheckCircle2, ChevronsUpDown, Inbox, LoaderCircle, PanelRightOpen, Search } from "lucide-react";
 import State from "country-state-city/lib/state";
 import { executeGraphQL } from "../../api/graphqlClient";
 import { readLeadColumns } from "../../api/leadColumns";
@@ -9,6 +9,7 @@ import LeadActions from "./LeadActions";
 import CountryFlag from "./CountryFlag";
 import LeadSidePanel, { CompanyPanelTrigger, LeadScorePanelTrigger, websiteHref } from "./LeadSidePanel";
 import { getCountryCode, matchesContinent } from "./locationUtils";
+import Loader from "../Loader";
 import "./LeadTable.css";
 
 // Rows rendered at first and added each time the user scrolls near the end of the table.
@@ -47,10 +48,10 @@ function buildLeadsQuery(columns) {
     .map((key) => `${key} @optional { value }`)
     .join("\n");
   return `
-    query GetLeads($after: String) {
+    query GetLeads($after: String, $first: Int) {
       uiapi {
         query {
-          Lead(first: 200, after: $after) {
+          Lead(first: $first, after: $after, upperBound: ${LEAD_UPPER_BOUND}, where: { IsConverted: { eq: false } }) {
             edges {
               node {
                 Id
@@ -63,6 +64,19 @@ function buildLeadsQuery(columns) {
       }
     }`;
 }
+
+// The GraphQL UI API stops paging after 4,000 records unless upperBound is set; this lets the
+// table read every Lead in the org. Converted leads are never shown, so Salesforce skips them.
+const LEAD_UPPER_BOUND = 1000000;
+// A small first page so the table appears quickly, then large pages for the rest.
+const FIRST_PAGE_SIZE = 200;
+const PAGE_SIZE = 2000;
+// While later pages stream in, refresh the table at most this often (each refresh re-filters
+// and re-sorts every loaded lead).
+const STREAM_UPDATE_MS = 1500;
+// One shared collator: same ordering as localeCompare(…, { numeric, sensitivity: "base" }) but
+// about 15x faster, which matters when sorting tens of thousands of leads.
+const SORT_COLLATOR = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
 function mapLead(node, columns) {
   return columns.reduce((lead, { key }) => {
@@ -218,6 +232,7 @@ export default function LeadTable() {
         // Keyed by Id so a record returned twice (e.g. edited while paging) is never duplicated.
         const leadsById = new Map();
         let firstPage = true;
+        let lastUpdate = 0;
         const queryColumns = [...new Set([
           ...currentColumns.map(({ key }) => key),
           ...FILTER_FIELDS,
@@ -229,7 +244,7 @@ export default function LeadTable() {
           // After an action (create, edit, delete, convert) bypass the SDK's query cache.
           const data = await executeGraphQL(
             query,
-            { after },
+            { after, first: firstPage ? FIRST_PAGE_SIZE : PAGE_SIZE },
             refreshVersion > 0 ? { cacheControl: "no-cache" } : undefined
           );
           const connection = data?.uiapi?.query?.Lead;
@@ -255,8 +270,13 @@ export default function LeadTable() {
           }
 
           if (cancelled) return;
-          // Show the table as soon as the first page arrives; later pages stream in behind it.
-          setLeads([...leadsById.values()]);
+          // Show the table as soon as the first page arrives; later pages stream in behind it,
+          // refreshing the table every STREAM_UPDATE_MS and once more when the last page lands.
+          const now = Date.now();
+          if (firstPage || !hasNextPage || now - lastUpdate >= STREAM_UPDATE_MS) {
+            setLeads([...leadsById.values()]);
+            lastUpdate = now;
+          }
           if (firstPage) {
             firstPage = false;
             setLoading(false);
@@ -299,10 +319,7 @@ export default function LeadTable() {
       const first = String(a[sortKey] ?? "");
       const second = String(b[sortKey] ?? "");
 
-      const comparison = first.localeCompare(second, undefined, {
-        numeric: true,
-        sensitivity: "base",
-      });
+      const comparison = SORT_COLLATOR.compare(first, second);
 
       return sortDirection === "asc"
         ? comparison
@@ -379,28 +396,18 @@ export default function LeadTable() {
 
   return (
     <section className="lead-page">
-      <div className="lead-heading">
-        <div>
-          <h1>Leads</h1>
-        </div>
-
-        {/* <span className="lead-count">
-          {loading ? "Loading…" : `${filteredLeads.length.toLocaleString()} leads`}
-        </span> */}
+      {/* Aurora: soft colour clouds drifting behind the heading (decorative, theme colour). */}
+      <div className="lead-page-aurora" aria-hidden="true">
+        <span className="lead-aurora-blob is-one" />
+        <span className="lead-aurora-blob is-two" />
+        <span className="lead-aurora-blob is-three" />
       </div>
 
-      <div className="lead-toolbar">
-        <label className="lead-search-field">
-          <Search size={15} aria-hidden="true" />
-          <input
-            type="search"
-            className="lead-search"
-            placeholder="Search by name, company, email..."
-            value={search}
-            onChange={(event) => handleSearch(event.target.value)}
-            aria-label="Search leads"
-          />
-        </label>
+      <div className="lead-heading">
+        <div className="lead-heading-text">
+          {/* <span className="lead-eyebrow">Sales pipeline</span> */}
+          <h1>Leads</h1>
+        </div>
         <div className="lead-toolbar-actions">
           <LeadActions
             columns={columns}
@@ -412,7 +419,21 @@ export default function LeadTable() {
         </div>
       </div>
 
-      <div className="lead-filters">
+      {/* One glass bar: search, filter chips and the result count. */}
+      <div className="lead-controls">
+        <label className="lead-search-field">
+          <Search size={15} aria-hidden="true" />
+          <input
+            type="search"
+            className="lead-search"
+            placeholder="Search by name, company, email..."
+            value={search}
+            onChange={(event) => handleSearch(event.target.value)}
+            aria-label="Search leads"
+          />
+        </label>
+
+        <span className="lead-controls-divider" aria-hidden="true" />
 
         <LeadFilters
           leads={leads}
@@ -422,21 +443,14 @@ export default function LeadTable() {
           }}
         />
 
-         {/* <span className="lead-count">
-          {loading ? "Loading…" : `${filteredLeads.length.toLocaleString()}${loadingMore ? "+" : ""} leads`}
-        </span> */}
-  
-        <span>
-              {filteredLeads.length === 0
-                ? "0 records"
-                : `Showing ${visibleLeads.length.toLocaleString()} of ${filteredLeads.length.toLocaleString()}${loadingMore ? "+" : ""} leads`}
-            </span>
-
-
+        <span className="lead-results" aria-live="polite">
+          {loading
+            ? "Loading…"
+            : filteredLeads.length === 0
+              ? "0 records"
+              : <>Showing <strong>{visibleLeads.length.toLocaleString()}</strong> of <strong>{filteredLeads.length.toLocaleString()}{loadingMore ? "+" : ""}</strong> leads</>}
+        </span>
       </div>
-
-
-
 
       {error && (
         <div className="lead-error" role="alert">
@@ -452,14 +466,8 @@ export default function LeadTable() {
       )}
 
       {!error && loading && (
-        <div className="lead-table-card lead-skeleton" role="status">
-          <span className="lead-sr-only">Loading Lead records from Salesforce...</span>
-          <div className="lead-skeleton-head" aria-hidden="true" />
-          {Array.from({ length: 8 }, (_, index) => (
-            <div key={index} className="lead-skeleton-row" aria-hidden="true">
-              <span /><span /><span /><span /><span /><span />
-            </div>
-          ))}
+        <div className="lead-table-card">
+          <Loader size="lg" label="Loading leads from Salesforce…" />
         </div>
       )}
 
@@ -486,6 +494,10 @@ export default function LeadTable() {
                         aria-label={`Sort by ${label}`}
                       >
                         {label}
+                        {/* Hint: cells in these columns open a detail card. */}
+                        {/* {(key === "Company" || key === "LeadScore__c") && (
+                          <PanelRightOpen size={12} className="lead-th-hint" aria-hidden="true" />
+                        )} */}
                         {sortKey === key
                           ? sortDirection === "asc"
                             ? <ArrowUp size={13} aria-hidden="true" />
@@ -513,9 +525,9 @@ export default function LeadTable() {
                         <span className="lead-avatar" aria-hidden="true">{initials(lead.Name)}</span>
                         <a
                           className="lead-record-link"
-                          href={`/lightning/r/Lead/${lead.Id}/view`}
-                          target="_blank"
-                          rel="noreferrer"
+                          // href={`/lightning/r/Lead/${lead.Id}/view`}
+                          // target="_blank"
+                          // rel="noreferrer"
                         >
                           {lead.Name || "Unnamed Lead"}
                         </a>

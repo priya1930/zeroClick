@@ -182,19 +182,71 @@ public with sharing class UserButtonAccessController {
     //         ORDER BY Name
     //     ];
     // }
+    /**
+     * Every role below the given role in the hierarchy (children, grandchildren, ...). The role
+     * tree is read once and walked in memory, so the query count does not grow with its depth.
+     */
+    @TestVisible
+    private static Set<Id> getSubordinateRoleIds(Id roleId) {
+        Set<Id> result = new Set<Id>();
+        if (roleId == null) {
+            return result;
+        }
+
+        Map<Id, List<Id>> childrenByParent = new Map<Id, List<Id>>();
+        for (UserRole role : [
+            SELECT Id, ParentRoleId
+            FROM UserRole
+            WHERE ParentRoleId != null
+            LIMIT 50000
+        ]) {
+            if (!childrenByParent.containsKey(role.ParentRoleId)) {
+                childrenByParent.put(role.ParentRoleId, new List<Id>());
+            }
+            childrenByParent.get(role.ParentRoleId).add(role.Id);
+        }
+
+        List<Id> queue = new List<Id>{ roleId };
+        while (!queue.isEmpty()) {
+            Id parentId = queue.remove(queue.size() - 1);
+            List<Id> children = childrenByParent.get(parentId);
+            if (children == null) {
+                continue;
+            }
+            for (Id childId : children) {
+                if (result.add(childId)) {
+                    queue.add(childId);
+                }
+            }
+        }
+        return result;
+    }
+
     public class TeamMemberResponse {
         @AuraEnabled public List<User> users;
         @AuraEnabled public List<String> roles;
         @AuraEnabled public List<String> departments;
     }
         @AuraEnabled(cacheable=true)
+    /**
+     * People the signed-in user can manage button permissions for: themselves, everyone in the
+     * roles below theirs in the role hierarchy, and anyone who reports to them directly
+     * (User.ManagerId), all active.
+     */
     public static TeamMemberResponse getTeamMembersWithFilters() {
+
+        Id currentUserId = UserInfo.getUserId();
+        Set<Id> subordinateRoleIds = getSubordinateRoleIds(UserInfo.getUserRoleId());
 
         List<User> users = [
             SELECT Id, Name, UserRole.Name, Department
             FROM User
             WHERE IsActive = true
-            AND ManagerId = :UserInfo.getUserId()
+            AND (
+                Id = :currentUserId
+                OR ManagerId = :currentUserId
+                OR UserRoleId IN :subordinateRoleIds
+            )
             ORDER BY Name
         ];
 

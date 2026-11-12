@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { BadgeCheck, Briefcase, Check, IdCard, Mail, MapPin, MessageSquare, Pencil, UserRoundPen, Users } from "lucide-react";
+import { BadgeCheck, Briefcase, Check, IdCard, Mail, MapPin, MessageSquare, Pencil, Users } from "lucide-react";
 import { profileRequest, uiApiRequest } from "../api/salesforce";
 import { PROFILE_UPDATED_EVENT, profileOverride } from "../api/userDirectory";
 import { currentUserPhoto, loadCurrentUser } from "../api/userProfile";
 import EditProfileDialog from "../components/EditProfileDialog";
 import RoleOrgChart, { type RoleNode } from "../components/RoleOrgChart";
+import Loader from "../components/Loader";
 import UserAvatar from "../components/UserAvatar";
 import { useUserDirectory } from "../hooks/useUserDirectory";
 import "./WorkspacePages.css";
@@ -206,7 +207,7 @@ export default function ProfilePage() {
 	}, [tab, roleTree, orgError]);
 
 	if (loading) {
-		return <main className="workspace-page"><p className="workspace-state" role="status">Loading profile…</p></main>;
+		return <main className="workspace-page"><Loader size="lg" label="Loading profile…" /></main>;
 	}
 	if (error || !profile) {
 		return (
@@ -335,7 +336,7 @@ export default function ProfilePage() {
 						<h2>Role hierarchy</h2>
 					</div>
 					{orgError ? <p className="workspace-muted" role="alert">{orgError}</p>
-						: !roleTree ? <p className="workspace-muted" role="status">Loading role hierarchy…</p>
+						: !roleTree ? <Loader label="Loading role hierarchy…" />
 							: (
 								<>
 									{!roleTree.currentUserRoleId && <p className="workspace-muted">You don't have a Salesforce role assigned yet.</p>}

@@ -1,7 +1,6 @@
 import { useEffect, useRef } from "react";
 import { Outlet, useLocation } from "react-router";
 import { AgentforceConversationClient } from "./components/AgentforceConversationClient";
-import ProfileMenu from "./components/ProfileMenu";
 import Sidebar from "./components/Sidebar";
 import "./styles/appLayout.css";
 
@@ -38,14 +37,11 @@ export default function AppLayout() {
 			>
 				Skip to main content
 			</a> */}
-			<div className="app-header-salesforce"></div>
+			{/* <div className="app-header-salesforce"></div> */}
 			<div className="app-shell">
 				
 				<Sidebar />
 				<div className="app-main">
-					<div className="app-profile-corner">
-						<ProfileMenu />
-					</div>
 					<div id="main-content" ref={mainContentRef}>
 						<Outlet />
 					</div>

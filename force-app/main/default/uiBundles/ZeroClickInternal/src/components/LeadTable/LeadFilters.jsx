@@ -76,6 +76,14 @@ const REGION_OPTIONS = [
   "Africa & Middle East",
 ];
 
+// Salesforce returns some picklist labels HTML-encoded ("Food &amp; Beverage").
+function decodeEntities(text) {
+  if (!text || !text.includes("&")) return text;
+  const element = document.createElement("textarea");
+  element.innerHTML = text;
+  return element.value;
+}
+
 function normalized(value) {
   return String(value ?? "").trim().toLocaleLowerCase();
 }
@@ -216,7 +224,7 @@ export default function LeadFilters({ leads, onChange }) {
             return [
               key,
               (response.values ?? []).map(({ label, value }) => ({
-                label,
+                label: decodeEntities(label),
                 value,
               })),
             ];
@@ -791,6 +799,13 @@ export default function LeadFilters({ leads, onChange }) {
           </div>
         )}
       </div>
+
+      {anyApplied && (
+        <button type="button" className="lead-filter-clear-all" onClick={reset}>
+          <RotateCcw size={13} aria-hidden="true" />
+          Clear all
+        </button>
+      )}
     </div>
   );
 }

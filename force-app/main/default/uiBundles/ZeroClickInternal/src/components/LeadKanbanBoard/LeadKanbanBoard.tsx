@@ -1,7 +1,8 @@
 /**
  * React port of the LWC leadKanbanBoard (force-app/main/default/lwc/leadKanbanBoard).
- * Leads load once through GraphQL; search and date filters run in the browser and
- * status changes are saved with the UI API.
+ * Each column loads from Salesforce on its own through GraphQL: the board opens with every
+ * status's total and first cards, and more cards load per column on scroll. Search and date
+ * filters run in Salesforce; status changes are saved with the UI API.
  */
 import {
   useCallback,
@@ -18,9 +19,15 @@ import { executeGraphQL } from '../../api/graphqlClient';
 import { uiApiRequest } from '../../api/salesforce';
 import { Spinner } from '../ui/spinner';
 import { Toaster, toast } from '../ui/sonner';
+import Loader from '../Loader';
 import './LeadKanbanBoard.css';
 
-const BATCH_SIZE = 10;
+// Cards fetched per column per request (first view and each "load more" on scroll).
+const COLUMN_PAGE_SIZE = 20;
+// Lets GraphQL page past its default 4,000-record limit inside a column.
+const UPPER_BOUND = 1000000;
+// Wait this long after typing before searching Salesforce.
+const SEARCH_DELAY_MS = 350;
 type PicklistResponse = { values?: { label: string; value: string }[] };
 type ObjectInfoResponse = { defaultRecordTypeId?: string };
 
@@ -46,34 +53,19 @@ const DATE_OPTIONS = [
   { label: 'Custom Range', value: 'CUSTOM' },
 ];
 
-const KANBAN_LEADS_QUERY = `
-  query LeadKanbanLeads($after: String) {
-    uiapi {
-      query {
-        Lead(first: 200, after: $after, orderBy: { CreatedDate: { order: DESC } }) {
-          edges {
-            node {
-              Id
-              Name { value }
-              Company { value }
-              Email { value }
-              Phone { value }
-              Status { value }
-              CreatedDate { value }
-              IsConverted { value }
-              LeadScore__c @optional { value }
-            }
-          }
-          pageInfo { endCursor hasNextPage }
-        }
-      }
-    }
-  }`;
+const LEAD_CARD_FIELDS = `
+  Id
+  Name { value }
+  Company { value }
+  Email { value }
+  Phone { value }
+  Status { value }
+  CreatedDate { value }
+  LeadScore__c @optional { value }`;
 
 type GraphField<T> = { value?: T | null } | null | undefined;
 type KanbanLeadRecord = {
   Id: string;
-  IsConverted?: GraphField<boolean>;
   Name: GraphField<string>;
   Company: GraphField<string>;
   Email: GraphField<string>;
@@ -82,12 +74,17 @@ type KanbanLeadRecord = {
   CreatedDate: GraphField<string>;
   LeadScore__c?: GraphField<number>;
 };
-type KanbanLeadsResponse = {
+type LeadConnection = {
+  totalCount?: number;
+  edges: { node: KanbanLeadRecord }[];
+  pageInfo: { endCursor: string | null; hasNextPage: boolean };
+};
+type ColumnsResponse = { uiapi?: { query?: Record<string, LeadConnection | undefined> } };
+type StatusCountsResponse = {
   uiapi?: {
-    query?: {
+    aggregate?: {
       Lead?: {
-        edges: { node: KanbanLeadRecord }[];
-        pageInfo: { endCursor: string | null; hasNextPage: boolean };
+        edges: { node: { aggregate?: { Status?: GraphField<string>; Id?: { count?: GraphField<number> } } } }[];
       };
     };
   };
@@ -103,78 +100,128 @@ type KanbanLead = {
   leadScore: number | null;
 };
 type DateRange = { filter: string; from: string; to: string };
+type ColumnState = {
+  leads: KanbanLead[];
+  total: number;
+  cursor: string | null;
+  hasMore: boolean;
+  loading: boolean;
+};
 
 const NO_DATE_RANGE: DateRange = { filter: '', from: '', to: '' };
 
-async function fetchKanbanLeads(): Promise<KanbanLead[]> {
-  const leads: KanbanLead[] = [];
-  let after: string | null = null;
-
-  while (true) {
-    const data: KanbanLeadsResponse = await executeGraphQL<
-      KanbanLeadsResponse,
-      { after: string | null }
-    >(KANBAN_LEADS_QUERY, { after });
-    const connection = data.uiapi?.query?.Lead;
-    if (!connection) {
-      throw new Error('Salesforce returned no Lead query data.');
-    }
-
-    // Converted leads cannot be edited, so they stay off the board (as on the Leads table).
-    leads.push(
-      ...connection.edges.filter(({ node }) => node.IsConverted?.value !== true).map(({ node }) => ({
-        id: node.Id,
-        name: node.Name?.value ?? '',
-        company: node.Company?.value ?? '',
-        email: node.Email?.value ?? '',
-        phone: node.Phone?.value ?? '',
-        status: node.Status?.value ?? '',
-        createdDate: node.CreatedDate?.value ?? '',
-        leadScore: node.LeadScore__c?.value ?? null,
-      }))
-    );
-    if (!connection.pageInfo.hasNextPage) return leads;
-    if (!connection.pageInfo.endCursor) {
-      throw new Error('Salesforce pagination returned no Lead cursor.');
-    }
-    after = connection.pageInfo.endCursor;
-  }
+function toKanbanLead(node: KanbanLeadRecord): KanbanLead {
+  return {
+    id: node.Id,
+    name: node.Name?.value ?? '',
+    company: node.Company?.value ?? '',
+    email: node.Email?.value ?? '',
+    phone: node.Phone?.value ?? '',
+    status: node.Status?.value ?? '',
+    createdDate: node.CreatedDate?.value ?? '',
+    leadScore: node.LeadScore__c?.value ?? null,
+  };
 }
 
-function toDateKey(date: Date): string {
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${date.getFullYear()}-${month}-${day}`;
+/** A GraphQL string literal (JSON escaping is valid GraphQL). */
+function gqlString(value: string): string {
+  return JSON.stringify(value);
 }
 
-/** Client-side equivalent of the SOQL date literals used by LeadKanbanController. */
-function matchesDateRange(createdDate: string, range: DateRange): boolean {
-  if (!range.filter || !createdDate) return true;
-  const date = new Date(createdDate);
-  const now = new Date();
-
+/** Start/end (exclusive) of a date filter in the user's time zone, like the SOQL date literals. */
+function dateBounds(range: DateRange): { from?: Date; to?: Date } {
+  if (!range.filter) return {};
   if (range.filter === 'CUSTOM') {
-    if (!range.from || !range.to) return true;
-    const key = toDateKey(date);
-    return key >= range.from && key <= range.to;
+    if (!range.from || !range.to) return {};
+    const [fy, fm, fd] = range.from.split('-').map(Number);
+    const [ty, tm, td] = range.to.split('-').map(Number);
+    return { from: new Date(fy, fm - 1, fd), to: new Date(ty, tm - 1, td + 1) };
   }
-
+  const now = new Date();
   const weekStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay());
   const lastWeekStart = new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() - 7);
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
   const lastMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
   const yearStart = new Date(now.getFullYear(), 0, 1);
   const lastYearStart = new Date(now.getFullYear() - 1, 0, 1);
-
   switch (range.filter) {
-    case 'THIS_WEEK': return date >= weekStart;
-    case 'LAST_WEEK': return date >= lastWeekStart && date < weekStart;
-    case 'THIS_MONTH': return date >= monthStart;
-    case 'LAST_MONTH': return date >= lastMonthStart && date < monthStart;
-    case 'THIS_YEAR': return date >= yearStart;
-    case 'LAST_YEAR': return date >= lastYearStart && date < yearStart;
-    default: return true;
+    case 'THIS_WEEK': return { from: weekStart };
+    case 'LAST_WEEK': return { from: lastWeekStart, to: weekStart };
+    case 'THIS_MONTH': return { from: monthStart };
+    case 'LAST_MONTH': return { from: lastMonthStart, to: monthStart };
+    case 'THIS_YEAR': return { from: yearStart };
+    case 'LAST_YEAR': return { from: lastYearStart, to: yearStart };
+    default: return {};
   }
+}
+
+/**
+ * GraphQL filter conditions shared by every column: not converted (converted leads cannot be
+ * edited, as on the Leads table), name/company search, and the created-date range.
+ */
+function boardConditions(term: string, range: DateRange): string[] {
+  const conditions = ['{ IsConverted: { eq: false } }'];
+  const search = term.trim().replace(/[%_]/g, '');
+  if (search) {
+    const like = gqlString(`%${search}%`);
+    conditions.push(`{ or: [{ Name: { like: ${like} } }, { Company: { like: ${like} } }] }`);
+  }
+  const { from, to } = dateBounds(range);
+  if (from) conditions.push(`{ CreatedDate: { gte: { value: ${gqlString(from.toISOString())} } } }`);
+  if (to) conditions.push(`{ CreatedDate: { lt: { value: ${gqlString(to.toISOString())} } } }`);
+  return conditions;
+}
+
+/** Number of matching leads per Lead Status, in one aggregate query. */
+async function fetchStatusCounts(conditions: string[]): Promise<Map<string, number>> {
+  const data = await executeGraphQL<StatusCountsResponse, undefined>(`
+    query LeadKanbanCounts {
+      uiapi {
+        aggregate {
+          Lead(where: { and: [${conditions.join(', ')}] }, groupBy: { Status: { group: true } }) {
+            edges { node { aggregate { Status { value } Id { count { value } } } } }
+          }
+        }
+      }
+    }`, undefined, { cacheControl: 'no-cache' });
+  const counts = new Map<string, number>();
+  (data.uiapi?.aggregate?.Lead?.edges ?? []).forEach(({ node }) => {
+    const status = node.aggregate?.Status?.value ?? '';
+    const count = node.aggregate?.Id?.count?.value ?? 0;
+    if (status && count > 0) counts.set(status, count);
+  });
+  return counts;
+}
+
+/** One page of cards for several columns at once (aliased queries), newest first. */
+async function fetchColumnPages(
+  requests: { status: string; after: string | null }[],
+  conditions: string[]
+): Promise<Map<string, LeadConnection>> {
+  if (!requests.length) return new Map();
+  const parts = requests.map(({ status, after }, index) => `
+        c${index}: Lead(
+          first: ${COLUMN_PAGE_SIZE},
+          ${after ? `after: ${gqlString(after)},` : ''}
+          upperBound: ${UPPER_BOUND},
+          where: { and: [{ Status: { eq: ${gqlString(status)} } }, ${conditions.join(', ')}] },
+          orderBy: { CreatedDate: { order: DESC } }
+        ) {
+          totalCount
+          edges { node { ${LEAD_CARD_FIELDS} } }
+          pageInfo { endCursor hasNextPage }
+        }`).join('\n');
+  const data = await executeGraphQL<ColumnsResponse, undefined>(
+    `query LeadKanbanColumns { uiapi { query { ${parts} } } }`,
+    undefined,
+    { cacheControl: 'no-cache' }
+  );
+  const result = new Map<string, LeadConnection>();
+  requests.forEach(({ status }, index) => {
+    const connection = data.uiapi?.query?.[`c${index}`];
+    if (connection) result.set(status, connection);
+  });
+  return result;
 }
 
 // Known statuses keep their colours; any other Salesforce status gets one from a small palette.
@@ -192,7 +239,8 @@ function getColorClass(status: string, index: number): string {
 }
 
 export default function LeadKanbanBoard() {
-  const [leads, setLeads] = useState<KanbanLead[]>([]);
+  // Per-status cards, totals and paging cursors loaded from Salesforce.
+  const [board, setBoard] = useState<Record<string, ColumnState>>({});
   // Lead Status picklist from Salesforce; decides the columns and their order.
   const [picklistStatuses, setPicklistStatuses] = useState<string[]>([]);
 
@@ -216,26 +264,47 @@ export default function LeadKanbanBoard() {
   const [appliedRange, setAppliedRange] = useState<DateRange>(NO_DATE_RANGE);
   const [isFilterPanelOpen, setIsFilterPanelOpen] = useState(false);
   const [isInitialLoading, setIsInitialLoading] = useState(true);
-  const [isScrollLoading, setIsScrollLoading] = useState(false);
-  const [loadedCount, setLoadedCount] = useState(BATCH_SIZE);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dragOverStatus, setDragOverStatus] = useState<string | null>(null);
   const [savingIds, setSavingIds] = useState<ReadonlySet<string>>(new Set());
+  // The search text Salesforce is filtered by (follows the input after a short pause).
+  const [appliedSearch, setAppliedSearch] = useState('');
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const scrollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Ignores responses from loads that a newer search, filter or refresh has replaced.
+  const loadVersion = useRef(0);
+  const conditions = useMemo(() => boardConditions(appliedSearch, appliedRange), [appliedSearch, appliedRange]);
 
   const loadLeads = useCallback(async () => {
+    const version = ++loadVersion.current;
     setIsInitialLoading(true);
     try {
-      setLeads(await fetchKanbanLeads());
-      setLoadedCount(BATCH_SIZE);
+      const counts = await fetchStatusCounts(conditions);
+      const pages = await fetchColumnPages(
+        [...counts.keys()].map(status => ({ status, after: null })),
+        conditions
+      );
+      if (version !== loadVersion.current) return;
+      const next: Record<string, ColumnState> = {};
+      counts.forEach((count, status) => {
+        const page = pages.get(status);
+        next[status] = {
+          leads: (page?.edges ?? []).map(({ node }) => toKanbanLead(node)),
+          total: page?.totalCount ?? count,
+          cursor: page?.pageInfo.endCursor ?? null,
+          hasMore: page?.pageInfo.hasNextPage ?? false,
+          loading: false,
+        };
+      });
+      setBoard(next);
     } catch (error) {
+      if (version !== loadVersion.current) return;
       console.error('Error loading leads:', error);
       toast.error(error instanceof Error ? error.message : 'Unable to load leads.');
     } finally {
-      setIsInitialLoading(false);
+      if (version === loadVersion.current) setIsInitialLoading(false);
     }
-  }, []);
+  }, [conditions]);
 
   useEffect(() => {
     void loadLeads();
@@ -243,37 +312,34 @@ export default function LeadKanbanBoard() {
 
   useEffect(() => () => {
     if (closeTimer.current) clearTimeout(closeTimer.current);
-    if (scrollTimer.current) clearTimeout(scrollTimer.current);
+    if (searchTimer.current) clearTimeout(searchTimer.current);
   }, []);
 
   /* -------------------- COLUMNS -------------------- */
 
   const columns = useMemo(() => {
-    const term = searchKey.trim().toLowerCase();
-    const filtered = leads.filter(lead =>
-      (!term || lead.name.toLowerCase().includes(term) || lead.company.toLowerCase().includes(term))
-      && matchesDateRange(lead.createdDate, appliedRange)
-    );
     // Picklist order first, then any status leads have that the picklist no longer lists, so no
     // lead is ever left off the board.
-    const extraStatuses = [...new Set(leads.map(lead => lead.status).filter(Boolean))]
-      .filter(status => !picklistStatuses.includes(status));
+    const extraStatuses = Object.keys(board).filter(status => !picklistStatuses.includes(status));
     const statuses = [...picklistStatuses, ...extraStatuses];
     return statuses.flatMap((status, index) => {
-      const columnLeads = filtered.filter(lead => lead.status === status);
+      const column = board[status];
+      const total = column?.total ?? 0;
       // Empty statuses stay hidden, except picklist values while dragging so they can take a drop
-      if (columnLeads.length === 0 && !(draggingId && picklistStatuses.includes(status))) return [];
+      if (total === 0 && !(draggingId && picklistStatuses.includes(status))) return [];
       return [{
         status,
-        leads: columnLeads,
-        visibleLeads: columnLeads.slice(0, loadedCount),
+        total,
+        visibleLeads: column?.leads ?? [],
+        hasMore: column?.hasMore ?? false,
+        loading: column?.loading ?? false,
         colorClass: `${getColorClass(status, index)} fade-in`,
       }];
     });
-  }, [leads, picklistStatuses, searchKey, appliedRange, loadedCount, draggingId]);
+  }, [board, picklistStatuses, draggingId]);
 
-  // Leads shown on the board after search and date filters (for the toolbar count).
-  const visibleLeadCount = columns.reduce((total, col) => total + col.leads.length, 0);
+  // Leads matching the search and date filters across all columns (for the toolbar count).
+  const visibleLeadCount = columns.reduce((total, col) => total + col.total, 0);
 
   // Text on the date chip, e.g. "All time", "This Month", "2024-04-01 → 2024-04-30".
   const dateChipLabel = useMemo(() => {
@@ -314,7 +380,6 @@ export default function LeadKanbanBoard() {
 
   function applyRange(range: DateRange) {
     setAppliedRange(range);
-    setLoadedCount(BATCH_SIZE);
   }
 
   function handleApplyFilters() {
@@ -324,12 +389,19 @@ export default function LeadKanbanBoard() {
       });
       return;
     }
-    void loadLeads();
+    // Enter searches straight away instead of waiting for the pause.
+    if (searchTimer.current) clearTimeout(searchTimer.current);
+    if (searchKey.trim() !== appliedSearch) setAppliedSearch(searchKey.trim());
+    else void loadLeads();
   }
 
   function handleSearchInput(value: string) {
     setSearchKey(value);
-    setLoadedCount(BATCH_SIZE);
+    if (searchTimer.current) clearTimeout(searchTimer.current);
+    searchTimer.current = setTimeout(() => {
+      setAppliedSearch(value.trim());
+      searchTimer.current = null;
+    }, SEARCH_DELAY_MS);
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
@@ -368,6 +440,7 @@ export default function LeadKanbanBoard() {
 
   function clearAllFilters() {
     setSearchKey('');
+    setAppliedSearch('');
     setSelectedDateFilter('');
     setFromDate('');
     setToDate('');
@@ -377,10 +450,36 @@ export default function LeadKanbanBoard() {
 
   /* -------------------- DRAG & DROP -------------------- */
 
-  function setLeadStatus(leadId: string, status: string) {
-    setLeads(current =>
-      current.map(item => (item.id === leadId ? { ...item, status } : item))
-    );
+  // Moves a card to another column, keeping both columns' totals right.
+  function moveLead(lead: KanbanLead, fromStatus: string, toStatus: string) {
+    setBoard(current => {
+      const source = current[fromStatus];
+      const target = current[toStatus] ?? { leads: [], total: 0, cursor: null, hasMore: false, loading: false };
+      const moved = { ...lead, status: toStatus };
+      return {
+        ...current,
+        ...(source ? {
+          [fromStatus]: {
+            ...source,
+            leads: source.leads.filter(item => item.id !== lead.id),
+            total: Math.max(0, source.total - 1),
+          },
+        } : {}),
+        [toStatus]: {
+          ...target,
+          leads: [moved, ...target.leads.filter(item => item.id !== lead.id)],
+          total: target.total + 1,
+        },
+      };
+    });
+  }
+
+  function findLead(leadId: string): KanbanLead | undefined {
+    for (const column of Object.values(board)) {
+      const lead = column.leads.find(item => item.id === leadId);
+      if (lead) return lead;
+    }
+    return undefined;
   }
 
   function handleDragStart(event: DragEvent<HTMLDivElement>, leadId: string) {
@@ -411,7 +510,7 @@ export default function LeadKanbanBoard() {
     setDragOverStatus(null);
     setDraggingId(null);
     const leadId = event.dataTransfer.getData('text/plain');
-    const lead = leads.find(item => item.id === leadId);
+    const lead = findLead(leadId);
     if (!lead || savingIds.has(leadId)) return;
 
     const oldStatus = lead.status;
@@ -419,7 +518,7 @@ export default function LeadKanbanBoard() {
     if (oldStatus === newStatus) return;
 
     // Move the card right away; put it back if Salesforce rejects the change
-    setLeadStatus(leadId, newStatus);
+    moveLead(lead, oldStatus, newStatus);
     setSavingIds(current => new Set(current).add(leadId));
     try {
       await uiApiRequest(`ui-api/records/${encodeURIComponent(leadId)}`, 'PATCH', {
@@ -428,7 +527,7 @@ export default function LeadKanbanBoard() {
       toast.success('Success', { description: `Lead moved from ${oldStatus} to ${newStatus}` });
     } catch (error) {
       console.error('Error updating lead status:', error);
-      setLeadStatus(leadId, oldStatus);
+      moveLead({ ...lead, status: newStatus }, newStatus, oldStatus);
       toast.error('Error', {
         description: error instanceof Error ? error.message : 'Unable to update lead status.',
       });
@@ -443,23 +542,45 @@ export default function LeadKanbanBoard() {
 
   /* -------------------- LAZY LOADING -------------------- */
 
-  // Each column scrolls on its own; nearing the end of any column loads the next batch.
+  // Each column scrolls on its own; nearing its end loads that column's next page.
   function handleColumnScroll(event: UIEvent<HTMLDivElement>) {
     const list = event.currentTarget;
-    if (list.scrollTop + list.clientHeight >= list.scrollHeight - 100) {
-      loadMoreForAllColumns();
+    const status = list.dataset.status;
+    if (status && list.scrollTop + list.clientHeight >= list.scrollHeight - 120) {
+      void loadMoreForColumn(status);
     }
   }
 
-  function loadMoreForAllColumns() {
-    const hasMore = columns.some(col => loadedCount < col.leads.length);
-    if (!hasMore || isScrollLoading) return;
-    setIsScrollLoading(true);
-    scrollTimer.current = setTimeout(() => {
-      setLoadedCount(count => count + BATCH_SIZE);
-      setIsScrollLoading(false);
-      scrollTimer.current = null;
-    }, 400);
+  async function loadMoreForColumn(status: string) {
+    const column = board[status];
+    if (!column || !column.hasMore || column.loading || !column.cursor) return;
+    const version = loadVersion.current;
+    setBoard(current => ({ ...current, [status]: { ...current[status], loading: true } }));
+    try {
+      const page = (await fetchColumnPages([{ status, after: column.cursor }], conditions)).get(status);
+      if (version !== loadVersion.current) return;
+      setBoard(current => {
+        const existing = current[status];
+        if (!existing) return current;
+        const seen = new Set(existing.leads.map(item => item.id));
+        const added = (page?.edges ?? []).map(({ node }) => toKanbanLead(node)).filter(item => !seen.has(item.id));
+        return {
+          ...current,
+          [status]: {
+            ...existing,
+            leads: [...existing.leads, ...added],
+            cursor: page?.pageInfo.endCursor ?? null,
+            hasMore: page?.pageInfo.hasNextPage ?? false,
+            loading: false,
+          },
+        };
+      });
+    } catch (error) {
+      console.error('Error loading more leads:', error);
+      if (version === loadVersion.current) {
+        setBoard(current => ({ ...current, [status]: { ...current[status], loading: false } }));
+      }
+    }
   }
 
   return (
@@ -590,7 +711,7 @@ export default function LeadKanbanBoard() {
           <div className="kanban-board">
             {isInitialLoading ? (
               <div className="spinner-container">
-                <Spinner className="size-8" />
+                <Loader size="lg" label="Loading the board…" />
               </div>
             ) : columns.length > 0 ? (
               columns.map(col => (
@@ -601,11 +722,11 @@ export default function LeadKanbanBoard() {
                   onDragLeave={event => handleDragLeave(event, col.status)}
                   onDrop={event => void handleDrop(event, col.status)}
                 >
-                  <h2 className="column-header">{col.status} ({col.leads.length})</h2>
+                  <h2 className="column-header">{col.status} ({col.total.toLocaleString()})</h2>
 
-                  <div className="kanban-column-body" onScroll={handleColumnScroll}>
+                  <div className="kanban-column-body" data-status={col.status} onScroll={handleColumnScroll}>
                   {draggingId && dragOverStatus === col.status
-                    && !col.leads.some(lead => lead.id === draggingId) && (
+                    && !col.visibleLeads.some(lead => lead.id === draggingId) && (
                     <div className="drop-placeholder">Drop to move to {col.status}</div>
                   )}
 
@@ -641,7 +762,7 @@ export default function LeadKanbanBoard() {
                       </div>
                     </div>
                   ))}
-                  {isScrollLoading && col.visibleLeads.length < col.leads.length && (
+                  {col.loading && (
                     <div className="scroll-spinner">
                       <Spinner className="size-5" />
                     </div>

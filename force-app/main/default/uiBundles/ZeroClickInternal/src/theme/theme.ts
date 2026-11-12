@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 export type ThemePreset = { id: string; label: string; color: string };
 
 export const THEME_PRESETS: ThemePreset[] = [
+	{ id: "cortex", label: "Cortex", color: "#6c5ce7" },
 	{ id: "royal", label: "Royal", color: "#3a5bd9" },
 	{ id: "graphite", label: "Graphite", color: "#18181b" },
 	{ id: "ocean", label: "Ocean", color: "#0369a1" },
@@ -72,6 +73,66 @@ export function saveThemeColor(color: string): void {
 		// Storage can be unavailable (private mode); the theme still applies for this session.
 	}
 	window.dispatchEvent(new CustomEvent(CHANGE_EVENT, { detail: hex }));
+}
+
+/* ---------- Light / dark mode ---------- */
+
+export type ThemeMode = "dark" | "light" | "system";
+
+/** Dark glass is the default look; light stays available in Settings → Appearance. */
+export const DEFAULT_THEME_MODE: ThemeMode = "dark";
+const MODE_STORAGE_KEY = "zeroclick.theme.mode";
+const MODE_EVENT = "zeroclick:theme-mode";
+
+export function readThemeMode(): ThemeMode {
+	try {
+		const stored = window.localStorage.getItem(MODE_STORAGE_KEY);
+		if (stored === "dark" || stored === "light" || stored === "system") return stored;
+	} catch {
+		// Storage can be unavailable; fall back to the default.
+	}
+	return DEFAULT_THEME_MODE;
+}
+
+const SYSTEM_DARK_QUERY = "(prefers-color-scheme: dark)";
+let systemQuery: MediaQueryList | null = null;
+
+/** "system" follows the device setting; the others are fixed. */
+function resolveThemeMode(mode: ThemeMode): "dark" | "light" {
+	if (mode !== "system") return mode;
+	return window.matchMedia(SYSTEM_DARK_QUERY).matches ? "dark" : "light";
+}
+
+/** Dark mode = the "dark" class on <html> (also switches the shadcn components). */
+export function applyThemeMode(mode: ThemeMode): void {
+	const resolved = resolveThemeMode(mode);
+	const root = document.documentElement;
+	root.classList.toggle("dark", resolved === "dark");
+	root.dataset.mode = resolved;
+	root.style.colorScheme = resolved;
+	// While on "system", switch live when the device changes between light and dark.
+	systemQuery ??= window.matchMedia(SYSTEM_DARK_QUERY);
+	systemQuery.onchange = mode === "system" ? () => applyThemeMode("system") : null;
+}
+
+export function saveThemeMode(mode: ThemeMode): void {
+	applyThemeMode(mode);
+	try {
+		window.localStorage.setItem(MODE_STORAGE_KEY, mode);
+	} catch {
+		// The mode still applies for this session.
+	}
+	window.dispatchEvent(new CustomEvent(MODE_EVENT, { detail: mode }));
+}
+
+export function useThemeMode(): [ThemeMode, (mode: ThemeMode) => void] {
+	const [mode, setMode] = useState(readThemeMode);
+	useEffect(() => {
+		const handleChange = (event: Event) => setMode((event as CustomEvent<ThemeMode>).detail);
+		window.addEventListener(MODE_EVENT, handleChange);
+		return () => window.removeEventListener(MODE_EVENT, handleChange);
+	}, []);
+	return [mode, saveThemeMode];
 }
 
 export function useThemeColor(): [string, (color: string) => void] {
