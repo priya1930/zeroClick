@@ -2081,7 +2081,7 @@
 .lead-page .lead-heading {
   align-items: flex-end;
   margin-bottom: 22px;
-  padding-top: 10px;
+  /* padding-top: 10px; */
 }
 
 .lead-heading-text {

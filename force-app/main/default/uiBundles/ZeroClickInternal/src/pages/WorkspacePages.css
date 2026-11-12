@@ -2721,3 +2721,63 @@
 		scrollbar-gutter: stable;
 	}
 }
+
+
+/* ---------- Sample CSV hover card: the example as a table ---------- */
+
+.csv-sample-hover .csv-sample-tooltip {
+	width: min(480px, calc(100vw - 32px));
+	padding: 14px;
+	border-radius: 14px;
+}
+
+.csv-sample-caption {
+	margin: 3px 0 10px;
+	color: var(--zc-text-muted);
+	font-size: 12px;
+}
+
+.csv-sample-grid-wrap {
+	overflow-x: auto;
+	border: 1px solid var(--zc-border-strong);
+	border-radius: 10px;
+}
+
+.csv-sample-grid {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: 12.5px;
+	white-space: nowrap;
+}
+
+.csv-sample-grid th,
+.csv-sample-grid td {
+	padding: 9px 12px;
+	border-right: 1px solid var(--zc-border);
+	border-bottom: 1px solid var(--zc-border);
+	text-align: left;
+}
+
+.csv-sample-grid th:last-child,
+.csv-sample-grid td:last-child {
+	border-right: 0;
+}
+
+.csv-sample-grid tbody tr:last-child td {
+	border-bottom: 0;
+}
+
+/* Header row in a soft tint of the theme colour, like a spreadsheet's column names. */
+.csv-sample-grid th {
+	background: var(--zc-accent-soft);
+	color: var(--zc-text);
+	font-weight: 700;
+}
+
+.csv-sample-grid td {
+	color: var(--zc-text);
+}
+
+.csv-sample-grid tbody tr:nth-child(even) td {
+	background: var(--zc-surface-muted);
+}

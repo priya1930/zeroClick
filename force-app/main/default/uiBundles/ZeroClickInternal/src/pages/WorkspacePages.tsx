@@ -334,6 +334,9 @@ export function CsvUploadPage() {
 		setEditFields({});
 	}
 
+	// The sample file as rows and columns, for the table in the "Sample CSV" hover card.
+	const sample = useMemo(() => parseCsv(CSV_SAMPLE), []);
+
 	function downloadSample() {
 		const url = URL.createObjectURL(new Blob([CSV_SAMPLE], { type: "text/csv;charset=utf-8" }));
 		const anchor = document.createElement("a");
@@ -429,7 +432,21 @@ export function CsvUploadPage() {
 					</button>
 					<div id="csv-sample-tooltip" className="csv-sample-tooltip" role="tooltip">
 						<strong>Example CSV data</strong>
-						<pre>{CSV_SAMPLE}</pre>
+						<p className="csv-sample-caption">One lead per row; the first row holds the column names.</p>
+						<div className="csv-sample-grid-wrap">
+							<table className="csv-sample-grid">
+								<thead>
+									<tr>{sample.headers.map((header) => <th key={header} scope="col">{header}</th>)}</tr>
+								</thead>
+								<tbody>
+									{sample.rows.map((row) => (
+										<tr key={row.id}>
+											{sample.headers.map((header) => <td key={header}>{String(row[header] ?? "")}</td>)}
+										</tr>
+									))}
+								</tbody>
+							</table>
+						</div>
 					</div>
 				</div>
 			}

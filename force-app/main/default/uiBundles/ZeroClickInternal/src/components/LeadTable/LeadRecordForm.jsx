@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AlertCircle, LoaderCircle, X } from "lucide-react";
+import { AlertCircle, Check, ChevronDown, LoaderCircle, Search, X } from "lucide-react";
 import { uiApiRequest } from "../../api/salesforce";
 import { useAnimatedClose } from "../../hooks/useAnimatedClose";
 import "./LeadRecordForm.css";
@@ -237,6 +237,205 @@ function picklistOptions(fieldInfo, picklists, values) {
   return picklist.values.filter((option) => option.validFor?.includes(index));
 }
 
+/**
+ * A multi-select picklist as a dropdown: the closed field shows the chosen values as chips; the
+ * open list has a checkbox per value (and a search box when the list is long). Keyboard: Enter,
+ * Space or Down opens it; arrows move; Enter/Space ticks; Escape closes (not the whole form).
+ */
+function MultiSelectDropdown({ id, label, options, value, onChange, onBlur, disabled, invalid, describedBy }) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [activeIndex, setActiveIndex] = useState(0);
+  const rootRef = useRef(null);
+  const listRef = useRef(null);
+  const searchRef = useRef(null);
+  const triggerRef = useRef(null);
+  const selected = Array.isArray(value) ? value : [];
+  const term = query.trim().toLocaleLowerCase();
+  const visible = term ? options.filter((option) => String(option.label).toLocaleLowerCase().includes(term)) : options;
+  const labelFor = (optionValue) => options.find((option) => option.value === optionValue)?.label ?? optionValue;
+  const listId = `${id}-listbox`;
+  const searchable = options.length > 7;
+
+  useEffect(() => {
+    if (!open) return undefined;
+    function handlePointerDown(event) {
+      if (!rootRef.current?.contains(event.target)) setOpen(false);
+    }
+    document.addEventListener("pointerdown", handlePointerDown);
+    return () => document.removeEventListener("pointerdown", handlePointerDown);
+  }, [open]);
+
+  // Opening focuses the search box (or the list) and brings the whole list into view.
+  useEffect(() => {
+    if (!open) return;
+    (searchRef.current ?? listRef.current)?.focus({ preventScroll: true });
+    listRef.current?.parentElement?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [open]);
+
+  useEffect(() => {
+    listRef.current?.children[activeIndex]?.scrollIntoView({ block: "nearest" });
+  }, [activeIndex]);
+
+  function openList() {
+    if (disabled) return;
+    setQuery("");
+    setActiveIndex(Math.max(0, options.findIndex((option) => selected.includes(option.value))));
+    setOpen(true);
+  }
+
+  function close(focusTrigger) {
+    setOpen(false);
+    if (focusTrigger) triggerRef.current?.focus();
+  }
+
+  function toggle(optionValue) {
+    onChange(selected.includes(optionValue)
+      ? selected.filter((item) => item !== optionValue)
+      : [...selected, optionValue]);
+  }
+
+  function handleKeyDown(event) {
+    if (!open) {
+      if (["ArrowDown", "Enter", " "].includes(event.key) && event.target === triggerRef.current) {
+        event.preventDefault();
+        openList();
+      }
+      return;
+    }
+    if (event.key === "Escape") {
+      // Close just this list, not the Lead form around it.
+      event.preventDefault();
+      event.nativeEvent.stopPropagation();
+      close(true);
+    } else if (event.key === "ArrowDown") {
+      event.preventDefault();
+      setActiveIndex((index) => Math.min(index + 1, visible.length - 1));
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      setActiveIndex((index) => Math.max(index - 1, 0));
+    } else if (event.key === "Enter" || (event.key === " " && event.target !== searchRef.current)) {
+      event.preventDefault();
+      if (visible[activeIndex]) toggle(visible[activeIndex].value);
+    } else if (event.key === "Tab") {
+      setOpen(false);
+    }
+  }
+
+  return (
+    <div
+      className={`lead-multiselect${open ? " is-open" : ""}${invalid ? " is-invalid" : ""}`}
+      ref={rootRef}
+      onKeyDown={handleKeyDown}
+      onBlur={(event) => {
+        if (rootRef.current?.contains(event.relatedTarget)) return;
+        setOpen(false);
+        onBlur?.();
+      }}
+    >
+      <button
+        ref={triggerRef}
+        id={id}
+        type="button"
+        className="lead-multiselect-trigger"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={open ? listId : undefined}
+        aria-invalid={invalid || undefined}
+        aria-describedby={describedBy}
+        disabled={disabled}
+        onClick={() => (open ? close(false) : openList())}
+      >
+        <span className="lead-multiselect-value">
+          {selected.length === 0 && <span className="lead-multiselect-placeholder">Select {label}…</span>}
+          {selected.map((item) => (
+            <span key={item} className="lead-multiselect-chip">
+              {labelFor(item)}
+              {!disabled && (
+                <span
+                  className="lead-multiselect-chip-remove"
+                  role="presentation"
+                  title={`Remove ${labelFor(item)}`}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    toggle(item);
+                  }}
+                >
+                  <X size={11} strokeWidth={2.6} aria-hidden="true" />
+                </span>
+              )}
+            </span>
+          ))}
+        </span>
+        <ChevronDown size={16} className="lead-multiselect-caret" aria-hidden="true" />
+      </button>
+
+      {open && (
+        // preventDefault: this sits inside the field's <label>, whose click would re-toggle the button.
+        <div className="lead-multiselect-popup" onClick={(event) => event.preventDefault()}>
+          {searchable && (
+            <label className="lead-multiselect-search">
+              <Search size={14} aria-hidden="true" />
+              <input
+                ref={searchRef}
+                type="search"
+                placeholder={`Search ${label}`}
+                aria-label={`Search ${label}`}
+                aria-controls={listId}
+                aria-activedescendant={visible[activeIndex] ? `${listId}-${activeIndex}` : undefined}
+                value={query}
+                onChange={(event) => {
+                  setQuery(event.target.value);
+                  setActiveIndex(0);
+                }}
+              />
+            </label>
+          )}
+          <ul
+            ref={listRef}
+            id={listId}
+            role="listbox"
+            aria-multiselectable="true"
+            aria-label={label}
+            tabIndex={-1}
+            aria-activedescendant={visible[activeIndex] ? `${listId}-${activeIndex}` : undefined}
+            className="lead-multiselect-list"
+          >
+            {visible.map((option, index) => {
+              const isSelected = selected.includes(option.value);
+              return (
+                <li
+                  key={option.value}
+                  id={`${listId}-${index}`}
+                  role="option"
+                  aria-selected={isSelected}
+                  className={`${isSelected ? "is-selected" : ""}${index === activeIndex ? " is-active" : ""}`}
+                  onPointerEnter={() => setActiveIndex(index)}
+                  onClick={() => toggle(option.value)}
+                >
+                  <span className="lead-multiselect-check" aria-hidden="true">{isSelected && <Check size={12} strokeWidth={3} />}</span>
+                  {option.label}
+                </li>
+              );
+            })}
+            {visible.length === 0 && <li className="lead-multiselect-empty" role="presentation">No matches for “{query.trim()}”.</li>}
+          </ul>
+          <div className="lead-multiselect-footer">
+            <span>{selected.length ? `${selected.length} selected` : "None selected"}</span>
+            <span className="lead-multiselect-actions">
+              {selected.length > 0 && (
+                <button type="button" onClick={() => onChange([])}>Clear</button>
+              )}
+              <button type="button" className="is-primary" onClick={() => close(true)}>Done</button>
+            </span>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function FieldInput({ field, value, onChange, onBlur, picklists, values, disabled, error }) {
   const { fieldInfo, required } = field;
   const common = {
@@ -264,16 +463,17 @@ function FieldInput({ field, value, onChange, onBlur, picklists, values, disable
       );
     case "MultiPicklist":
       return (
-        <select
-          {...common}
-          multiple
+        <MultiSelectDropdown
+          id={common.id}
+          label={field.label}
+          options={picklistOptions(fieldInfo, picklists, values)}
           value={value}
-          onChange={(event) => onChange([...event.target.selectedOptions].map((option) => option.value))}
-        >
-          {picklistOptions(fieldInfo, picklists, values).map((option) => (
-            <option key={option.value} value={option.value}>{option.label}</option>
-          ))}
-        </select>
+          onChange={onChange}
+          onBlur={onBlur}
+          disabled={disabled}
+          invalid={Boolean(error)}
+          describedBy={common["aria-describedby"]}
+        />
       );
     case "TextArea":
       return <textarea {...common} rows={fieldInfo.length > 255 ? 4 : 2} maxLength={maxLength} value={value} onChange={(event) => onChange(event.target.value)} />;

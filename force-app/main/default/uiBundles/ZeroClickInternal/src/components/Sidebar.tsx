@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
 	Columns3,
+	LayoutDashboard,
 	LayoutGrid,
 	Settings,
 	StickyNote,
@@ -16,6 +17,7 @@ import UserAvatar from "./UserAvatar";
 type NavigationItem = { label: string; path: string; icon: LucideIcon };
 
 const navigationItems: NavigationItem[] = [
+	{ label: "Dashboard", path: "/dashboard", icon: LayoutDashboard },
 	{ label: "Leads", path: "/", icon: LayoutGrid },
 	{ label: "Kanban View", path: "/kanban", icon: Columns3 },
 	{ label: "Sticky Notes", path: "/sticky-notes", icon: StickyNote },
