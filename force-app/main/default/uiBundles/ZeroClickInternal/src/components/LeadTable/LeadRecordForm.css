@@ -136,3 +136,55 @@
     grid-template-columns: 1fr;
   }
 }
+
+
+/* ---------- Validation ---------- */
+
+/* Summary at the top of the form (client checks and Salesforce errors). */
+.lead-record-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin: 0 0 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--zc-danger-border, var(--zc-danger));
+  border-radius: 10px;
+  background: var(--zc-danger-soft);
+  color: var(--zc-danger);
+  font-size: 13px;
+  line-height: 1.45;
+  animation: lead-record-error-in 220ms var(--zc-ease, ease) both;
+}
+
+.lead-record-error svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+@keyframes lead-record-error-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+/* A field with a problem: red border and ring, message underneath. */
+.lead-record-dialog .lead-field-label.is-invalid input:not([type='checkbox']),
+.lead-record-dialog .lead-field-label.is-invalid select,
+.lead-record-dialog .lead-field-label.is-invalid textarea {
+  border-color: var(--zc-danger);
+  box-shadow: 0 0 0 3px var(--zc-danger-soft);
+}
+
+.lead-record-dialog .lead-field-label.is-invalid > span:first-child {
+  color: var(--zc-danger);
+}
+
+.lead-field-error {
+  display: block;
+  margin-top: 4px;
+  color: var(--zc-danger);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.35;
+}

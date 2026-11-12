@@ -75,7 +75,10 @@ export async function uiApiRequest<T>(
 	}
 
 	if (!response.ok) {
-		throw new Error(getErrorMessage(responseBody, `Salesforce request failed (${response.status}).`));
+		throw Object.assign(
+			new Error(getErrorMessage(responseBody, `Salesforce request failed (${response.status}).`)),
+			{ status: response.status, body: responseBody }
+		);
 	}
 
 	if (method === "GET" && responseBody === null) {

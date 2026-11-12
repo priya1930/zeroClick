@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import {
 	Columns3,
 	LayoutGrid,
-	LogOut,
 	Settings,
 	StickyNote,
 	Upload,
@@ -64,8 +63,7 @@ export default function Sidebar() {
 	const user = useCurrentUser();
 	const profileActive = location.pathname === "/profile";
 	const settingsActive = location.pathname === "/settings";
-	// Ends the Salesforce session (same as the logout in the old profile menu).
-	const logoutUrl = `${globalThis.SFDC_ENV?.orgUrl ?? ""}/secur/logout.jsp`;
+	// Log out now lives on the Profile page.
 
 	return (
 		<aside className="app-sidebar" aria-label="Main navigation">
@@ -92,7 +90,7 @@ export default function Sidebar() {
 					})}
 				</nav>
 
-				{/* Account: settings, logout and the signed-in user (previously the top-right profile menu). */}
+				{/* Account: settings and the signed-in user (previously the top-right profile menu). */}
 				<div className="sidebar-footer" role="group" aria-label="Account">
 					<Link
 						to="/settings"
@@ -103,9 +101,10 @@ export default function Sidebar() {
 					>
 						<Settings className="sidebar-link-icon" size={20} strokeWidth={1.9} aria-hidden="true" />
 					</Link>
+					{/* Log out moved to the Profile page.
 					<a href={logoutUrl} className="sidebar-link is-logout" aria-label="Log out" data-tooltip="Log out">
 						<LogOut className="sidebar-link-icon" size={20} strokeWidth={1.9} aria-hidden="true" />
-					</a>
+					</a> */}
 				</div>
 
 				<Link

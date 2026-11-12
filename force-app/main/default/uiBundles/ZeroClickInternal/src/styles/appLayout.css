@@ -1,6 +1,6 @@
-/* #root {
-	min-height: 100vh;
-} */
+#root {
+	min-height: 80vh;
+}
 
 .skip-link {
 	position: absolute;
@@ -33,8 +33,9 @@
 
 /* The .app-header-salesforce bar is switched off (commented out in appLayout.tsx), so it takes
    no height: the app fills the whole window. */
+
 :root {
-	--zc-header-height: 30px;
+	--zc-header-height: 40px;
 }
 
 .app-shell {

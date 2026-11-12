@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { BadgeCheck, Briefcase, Check, IdCard, Mail, MapPin, MessageSquare, Pencil, Users } from "lucide-react";
+import { BadgeCheck, Briefcase, Check, IdCard, LogOut, Mail, MapPin, MessageSquare, Pencil, Users } from "lucide-react";
 import { profileRequest, uiApiRequest } from "../api/salesforce";
 import { PROFILE_UPDATED_EVENT, profileOverride } from "../api/userDirectory";
 import { currentUserPhoto, loadCurrentUser } from "../api/userProfile";
@@ -227,8 +227,13 @@ export default function ProfilePage() {
 
 	return (
 		<main className="workspace-page agent-profile">
-			<header className="workspace-heading">
+			<header className="workspace-heading agent-profile-heading">
 				<h1>Profile</h1>
+				{/* Ends the Salesforce session (moved here from the sidebar). */}
+				<a className="agent-logout" href={`${globalThis.SFDC_ENV?.orgUrl ?? ""}/secur/logout.jsp`}>
+					<LogOut size={16} aria-hidden="true" />
+					Log out
+				</a>
 			</header>
 			<section className="workspace-card agent-header">
 				<div className="agent-header-body">

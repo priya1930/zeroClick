@@ -65,6 +65,31 @@ function buildLeadsQuery(columns) {
     }`;
 }
 
+// One Lead by Id, with the same fields as the table (used after a create or edit).
+function buildLeadByIdQuery(columns) {
+  const fields = [...new Set([
+    ...columns.map(({ key }) => key),
+    ...FILTER_FIELDS,
+  ])]
+    .map((key) => `${key} @optional { value }`)
+    .join("\n");
+  return `
+    query GetLead($id: ID) {
+      uiapi {
+        query {
+          Lead(first: 1, where: { and: [{ Id: { eq: $id } }, { IsConverted: { eq: false } }] }) {
+            edges {
+              node {
+                Id
+                ${fields}
+              }
+            }
+          }
+        }
+      }
+    }`;
+}
+
 // The GraphQL UI API stops paging after 4,000 records unless upperBound is set; this lets the
 // table read every Lead in the org. Converted leads are never shown, so Salesforce skips them.
 const LEAD_UPPER_BOUND = 1000000;
@@ -93,8 +118,10 @@ export function matchesFilters(lead, filters) {
   if (filters.categories.length && !filters.categories.includes(String(lead.Industry ?? ""))) {
     return false;
   }
-  if (filters.funding.length && !filters.funding.includes(String(lead.Funding_Stage__c ?? ""))) {
-    return false;
+  if (filters.funding.length) {
+    // Multi-select picklist: "Startups;Small Businesses" matches either value.
+    const stages = String(lead.Funding_Stage__c ?? "").split(";").map((value) => value.trim());
+    if (!filters.funding.some((stage) => stages.includes(stage))) return false;
   }
   if (filters.technologies.length) {
     const technologies = String(lead.Technology__c ?? "").split(";").map((value) => value.trim());
@@ -215,6 +242,17 @@ export default function LeadTable() {
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [panel, setPanel] = useState(null);
   const closePanel = useCallback(() => setPanel(null), []);
+  // Leads saved in this session (Id -> lead, or null once it no longer shows). Pages still
+  // streaming in may carry an older copy, so these win until the next full reload.
+  const savedLeadsRef = useRef(new Map());
+
+  function withSavedLeads(leadsById) {
+    savedLeadsRef.current.forEach((lead, id) => {
+      if (lead) leadsById.set(id, lead);
+      else leadsById.delete(id);
+    });
+    return [...leadsById.values()];
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -223,6 +261,7 @@ export default function LeadTable() {
       setLoading(true);
       setLoadingMore(false);
       setError("");
+      savedLeadsRef.current = new Map();
 
       try {
         const currentColumns = configuredColumns();
@@ -274,7 +313,7 @@ export default function LeadTable() {
           // refreshing the table every STREAM_UPDATE_MS and once more when the last page lands.
           const now = Date.now();
           if (firstPage || !hasNextPage || now - lastUpdate >= STREAM_UPDATE_MS) {
-            setLeads([...leadsById.values()]);
+            setLeads(withSavedLeads(leadsById));
             lastUpdate = now;
           }
           if (firstPage) {
@@ -390,18 +429,40 @@ export default function LeadTable() {
     setRefreshVersion((current) => current + 1);
   }
 
+  // A created or edited Lead: fetch only that record (fast) and put it in the table, instead of
+  // reloading every Lead. Falls back to a full reload if it cannot be read.
+  async function refreshLead(leadId) {
+    if (!leadId) {
+      refreshLeads();
+      return;
+    }
+    try {
+      const data = await executeGraphQL(buildLeadByIdQuery(columns), { id: leadId }, { cacheControl: "no-cache" });
+      const node = data?.uiapi?.query?.Lead?.edges?.[0]?.node;
+      const queryColumns = [...new Set([...columns.map(({ key }) => key), ...FILTER_FIELDS])].map((key) => ({ key }));
+      const lead = node ? mapLead(node, queryColumns) : null;
+      savedLeadsRef.current.set(leadId, lead);
+      setLeads((current) => {
+        const others = current.filter(({ Id }) => Id !== leadId);
+        return lead ? [lead, ...others] : others;
+      });
+    } catch {
+      refreshLeads();
+    }
+  }
+
   function clearSelection() {
     setSelectedIds([]);
   }
 
   return (
     <section className="lead-page">
-      {/* Aurora: soft colour clouds drifting behind the heading (decorative, theme colour). */}
+      {/* Aurora background behind the heading switched off for a cleaner top section.
       <div className="lead-page-aurora" aria-hidden="true">
         <span className="lead-aurora-blob is-one" />
         <span className="lead-aurora-blob is-two" />
         <span className="lead-aurora-blob is-three" />
-      </div>
+      </div> */}
 
       <div className="lead-heading">
         <div className="lead-heading-text">
@@ -415,6 +476,7 @@ export default function LeadTable() {
             selectedIds={selectedIds}
             onClearSelection={clearSelection}
             onRefresh={refreshLeads}
+            onLeadSaved={refreshLead}
           />
         </div>
       </div>

@@ -525,11 +525,14 @@ export default function LeadSidePanel({ panel, scoreKey, onClose }) {
       onClose();
     }
 
+    // Capture phase: runs before any handler on the page can stop the click from bubbling.
     document.addEventListener("keydown", handleKeyDown);
-    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("pointerdown", handlePointerDown, true);
+    window.addEventListener("blur", onClose);
     return () => {
       document.removeEventListener("keydown", handleKeyDown);
-      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("pointerdown", handlePointerDown, true);
+      window.removeEventListener("blur", onClose);
     };
   }, [isOpen, onClose]);
 

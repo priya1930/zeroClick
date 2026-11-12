@@ -266,8 +266,7 @@ function CompanyLocationFields({ company, onChange }) {
         id="lead-country-select"
         options={countryOptions}
         value={company.countryCode}
-        disabled={!inferredContinent}
-        placeholder={inferredContinent ? "All countries" : "Select a continent first"}
+        placeholder="All countries"
         onSelect={selectCountry}
       />
 

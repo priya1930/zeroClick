@@ -11,12 +11,19 @@ import {
   X,
 } from "lucide-react";
 import { leadActionRequest } from "../../api/salesforce";
-import LeadRecordForm from "./LeadRecordForm";
+import LeadRecordForm, { prefetchLeadForm } from "./LeadRecordForm";
 import { useAnimatedClose } from "../../hooks/useAnimatedClose";
 
 const EMPTY_ACCESS = { canCreate: false, canEdit: false, canDelete: false };
 // Grace period before the menu closes after the cursor leaves it.
 const MENU_LEAVE_DELAY_MS = 300;
+// Short hover intent before the menu opens, so passing over the button does not flash it open.
+const MENU_HOVER_OPEN_DELAY_MS = 120;
+
+// Hover-to-open only for a real mouse; touch screens keep tap-to-open.
+function canHover() {
+  return typeof window !== "undefined" && window.matchMedia?.("(hover: hover) and (pointer: fine)").matches;
+}
 
 function csvCell(value) {
   return `"${String(value ?? "").replace(/"/g, '""')}"`;
@@ -330,6 +337,7 @@ export default function LeadActions({
   selectedIds,
   onClearSelection,
   onRefresh,
+  onLeadSaved,
 }) {
   const [access, setAccess] = useState(EMPTY_ACCESS);
   const [accessError, setAccessError] = useState("");
@@ -343,6 +351,9 @@ export default function LeadActions({
   const [recordFormId, setRecordFormId] = useState(null);
   const menuRef = useRef(null);
   const menuLeaveTimer = useRef(null);
+  const menuHoverTimer = useRef(null);
+  // True while the menu is open only because the pointer is over it (a click then keeps it open).
+  const menuOpenedByHover = useRef(false);
   // Blocks a second delete/export while one is already running.
   const busyRef = useRef(false);
   const [menuClosing, requestMenuClose] = useAnimatedClose(() => setMenuOpen(false));
@@ -375,11 +386,13 @@ export default function LeadActions({
   // dismissing it (outside click, Escape, mouse leave) plays the exit animation.
   function closeMenu() {
     window.clearTimeout(menuLeaveTimer.current);
+    window.clearTimeout(menuHoverTimer.current);
     setMenuOpen(false);
   }
 
   function dismissMenu() {
     window.clearTimeout(menuLeaveTimer.current);
+    window.clearTimeout(menuHoverTimer.current);
     if (menuOpen) requestMenuClose();
   }
 
@@ -402,7 +415,14 @@ export default function LeadActions({
     };
   }, [menuOpen]);
 
-  useEffect(() => () => window.clearTimeout(menuLeaveTimer.current), []);
+  useEffect(() => {
+    if (menuOpen && access.canCreate) prefetchLeadForm();
+  }, [menuOpen, access.canCreate]);
+
+  useEffect(() => () => {
+    window.clearTimeout(menuLeaveTimer.current);
+    window.clearTimeout(menuHoverTimer.current);
+  }, []);
 
   function closeDialog() {
     if (!busy) requestDialogClose();
@@ -436,9 +456,10 @@ export default function LeadActions({
     setRecordFormId(selectedIds[0]);
   }
 
-  function handleRecordSaved() {
+  function handleRecordSaved(leadId) {
     onClearSelection();
-    onRefresh();
+    if (onLeadSaved) void onLeadSaved(leadId);
+    else onRefresh();
   }
 
 
@@ -529,8 +550,17 @@ export default function LeadActions({
       <div
         className="lead-actions"
         ref={menuRef}
-        onMouseEnter={() => window.clearTimeout(menuLeaveTimer.current)}
+        onMouseEnter={() => {
+          window.clearTimeout(menuLeaveTimer.current);
+          if (menuOpen || !canHover()) return;
+          window.clearTimeout(menuHoverTimer.current);
+          menuHoverTimer.current = window.setTimeout(() => {
+            menuOpenedByHover.current = true;
+            setMenuOpen(true);
+          }, MENU_HOVER_OPEN_DELAY_MS);
+        }}
         onMouseLeave={() => {
+          window.clearTimeout(menuHoverTimer.current);
           if (!menuOpen) return;
           window.clearTimeout(menuLeaveTimer.current);
           menuLeaveTimer.current = window.setTimeout(dismissMenu, MENU_LEAVE_DELAY_MS);
@@ -544,7 +574,17 @@ export default function LeadActions({
           className={`lead-actions-trigger${menuOpen && !menuClosing ? " is-open" : ""}`}
           aria-haspopup="menu"
           aria-expanded={menuOpen && !menuClosing}
-          onClick={() => (menuOpen ? dismissMenu() : setMenuOpen(true))}
+          onClick={() => {
+            window.clearTimeout(menuHoverTimer.current);
+            // A menu the pointer just opened stays open on click instead of toggling shut.
+            if (menuOpen && menuOpenedByHover.current && !menuClosing) {
+              menuOpenedByHover.current = false;
+              return;
+            }
+            menuOpenedByHover.current = false;
+            if (menuOpen) dismissMenu();
+            else setMenuOpen(true);
+          }}
         >
           Actions
           <ChevronDown className="lead-actions-chevron" size={15} aria-hidden="true" />

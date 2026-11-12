@@ -1,28 +1,184 @@
 import { useEffect, useRef, useState } from "react";
-import { LoaderCircle, X } from "lucide-react";
+import { AlertCircle, LoaderCircle, X } from "lucide-react";
 import { uiApiRequest } from "../../api/salesforce";
 import { useAnimatedClose } from "../../hooks/useAnimatedClose";
 import "./LeadRecordForm.css";
 
 const MASTER_RECORD_TYPE_ID = "012000000000000AAA";
+
+// The org's Lead page layouts have no financial section, so the form adds one with these fields
+// (labels, types and picklist values still come from Salesforce). Fields missing from the org or
+// not editable by the user are skipped; any already on the layout move here instead of repeating.
+const FINANCIAL_SECTION_HEADING = "Financial Details";
+const FINANCIAL_FIELDS = ["AnnualRevenue", "Funding_Stage__c", "Funding_Amount__c", "Funding_Date__c", "Funding__c"];
 const NUMBER_TYPES = new Set(["Int", "Long", "Double", "Currency", "Percent"]);
+
+// The Create form's layout and picklists rarely change, so they are kept for a few minutes:
+// opening the form again (or after the Actions menu prefetched it) needs no Salesforce call.
+const CREATE_FORM_CACHE_MS = 5 * 60 * 1000;
+let createFormCache = null;
+const picklistCache = new Map();
+
+function loadPicklists(recordTypeId) {
+  let request = picklistCache.get(recordTypeId);
+  if (!request) {
+    request = uiApiRequest(
+      `ui-api/object-info/Lead/picklist-values/${encodeURIComponent(recordTypeId)}`,
+      "GET"
+    ).then((data) => data.picklistFieldValues ?? {});
+    picklistCache.set(recordTypeId, request);
+    request.catch(() => picklistCache.delete(recordTypeId));
+  }
+  return request;
+}
+
+async function loadCreateForm() {
+  const data = await uiApiRequest("ui-api/record-defaults/create/Lead", "GET");
+  const objectInfo = data.objectInfos?.Lead;
+  const recordTypeId = data.record?.recordTypeId ?? objectInfo?.defaultRecordTypeId ?? MASTER_RECORD_TYPE_ID;
+  const picklists = await loadPicklists(recordTypeId);
+  return { layout: data.layout, objectInfo, record: data.record, picklists };
+}
+
+/** Starts loading the Create Lead form in the background (safe to call often). */
+export function prefetchLeadForm() {
+  if (!createFormCache || Date.now() - createFormCache.at > CREATE_FORM_CACHE_MS) {
+    const request = loadCreateForm();
+    createFormCache = { request, at: Date.now() };
+    request.catch(() => {
+      if (createFormCache?.request === request) createFormCache = null;
+    });
+  }
+  return createFormCache.request;
+}
 
 // Same layout the standard New/Edit Lead page uses, so the form follows the org's page layout.
 async function loadLeadLayout(recordId) {
-  if (recordId) {
-    const data = await uiApiRequest(
-      `ui-api/record-ui/${encodeURIComponent(recordId)}?modes=Edit&layoutTypes=Full`,
+  if (!recordId) return prefetchLeadForm();
+  const [data, financial] = await Promise.all([
+    uiApiRequest(`ui-api/record-ui/${encodeURIComponent(recordId)}?modes=Edit&layoutTypes=Full`, "GET"),
+    uiApiRequest(
+      `ui-api/records/${encodeURIComponent(recordId)}?optionalFields=${FINANCIAL_FIELDS.map((field) => `Lead.${field}`).join(",")}`,
       "GET"
-    );
-    const record = data.records?.[recordId];
-    const layouts = data.layouts?.Lead ?? {};
-    const layout =
-      layouts[record?.recordTypeId ?? MASTER_RECORD_TYPE_ID]?.Full?.Edit ??
-      Object.values(layouts)[0]?.Full?.Edit;
-    return { layout, objectInfo: data.objectInfos?.Lead, record };
+    ).catch(() => null),
+  ]);
+  const layoutRecord = data.records?.[recordId];
+  const record = layoutRecord && {
+    ...layoutRecord,
+    fields: { ...(financial?.fields ?? {}), ...layoutRecord.fields },
+  };
+  const layouts = data.layouts?.Lead ?? {};
+  const layout =
+    layouts[record?.recordTypeId ?? MASTER_RECORD_TYPE_ID]?.Full?.Edit ??
+    Object.values(layouts)[0]?.Full?.Edit;
+  const objectInfo = data.objectInfos?.Lead;
+  const picklists = await loadPicklists(record?.recordTypeId ?? objectInfo?.defaultRecordTypeId ?? MASTER_RECORD_TYPE_ID);
+  return { layout, objectInfo, record, picklists };
+}
+
+// ---------- Validation ----------
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const PHONE_PATTERN = /^\+?[\d\s().\-/]+((ext\.?|x)\s*\d+)?$/i;
+const URL_PATTERN = /^(https?:\/\/)?[^\s/.]+(\.[^\s/.]+)+(\/\S*)?$/i;
+
+function isEmptyValue(fieldInfo, value) {
+  if (fieldInfo.dataType === "Boolean") return false;
+  if (fieldInfo.dataType === "MultiPicklist") return !value?.length;
+  return String(value ?? "").trim() === "";
+}
+
+/** The problem with one field's value, or "" when it is fine. */
+function validateField(field, value) {
+  const { fieldInfo, required, label } = field;
+  if (isEmptyValue(fieldInfo, value)) return required ? `${label} is required.` : "";
+  if (fieldInfo.dataType === "Boolean" || fieldInfo.dataType === "MultiPicklist") return "";
+
+  const text = String(value).trim();
+  if (fieldInfo.length && text.length > fieldInfo.length) {
+    return `${label} can be at most ${fieldInfo.length} characters (now ${text.length}).`;
   }
-  const data = await uiApiRequest("ui-api/record-defaults/create/Lead", "GET");
-  return { layout: data.layout, objectInfo: data.objectInfos?.Lead, record: data.record };
+  switch (fieldInfo.dataType) {
+    case "Email":
+      return EMAIL_PATTERN.test(text) ? "" : "Enter a valid email address, like name@company.com.";
+    case "Phone": {
+      const digits = text.replace(/\D/g, "").length;
+      return PHONE_PATTERN.test(text) && digits >= 6 && digits <= 20
+        ? ""
+        : "Enter a valid phone number (digits, spaces, + ( ) - only).";
+    }
+    case "Url":
+      return URL_PATTERN.test(text) ? "" : "Enter a valid web address, like www.company.com.";
+    case "Date":
+    case "DateTime":
+      return Number.isNaN(new Date(text).getTime()) ? `Enter a valid date for ${label}.` : "";
+    default:
+      break;
+  }
+  if (NUMBER_TYPES.has(fieldInfo.dataType)) {
+    const number = Number(text);
+    if (!Number.isFinite(number)) return `${label} must be a number.`;
+    if ((fieldInfo.dataType === "Int" || fieldInfo.dataType === "Long") && !Number.isInteger(number)) {
+      return `${label} must be a whole number.`;
+    }
+    const integerDigits = (fieldInfo.precision ?? 0) - (fieldInfo.scale ?? 0);
+    if (integerDigits > 0 && Math.trunc(Math.abs(number)).toString().length > integerDigits) {
+      return `${label} is too large (up to ${integerDigits} digits before the decimal point).`;
+    }
+  }
+  return "";
+}
+
+// Salesforce error codes in plain words; anything else shows Salesforce's own message.
+function friendlyError(code, message) {
+  switch (code) {
+    case "DUPLICATES_DETECTED":
+      return `This Lead looks like a duplicate of an existing record. ${message ?? ""}`.trim();
+    case "INSUFFICIENT_ACCESS":
+    case "INSUFFICIENT_ACCESS_OR_READONLY":
+    case "INSUFFICIENT_ACCESS_ON_CROSS_REFERENCE_ENTITY":
+      return "You don't have permission to save this Lead. Ask your Salesforce admin for access.";
+    case "INVALID_SESSION_ID":
+      return "Your Salesforce session has expired. Refresh the page and sign in again.";
+    default:
+      return message ?? "";
+  }
+}
+
+/** Splits a failed save into messages for individual fields and messages for the whole form. */
+function readSaveError(cause, knownFields) {
+  const fieldErrors = {};
+  const messages = [];
+  if (!cause?.status) {
+    // fetch() itself failed: offline, VPN, or Salesforce unreachable.
+    messages.push(cause instanceof TypeError
+      ? "Can't reach Salesforce. Check your connection and try again."
+      : cause instanceof Error ? cause.message : "Unable to save the Lead. Please try again.");
+    return { fieldErrors, messages };
+  }
+  if (cause.status === 401) {
+    messages.push("Your Salesforce session has expired. Refresh the page and sign in again.");
+    return { fieldErrors, messages };
+  }
+  const items = Array.isArray(cause.body) ? cause.body : cause.body ? [cause.body] : [];
+  items.forEach((item) => {
+    const output = item?.output;
+    Object.entries(output?.fieldErrors ?? {}).forEach(([apiName, errors]) => {
+      const text = errors.map((error) => friendlyError(error.errorCode, error.message)).filter(Boolean).join(" ");
+      if (!text) return;
+      if (knownFields.has(apiName)) fieldErrors[apiName] = text;
+      else messages.push(text);
+    });
+    (output?.errors ?? []).forEach((error) => messages.push(friendlyError(error.errorCode, error.message)));
+    if (!output || (!output.errors?.length && !Object.keys(output.fieldErrors ?? {}).length)) {
+      messages.push(friendlyError(item?.errorCode, item?.message));
+    }
+  });
+  const unique = [...new Set(messages.filter(Boolean))];
+  if (!unique.length && !Object.keys(fieldErrors).length) {
+    unique.push(cause.message || "Unable to save the Lead. Please try again.");
+  }
+  return { fieldErrors, messages: unique };
 }
 
 function pad(number) {
@@ -53,9 +209,11 @@ function toApiValue(fieldInfo, value) {
       return value.length ? value.join(";") : null;
     case "DateTime":
       return value ? new Date(value).toISOString() : null;
-    default:
-      if (value === "") return null;
-      return NUMBER_TYPES.has(fieldInfo.dataType) ? Number(value) : value;
+    default: {
+      const text = typeof value === "string" ? value.trim() : value;
+      if (text === "") return null;
+      return NUMBER_TYPES.has(fieldInfo.dataType) ? Number(text) : text;
+    }
   }
 }
 
@@ -79,9 +237,17 @@ function picklistOptions(fieldInfo, picklists, values) {
   return picklist.values.filter((option) => option.validFor?.includes(index));
 }
 
-function FieldInput({ field, value, onChange, picklists, values, disabled }) {
+function FieldInput({ field, value, onChange, onBlur, picklists, values, disabled, error }) {
   const { fieldInfo, required } = field;
-  const common = { id: `lead-field-${fieldInfo.apiName}`, name: fieldInfo.apiName, required, disabled };
+  const common = {
+    id: `lead-field-${fieldInfo.apiName}`,
+    name: fieldInfo.apiName,
+    required,
+    disabled,
+    onBlur,
+    "aria-invalid": error ? true : undefined,
+    "aria-describedby": error ? `lead-field-${fieldInfo.apiName}-error` : undefined,
+  };
   const maxLength = fieldInfo.length || undefined;
 
   switch (fieldInfo.dataType) {
@@ -156,20 +322,19 @@ export default function LeadRecordForm({ recordId, onClose, onSaved, notify }) {
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [requestClose]);
   const [error, setError] = useState("");
+  // Messages under individual fields, by API name.
+  const [fieldErrors, setFieldErrors] = useState({});
+  // After the first Save attempt, fields are re-checked as the user types.
+  const [submitted, setSubmitted] = useState(false);
+  const errorRef = useRef(null);
 
   useEffect(() => {
     let active = true;
 
     async function load() {
       try {
-        const { layout, objectInfo, record: loadedRecord } = await loadLeadLayout(recordId);
+        const { layout, objectInfo, record: loadedRecord, picklists: picklistValues } = await loadLeadLayout(recordId);
         if (!layout || !objectInfo) throw new Error("Salesforce returned no Lead page layout.");
-
-        const recordTypeId = loadedRecord?.recordTypeId ?? objectInfo.defaultRecordTypeId ?? MASTER_RECORD_TYPE_ID;
-        const picklistData = await uiApiRequest(
-          `ui-api/object-info/Lead/picklist-values/${encodeURIComponent(recordTypeId)}`,
-          "GET"
-        );
 
         const nextValues = {};
         const nextSections = layout.sections.filter((section) =>
@@ -195,6 +360,7 @@ export default function LeadRecordForm({ recordId, onClose, onSaved, notify }) {
                 return {
                   fieldInfo,
                   editable,
+                  label: (item.layoutComponents.length > 1 ? fieldInfo.label : item.label || fieldInfo.label) || fieldInfo.apiName,
                   required: editable && (fieldInfo.required || (item.required && item.layoutComponents.length === 1)),
                 };
               });
@@ -202,10 +368,45 @@ export default function LeadRecordForm({ recordId, onClose, onSaved, notify }) {
           })),
         }));
 
+        // Financial Details: take these fields out of wherever the layout put them...
+        const financialSet = new Set(FINANCIAL_FIELDS);
+        const layoutFinancial = new Map();
+        nextSections.forEach((section) => {
+          section.items = section.items.filter((item) => {
+            const financialFields = item.fields.filter(({ fieldInfo }) => financialSet.has(fieldInfo.apiName));
+            if (!financialFields.length) return true;
+            financialFields.forEach((field) => layoutFinancial.set(field.fieldInfo.apiName, field));
+            item.fields = item.fields.filter(({ fieldInfo }) => !financialSet.has(fieldInfo.apiName));
+            return item.fields.length > 0;
+          });
+        });
+        // ...and list them together, adding the ones the layout leaves out.
+        const financialItems = FINANCIAL_FIELDS.map((apiName) => {
+          const existing = layoutFinancial.get(apiName);
+          if (existing) return { label: existing.label, fields: [existing] };
+          const fieldInfo = objectInfo.fields[apiName];
+          if (!fieldInfo || !(isEdit ? fieldInfo.updateable : fieldInfo.createable)) return null;
+          nextValues[apiName] = toInputValue(fieldInfo, loadedRecord?.fields?.[apiName]?.value);
+          return {
+            label: fieldInfo.label,
+            fields: [{ fieldInfo, editable: true, label: fieldInfo.label, required: Boolean(fieldInfo.required) }],
+          };
+        }).filter(Boolean);
+
+        const builtSections = nextSections.filter((section) => section.items.length > 0);
+        if (financialItems.length) {
+          const financialSection = { id: "zc-financial-details", heading: FINANCIAL_SECTION_HEADING, columns: 2, items: financialItems };
+          // Right after "Additional Information", else before "Description Information", else last.
+          const additional = builtSections.findIndex(({ heading }) => /additional/i.test(heading));
+          const description = builtSections.findIndex(({ heading }) => /description/i.test(heading));
+          const at = additional >= 0 ? additional + 1 : description >= 0 ? description : builtSections.length;
+          builtSections.splice(at, 0, financialSection);
+        }
+
         if (!active) return;
-        setSections(nextSections);
+        setSections(builtSections);
         setRecord(loadedRecord ?? null);
-        setPicklists(picklistData.picklistFieldValues ?? {});
+        setPicklists(picklistValues ?? {});
         setValues(nextValues);
         setInitialValues(nextValues);
       } catch (cause) {
@@ -228,16 +429,69 @@ export default function LeadRecordForm({ recordId, onClose, onSaved, notify }) {
     ({ fieldInfo }) => JSON.stringify(values[fieldInfo.apiName]) !== JSON.stringify(initialValues[fieldInfo.apiName])
   );
 
+  const fieldsByApiName = new Map(editableFields.map((field) => [field.fieldInfo.apiName, field]));
+
+  function setFieldError(apiName, message) {
+    setFieldErrors((current) => {
+      if ((current[apiName] ?? "") === message) return current;
+      const next = { ...current };
+      if (message) next[apiName] = message;
+      else delete next[apiName];
+      return next;
+    });
+  }
+
   function setValue(apiName, value) {
     setValues((previous) => ({ ...previous, [apiName]: value }));
+    // Fix-as-you-type: once a field shows an error (or after a Save attempt), re-check it live.
+    const field = fieldsByApiName.get(apiName);
+    if (field && (submitted || fieldErrors[apiName])) setFieldError(apiName, validateField(field, value));
+  }
+
+  // Leaving a field checks its format (empty required fields are reported on Save).
+  function handleBlur(field) {
+    const value = values[field.fieldInfo.apiName];
+    if (!submitted && isEmptyValue(field.fieldInfo, value)) return;
+    setFieldError(field.fieldInfo.apiName, validateField(field, value));
+  }
+
+  function focusField(apiName) {
+    window.requestAnimationFrame(() => {
+      const input = document.getElementById(`lead-field-${apiName}`);
+      input?.scrollIntoView({ block: "center", behavior: "smooth" });
+      input?.focus({ preventScroll: true });
+    });
+  }
+
+  function showFormError(message) {
+    setError(message);
+    window.requestAnimationFrame(() => errorRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
   }
 
   async function handleSubmit(event) {
     event.preventDefault();
     if (savingRef.current) return;
+    setSubmitted(true);
+    setError("");
+
+    // Check every field before calling Salesforce.
+    const problems = {};
+    for (const field of editableFields) {
+      const message = validateField(field, values[field.fieldInfo.apiName]);
+      if (message) problems[field.fieldInfo.apiName] = message;
+    }
+    setFieldErrors(problems);
+    const invalid = Object.keys(problems);
+    if (invalid.length) {
+      showFormError(invalid.length === 1
+        ? "Please fix the highlighted field."
+        : `Please fix the ${invalid.length} highlighted fields.`);
+      focusField(invalid[0]);
+      return;
+    }
+
     savingRef.current = true;
     setSaving(true);
-    setError("");
 
     // Edit sends only what changed; Create sends every filled-in field.
     const fields = {};
@@ -247,16 +501,22 @@ export default function LeadRecordForm({ recordId, onClose, onSaved, notify }) {
     }
 
     try {
+      let savedId = recordId;
       if (isEdit) {
         await uiApiRequest(`ui-api/records/${encodeURIComponent(recordId)}`, "PATCH", { fields });
       } else {
-        await uiApiRequest("ui-api/records", "POST", { apiName: "Lead", fields });
+        const created = await uiApiRequest("ui-api/records", "POST", { apiName: "Lead", fields });
+        savedId = created?.id;
       }
       notify(isEdit ? "Lead updated successfully." : "Lead created successfully.", "success");
-      onSaved?.();
+      onSaved?.(savedId);
       requestClose();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Unable to save the Lead. Please try again.");
+      const { fieldErrors: serverFieldErrors, messages } = readSaveError(cause, fieldsByApiName);
+      setFieldErrors(serverFieldErrors);
+      const firstField = Object.keys(serverFieldErrors)[0];
+      showFormError(messages.join(" ") || "Please fix the highlighted fields.");
+      if (firstField) focusField(firstField);
     } finally {
       savingRef.current = false;
       setSaving(false);
@@ -287,8 +547,15 @@ export default function LeadRecordForm({ recordId, onClose, onSaved, notify }) {
           </button>
         </header>
 
-        <form onSubmit={handleSubmit} aria-busy={saving}>
+        <form onSubmit={handleSubmit} aria-busy={saving} noValidate>
           <div className="lead-action-dialog-body">
+            {error && (
+              <div className="lead-record-error" role="alert" ref={errorRef}>
+                <AlertCircle size={16} aria-hidden="true" />
+                <span>{error}</span>
+              </div>
+            )}
+
             {loading && (
               <p role="status" className="lead-record-loading">
                 <LoaderCircle size={16} className="lead-action-spinner" aria-hidden="true" />
@@ -324,10 +591,11 @@ export default function LeadRecordForm({ recordId, onClose, onSaved, notify }) {
                           </div>
                         );
                       }
+                      const fieldError = fieldErrors[fieldInfo.apiName];
                       return (
                         <label
                           key={fieldInfo.apiName}
-                          className={`lead-field-label${fieldInfo.dataType === "Boolean" ? " is-checkbox" : ""}`}
+                          className={`lead-field-label${fieldInfo.dataType === "Boolean" ? " is-checkbox" : ""}${fieldError ? " is-invalid" : ""}`}
                           htmlFor={`lead-field-${fieldInfo.apiName}`}
                         >
                           <span>
@@ -338,10 +606,17 @@ export default function LeadRecordForm({ recordId, onClose, onSaved, notify }) {
                             field={field}
                             value={values[fieldInfo.apiName]}
                             onChange={(value) => setValue(fieldInfo.apiName, value)}
+                            onBlur={() => handleBlur(field)}
                             picklists={picklists}
                             values={values}
                             disabled={saving}
+                            error={fieldError}
                           />
+                          {fieldError && (
+                            <span id={`lead-field-${fieldInfo.apiName}-error`} className="lead-field-error">
+                              {fieldError}
+                            </span>
+                          )}
                         </label>
                       );
                     });
@@ -358,11 +633,6 @@ export default function LeadRecordForm({ recordId, onClose, onSaved, notify }) {
               </section>
             ))}
 
-            {error && (
-              <p className="lead-action-error" role="alert">
-                {error}
-              </p>
-            )}
           </div>
 
           <footer className="lead-action-dialog-footer">

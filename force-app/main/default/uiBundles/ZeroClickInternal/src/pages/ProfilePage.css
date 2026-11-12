@@ -432,3 +432,37 @@ a.agent-info-value {
 	height: 10px;
 	background: var(--zc-text-subtle);
 }
+
+
+/* Log out (moved here from the sidebar): top right of the Profile heading. */
+.agent-profile-heading {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+}
+
+.agent-logout {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	padding: 8px 14px;
+	border: 1px solid var(--zc-danger-border, var(--zc-border-strong));
+	border-radius: 10px;
+	background: var(--zc-surface);
+	color: var(--zc-danger);
+	font-size: 13px;
+	font-weight: 600;
+	text-decoration: none;
+	transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.agent-logout:hover {
+	border-color: var(--zc-danger);
+	background: var(--zc-danger-soft);
+}
+
+.agent-logout:focus-visible {
+	outline: none;
+	box-shadow: 0 0 0 3px var(--zc-accent-ring);
+}
