@@ -1,0 +1,94 @@
+/* anime.js loader (components/Loader.tsx): theme-coloured circles moving in a staggered wave. */
+
+.zc-loader {
+	--loader-circle: 12px;
+	--loader-gap: 8px;
+	--loader-travel: 14px;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 14px;
+	padding: 24px 16px;
+	color: var(--zc-text-muted);
+}
+
+.zc-loader.is-sm {
+	--loader-circle: 7px;
+	--loader-gap: 5px;
+	--loader-travel: 8px;
+	gap: 8px;
+	padding: 8px;
+}
+
+.zc-loader.is-lg {
+	--loader-circle: 16px;
+	--loader-gap: 11px;
+	--loader-travel: 22px;
+	gap: 18px;
+	padding: 40px 16px;
+}
+
+/* Leaves room for the circles' travel so the animation never overlaps nearby content. */
+.zc-loader-track {
+	display: flex;
+	align-items: center;
+	gap: var(--loader-gap);
+	padding: var(--loader-travel) 0;
+}
+
+.zc-loader-circle {
+	width: var(--loader-circle);
+	height: var(--loader-circle);
+	flex: none;
+	border-radius: 50%;
+	background: var(--zc-accent);
+	box-shadow: 0 4px 10px -4px color-mix(in srgb, var(--zc-accent) 60%, transparent);
+}
+
+/* A gentle fade across the row, light to full theme colour. */
+.zc-loader-circle:nth-child(1) { opacity: 0.45; }
+.zc-loader-circle:nth-child(2) { opacity: 0.6; }
+.zc-loader-circle:nth-child(3) { opacity: 0.75; }
+.zc-loader-circle:nth-child(4) { opacity: 0.9; }
+
+/* Portrait: the circles stack and move sideways (see the anime.js media query in Loader.tsx). */
+@media (orientation: portrait) {
+	.zc-loader-track {
+		flex-direction: column;
+		padding: 0 var(--loader-travel);
+	}
+}
+
+.zc-loader-label {
+	font-size: 12.5px;
+	font-weight: 500;
+}
+
+.zc-loader-label.is-hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	white-space: nowrap;
+}
+
+/* ---------- Centring ----------
+   The loader takes the full width of its area and centres the circles inside it. Page-level
+   loaders (size "lg") also fill the visible height below the page heading, so they sit in the
+   middle of the screen on every tab; loaders inside a card get a comfortable fixed height. */
+.zc-loader {
+	width: 100%;
+	box-sizing: border-box;
+	min-height: 240px;
+}
+
+.zc-loader.is-lg {
+	min-height: max(300px, calc(100vh - var(--zc-header-height, 0px) - 220px));
+}
+
+.zc-loader.is-sm {
+	width: auto;
+	min-height: 0;
+}

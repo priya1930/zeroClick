@@ -292,3 +292,138 @@ body {
 	text-transform: uppercase;
 	outline: none;
 }
+
+/* ---------- Dark glass mode (default; Settings → Appearance switches to light) ----------
+   Deep navy page with soft violet/blue glows, frosted dark panels, light text. Only the tokens
+   change here; component fixes for hardcoded colours live in styles/dark.css. */
+:root.dark {
+	--zc-accent-hover: color-mix(in srgb, var(--zc-accent) 82%, #ffffff);
+	/* Links and labels in the accent colour must stay readable on dark panels. */
+	--zc-accent-strong: color-mix(in srgb, var(--zc-accent) 62%, #ffffff);
+	--zc-accent-soft: color-mix(in srgb, var(--zc-accent) 22%, transparent);
+	--zc-accent-softer: color-mix(in srgb, var(--zc-accent) 12%, transparent);
+	--zc-accent-border: color-mix(in srgb, var(--zc-accent) 55%, transparent);
+	--zc-accent-ring: color-mix(in srgb, var(--zc-accent) 38%, transparent);
+
+	--zc-bg: #0a0d1c;
+	--zc-surface: #151a30;
+	--zc-surface-muted: #11152a;
+	--zc-surface-hover: #1b2140;
+	--zc-border: rgb(255 255 255 / 8%);
+	--zc-border-strong: rgb(255 255 255 / 15%);
+	--zc-text: #e8eaf7;
+	--zc-text-muted: #a3a9c4;
+	--zc-text-subtle: #6f7696;
+
+	--zc-danger: #f87171;
+	--zc-danger-soft: rgb(248 113 113 / 14%);
+	--zc-danger-border: rgb(248 113 113 / 40%);
+	--zc-success: #4ade80;
+	--zc-success-soft: rgb(74 222 128 / 13%);
+	--zc-success-border: rgb(74 222 128 / 38%);
+	--zc-warning: #fbbf24;
+	--zc-warning-soft: rgb(251 191 36 / 14%);
+	--zc-warning-border: rgb(251 191 36 / 38%);
+	--zc-info: #7aa7ff;
+	--zc-info-soft: rgb(122 167 255 / 14%);
+	--zc-info-border: rgb(122 167 255 / 38%);
+
+	--zc-shadow-sm: 0 1px 2px rgb(0 0 0 / 30%);
+	--zc-shadow: 0 2px 8px rgb(0 0 0 / 35%), 0 1px 2px rgb(0 0 0 / 25%);
+	--zc-shadow-lg: 0 18px 44px rgb(0 0 0 / 50%), 0 4px 12px rgb(0 0 0 / 30%);
+
+	/* shadcn / Radix components follow the same palette. */
+	--background: var(--zc-bg);
+	--foreground: var(--zc-text);
+	--card: var(--zc-surface);
+	--card-foreground: var(--zc-text);
+	--popover: var(--zc-surface);
+	--popover-foreground: var(--zc-text);
+	--primary: var(--zc-accent);
+	--primary-foreground: var(--zc-accent-contrast);
+	--secondary: var(--zc-surface-hover);
+	--secondary-foreground: var(--zc-text);
+	--muted: var(--zc-surface-muted);
+	--muted-foreground: var(--zc-text-muted);
+	--accent: var(--zc-surface-hover);
+	--accent-foreground: var(--zc-text);
+	--border: var(--zc-border);
+	--input: var(--zc-border-strong);
+	--ring: var(--zc-accent-border);
+}
+
+/* The page behind the panels: dark navy with the soft glows from the reference. */
+:root.dark body {
+	background-color: var(--zc-bg);
+	background-image:
+		radial-gradient(60rem 40rem at -10% 110%, rgb(124 92 255 / 22%), transparent 60%),
+		radial-gradient(50rem 32rem at 110% -10%, rgb(79 140 255 / 16%), transparent 60%),
+		radial-gradient(40rem 30rem at 60% 120%, rgb(168 85 247 / 12%), transparent 60%);
+	background-attachment: fixed;
+	color: var(--zc-text);
+}
+
+:root.dark ::selection {
+	background: color-mix(in srgb, var(--zc-accent) 45%, transparent);
+	color: #ffffff;
+}
+
+:root.dark * {
+	scrollbar-color: rgb(255 255 255 / 16%) transparent;
+}
+
+/* ---------- Dark / Light switch (Settings → Appearance) ---------- */
+
+.theme-mode-switch {
+	display: inline-flex;
+	gap: 4px;
+	margin-bottom: 14px;
+	padding: 4px;
+	border: 1px solid var(--zc-border);
+	border-radius: 999px;
+	background: var(--zc-surface-muted);
+}
+
+.theme-mode-option {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 6px 14px;
+	border: 0;
+	border-radius: 999px;
+	background: transparent;
+	color: var(--zc-text-muted);
+	font: inherit;
+	font-size: 12.5px;
+	font-weight: 600;
+	cursor: pointer;
+	transition: background-color 160ms ease, color 160ms ease, box-shadow 160ms ease;
+}
+
+.theme-mode-option:hover {
+	color: var(--zc-text);
+}
+
+.theme-mode-option.is-selected {
+	background: var(--zc-accent);
+	color: var(--zc-accent-contrast);
+	box-shadow: 0 6px 14px -6px color-mix(in srgb, var(--zc-accent) 70%, transparent);
+}
+
+.theme-mode-option:focus-visible {
+	outline: none;
+	box-shadow: 0 0 0 3px var(--zc-accent-ring);
+}
+
+/* Grid lines and alternate-row tint (Leads table and page backdrop). */
+:root {
+	--zc-grid: rgb(15 23 42 / 6.5%);
+	--zc-grid-strong: rgb(15 23 42 / 10%);
+	--zc-row-alt: rgb(15 23 42 / 2.2%);
+}
+
+:root.dark {
+	--zc-grid: rgb(255 255 255 / 5.5%);
+	--zc-grid-strong: rgb(255 255 255 / 9%);
+	--zc-row-alt: rgb(255 255 255 / 2.2%);
+}

@@ -136,3 +136,294 @@
     grid-template-columns: 1fr;
   }
 }
+
+
+/* ---------- Validation ---------- */
+
+/* Summary at the top of the form (client checks and Salesforce errors). */
+.lead-record-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin: 0 0 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--zc-danger-border, var(--zc-danger));
+  border-radius: 10px;
+  background: var(--zc-danger-soft);
+  color: var(--zc-danger);
+  font-size: 13px;
+  line-height: 1.45;
+  animation: lead-record-error-in 220ms var(--zc-ease, ease) both;
+}
+
+.lead-record-error svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+@keyframes lead-record-error-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+/* A field with a problem: red border and ring, message underneath. */
+.lead-record-dialog .lead-field-label.is-invalid input:not([type='checkbox']),
+.lead-record-dialog .lead-field-label.is-invalid select,
+.lead-record-dialog .lead-field-label.is-invalid textarea {
+  border-color: var(--zc-danger);
+  box-shadow: 0 0 0 3px var(--zc-danger-soft);
+}
+
+.lead-record-dialog .lead-field-label.is-invalid > span:first-child {
+  color: var(--zc-danger);
+}
+
+.lead-field-error {
+  display: block;
+  margin-top: 4px;
+  color: var(--zc-danger);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+
+/* ==================== Multi-select picklist dropdown (e.g. Funding Stage) ==================== */
+
+.lead-multiselect {
+  position: relative;
+}
+
+.lead-multiselect-trigger {
+  display: flex;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 36px;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 9px 4px 6px;
+  border: 1px solid var(--zc-border-strong);
+  border-radius: 5px;
+  background: var(--zc-surface);
+  color: var(--zc-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.lead-multiselect-trigger:hover:not(:disabled) {
+  border-color: var(--zc-accent-border);
+}
+
+.lead-multiselect-trigger:focus-visible,
+.lead-multiselect.is-open .lead-multiselect-trigger {
+  border-color: var(--zc-accent);
+  outline: none;
+  box-shadow: 0 0 0 3px var(--zc-accent-ring);
+}
+
+.lead-multiselect-trigger:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.lead-multiselect.is-invalid .lead-multiselect-trigger {
+  border-color: var(--zc-danger);
+  box-shadow: 0 0 0 3px var(--zc-danger-soft);
+}
+
+.lead-multiselect-value {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+
+.lead-multiselect-placeholder {
+  padding: 3px;
+  color: var(--zc-text-subtle);
+}
+
+.lead-multiselect-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 2px 4px 2px 8px;
+  border-radius: 999px;
+  background: var(--zc-accent-soft);
+  color: var(--zc-accent-strong);
+  font-size: 12px;
+  font-weight: 600;
+  animation: lead-multiselect-chip-in 160ms var(--zc-ease, ease) backwards;
+}
+
+@keyframes lead-multiselect-chip-in {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+}
+
+.lead-multiselect-chip-remove {
+  display: grid;
+  width: 16px;
+  height: 16px;
+  place-items: center;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.lead-multiselect-chip-remove:hover {
+  background: var(--zc-accent);
+  color: var(--zc-accent-contrast);
+}
+
+.lead-multiselect-caret {
+  flex: none;
+  color: var(--zc-text-muted);
+  transition: transform 160ms var(--zc-ease, ease);
+}
+
+.lead-multiselect.is-open .lead-multiselect-caret {
+  transform: rotate(180deg);
+}
+
+.lead-multiselect-popup {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 6px);
+  right: 0;
+  left: 0;
+  overflow: hidden;
+  border: 1px solid var(--zc-border-strong);
+  border-radius: 10px;
+  background: var(--zc-surface);
+  box-shadow: var(--zc-shadow-lg);
+  animation: lead-multiselect-pop 150ms var(--zc-ease, ease) backwards;
+}
+
+@keyframes lead-multiselect-pop {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+.lead-multiselect-search {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 8px 8px 4px;
+  padding: 0 9px;
+  border: 1px solid var(--zc-border);
+  border-radius: 7px;
+  background: var(--zc-surface-muted);
+  color: var(--zc-text-subtle);
+}
+
+.lead-multiselect-search input {
+  width: 100%;
+  min-height: 30px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--zc-text);
+  font: inherit;
+  outline: none;
+}
+
+.lead-multiselect-list {
+  max-height: 220px;
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+  outline: none;
+}
+
+.lead-multiselect-list li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 8px;
+  border-radius: 6px;
+  color: var(--zc-text);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.lead-multiselect-list li.is-active {
+  background: var(--zc-surface-hover);
+}
+
+.lead-multiselect-list li.is-selected {
+  font-weight: 600;
+}
+
+.lead-multiselect-check {
+  display: grid;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  place-items: center;
+  border: 1.5px solid var(--zc-border-strong);
+  border-radius: 4px;
+  color: var(--zc-accent-contrast);
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.lead-multiselect-list li.is-selected .lead-multiselect-check {
+  border-color: var(--zc-accent);
+  background: var(--zc-accent);
+}
+
+.lead-multiselect-list li.lead-multiselect-empty {
+  color: var(--zc-text-muted);
+  cursor: default;
+}
+
+.lead-multiselect-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 8px 7px 12px;
+  border-top: 1px solid var(--zc-border);
+  background: var(--zc-surface-muted);
+  color: var(--zc-text-muted);
+  font-size: 12px;
+}
+
+.lead-multiselect-actions {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.lead-multiselect-actions button {
+  padding: 4px 10px;
+  border: 1px solid var(--zc-border-strong);
+  border-radius: 6px;
+  background: var(--zc-surface);
+  color: var(--zc-text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.lead-multiselect-actions button.is-primary {
+  border-color: var(--zc-accent);
+  background: var(--zc-accent);
+  color: var(--zc-accent-contrast);
+}
+
+.lead-multiselect-actions button:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--zc-accent-ring);
+}

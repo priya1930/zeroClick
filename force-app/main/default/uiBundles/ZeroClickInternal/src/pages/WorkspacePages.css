@@ -2379,3 +2379,405 @@
 		align-items: stretch;
 	}
 }
+
+/* ==================== SETTINGS (reference layout) ====================
+   Eyebrow header, a navigation card on the left, and section cards on the right made of
+   label/description rows with the control on the right. */
+
+.settings-hero {
+	margin-bottom: 26px;
+	padding-top: 4px;
+}
+
+.settings-eyebrow {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	color: var(--zc-accent-strong);
+	font-size: 11px;
+	font-weight: 700;
+	letter-spacing: 0.14em;
+	text-transform: uppercase;
+}
+
+.settings-hero h1 {
+	margin: 8px 0 6px;
+	color: var(--zc-text);
+	font-size: 32px;
+	font-weight: 800;
+	letter-spacing: -0.03em;
+	line-height: 1.1;
+}
+
+.settings-hero p {
+	margin: 0;
+	color: var(--zc-text-muted);
+	font-size: 14px;
+}
+
+.settings-layout {
+	display: grid;
+	grid-template-columns: 228px minmax(0, 1fr);
+	align-items: start;
+	gap: 18px;
+}
+
+/* Left navigation card */
+.settings-nav {
+	position: sticky;
+	top: 12px;
+	display: grid;
+	gap: 4px;
+	padding: 10px;
+	border: 1px solid var(--zc-border);
+	border-radius: 16px;
+	background: var(--zc-surface);
+	box-shadow: var(--zc-shadow-sm);
+}
+
+.settings-nav-item {
+	display: flex;
+	width: 100%;
+	align-items: center;
+	gap: 11px;
+	padding: 10px 12px;
+	border: 0;
+	border-radius: 10px;
+	background: transparent;
+	color: var(--zc-text-muted);
+	font: inherit;
+	font-size: 13px;
+	font-weight: 500;
+	text-align: left;
+	cursor: pointer;
+	transition: background-color 150ms ease, color 150ms ease;
+}
+
+.settings-nav-item span {
+	flex: 1;
+}
+
+.settings-nav-chevron {
+	opacity: 0.6;
+	transition: transform 150ms var(--zc-ease), opacity 150ms ease;
+}
+
+.settings-nav-item:hover {
+	background: var(--zc-surface-hover);
+	color: var(--zc-text);
+}
+
+.settings-nav-item:hover .settings-nav-chevron {
+	opacity: 1;
+	transform: translateX(2px);
+}
+
+.settings-nav-item.is-active {
+	background: var(--zc-accent-soft);
+	color: var(--zc-accent-strong);
+	font-weight: 600;
+}
+
+.settings-nav-item.is-active .settings-nav-chevron {
+	opacity: 1;
+}
+
+.settings-nav-item:focus-visible {
+	outline: none;
+	box-shadow: 0 0 0 3px var(--zc-accent-ring);
+}
+
+/* Section cards */
+.settings-content {
+	display: grid;
+	min-width: 0;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 18px;
+}
+
+.settings-card,
+.settings-content > .workspace-card {
+	/* Overrides the older .settings-card flex row from the previous Settings layout. */
+	display: block;
+	max-width: none;
+	margin: 0;
+	padding: 24px 26px 8px;
+	border: 1px solid var(--zc-border);
+	border-radius: 16px;
+	background: var(--zc-surface);
+	box-shadow: var(--zc-shadow-sm);
+}
+
+.settings-content > .workspace-card {
+	padding-bottom: 22px;
+}
+
+.settings-card-head,
+.settings-content .workspace-section-heading {
+	margin-bottom: 4px;
+	padding-bottom: 18px;
+	border-bottom: 1px solid var(--zc-border);
+}
+
+.settings-content .workspace-section-heading {
+	margin-bottom: 18px;
+}
+
+.settings-card-eyebrow {
+	display: block;
+	margin-bottom: 8px;
+	color: var(--zc-text-muted);
+	font-size: 11px;
+	font-weight: 700;
+	letter-spacing: 0.14em;
+	text-transform: uppercase;
+}
+
+.settings-card-head h2,
+.settings-content .workspace-section-heading h2 {
+	margin: 0;
+	color: var(--zc-text);
+	font-size: 19px;
+	font-weight: 600;
+	letter-spacing: -0.01em;
+}
+
+.settings-content .workspace-section-heading p {
+	margin-top: 6px;
+}
+
+/* One setting: label + description on the left, its control on the right */
+.settings-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 14px 32px;
+	padding: 20px 0;
+	border-bottom: 1px solid var(--zc-border);
+}
+
+.settings-row:last-child {
+	border-bottom: 0;
+}
+
+.settings-row.is-stacked {
+	flex-direction: column;
+	flex-wrap: nowrap;
+	align-items: stretch;
+}
+
+.settings-row .theme-picker.is-full {
+	align-content: start;
+	grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+}
+
+.settings-row-text {
+	display: grid;
+	gap: 5px;
+}
+
+.settings-row-text strong {
+	color: var(--zc-text);
+	font-size: 13.5px;
+	font-weight: 650;
+}
+
+.settings-row-text span {
+	color: var(--zc-text-muted);
+	font-size: 12.5px;
+}
+
+.settings-row .theme-preview {
+	margin: 0;
+}
+
+/* Theme switch, reference style: a dark track; the chosen option is a raised tile in the accent colour with a tick */
+.settings-page .theme-mode-switch {
+	margin: 0;
+	padding: 4px;
+	border: 1px solid var(--zc-border);
+	border-radius: 12px;
+	background: var(--zc-surface-muted);
+}
+
+.settings-page .theme-mode-option {
+	padding: 8px 14px;
+	border-radius: 9px;
+}
+
+.settings-page .theme-mode-option.is-selected {
+	background: var(--zc-surface-hover);
+	color: var(--zc-accent-strong);
+	box-shadow: 0 1px 2px rgb(0 0 0 / 12%), inset 0 0 0 1px var(--zc-border);
+}
+
+.theme-mode-check {
+	margin-left: 2px;
+}
+
+/* Dark mode: the same glass treatment as the other cards */
+:root.dark .settings-nav,
+:root.dark .settings-card,
+:root.dark .settings-content > .workspace-card {
+	border-color: rgb(255 255 255 / 8%);
+	background: linear-gradient(180deg, rgb(255 255 255 / 5%), rgb(255 255 255 / 2%));
+	box-shadow: inset 0 1px 0 rgb(255 255 255 / 4%), 0 10px 30px -18px rgb(0 0 0 / 60%);
+}
+
+/* Small screens: one column, navigation becomes a scrollable row of tabs */
+@media (max-width: 900px) {
+	.settings-layout {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.settings-nav {
+		position: static;
+		display: flex;
+		overflow-x: auto;
+		padding: 6px;
+	}
+
+	.settings-nav-item {
+		width: auto;
+		flex: none;
+		white-space: nowrap;
+	}
+
+	.settings-nav-chevron {
+		display: none;
+	}
+
+	.settings-hero h1 {
+		font-size: 26px;
+	}
+
+	/* The theme switch fills the row with three equal options. */
+	.settings-page .theme-mode-switch {
+		display: flex;
+		width: 100%;
+		box-sizing: border-box;
+	}
+
+	.settings-page .theme-mode-option {
+		flex: 1;
+		justify-content: center;
+		padding: 8px 6px;
+	}
+
+	.settings-card,
+	.settings-content > .workspace-card {
+		padding: 18px 16px 6px;
+	}
+
+	.settings-content > .workspace-card {
+		padding-bottom: 16px;
+	}
+}
+
+/* Settings scrolling: the header and left navigation stay put; only the section cards
+   (.settings-content) scroll. The page fills the content panel exactly, so the panel itself
+   never scrolls on this page. */
+@media (min-width: 901px) {
+	.app-main:has(.settings-page) {
+		overflow: hidden;
+	}
+
+	.app-main:has(.settings-page) #main-content {
+		height: 100%;
+	}
+
+	.settings-page {
+		display: flex;
+		height: 100%;
+		min-height: 0;
+		box-sizing: border-box;
+		flex-direction: column;
+		padding-bottom: 0;
+	}
+
+	.settings-hero {
+		flex: none;
+	}
+
+	.settings-layout {
+		flex: 1;
+		min-height: 0;
+		align-items: stretch;
+	}
+
+	.settings-nav {
+		position: static;
+		align-self: start;
+	}
+
+	.settings-content {
+		min-height: 0;
+		align-content: start;
+		overflow-y: auto;
+		overscroll-behavior: contain;
+		/* Room for the scrollbar and for the last card's shadow. */
+		padding: 0 6px 20px 0;
+		scrollbar-gutter: stable;
+	}
+}
+
+
+/* ---------- Sample CSV hover card: the example as a table ---------- */
+
+.csv-sample-hover .csv-sample-tooltip {
+	width: min(480px, calc(100vw - 32px));
+	padding: 14px;
+	border-radius: 14px;
+}
+
+.csv-sample-caption {
+	margin: 3px 0 10px;
+	color: var(--zc-text-muted);
+	font-size: 12px;
+}
+
+.csv-sample-grid-wrap {
+	overflow-x: auto;
+	border: 1px solid var(--zc-border-strong);
+	border-radius: 10px;
+}
+
+.csv-sample-grid {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: 12.5px;
+	white-space: nowrap;
+}
+
+.csv-sample-grid th,
+.csv-sample-grid td {
+	padding: 9px 12px;
+	border-right: 1px solid var(--zc-border);
+	border-bottom: 1px solid var(--zc-border);
+	text-align: left;
+}
+
+.csv-sample-grid th:last-child,
+.csv-sample-grid td:last-child {
+	border-right: 0;
+}
+
+.csv-sample-grid tbody tr:last-child td {
+	border-bottom: 0;
+}
+
+/* Header row in a soft tint of the theme colour, like a spreadsheet's column names. */
+.csv-sample-grid th {
+	background: var(--zc-accent-soft);
+	color: var(--zc-text);
+	font-weight: 700;
+}
+
+.csv-sample-grid td {
+	color: var(--zc-text);
+}
+
+.csv-sample-grid tbody tr:nth-child(even) td {
+	background: var(--zc-surface-muted);
+}

@@ -17,6 +17,7 @@
 @import './theme.css';
 @import './controls.css';
 @import './forms.css';
+@import './dark.css';
 
 @custom-variant dark (&:is(.dark *));
 

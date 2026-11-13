@@ -12,6 +12,7 @@ import {
 	StickyNotesPage,
 } from "./pages/WorkspacePages";
 import ProfilePage from "./pages/ProfilePage";
+import DashboardPage from "./pages/DashboardPage";
 
 export const routes: RouteObject[] = [
   {
@@ -22,6 +23,11 @@ export const routes: RouteObject[] = [
         index: true,
         element: <Home />,
         handle: { showInNavigation: true, label: "Leads" }
+      },
+      {
+        path: "dashboard",
+        element: <DashboardPage />,
+        handle: { showInNavigation: true, label: "Dashboard" }
       },
       {
         path: "csv-upload",

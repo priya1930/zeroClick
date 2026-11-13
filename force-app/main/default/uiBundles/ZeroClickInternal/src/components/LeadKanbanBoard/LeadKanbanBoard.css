@@ -572,9 +572,21 @@
   color: var(--zc-accent);
 }
 
-.lead-kanban .spinner-container {
-  align-self: center;
-  margin-top: 10rem;
+/* The loader fills the whole board so it sits in the middle of it (and is not sized like a
+   status column by the ".kanban-board > div" column rules). */
+.lead-kanban .kanban-board > .spinner-container {
+  flex: 1 0 100%;
+  align-self: stretch;
+  min-width: 0;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.lead-kanban .spinner-container .zc-loader {
+  min-height: 100%;
 }
 
 .lead-kanban .scroll-spinner {

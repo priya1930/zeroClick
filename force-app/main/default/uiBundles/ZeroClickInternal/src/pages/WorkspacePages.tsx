@@ -7,10 +7,12 @@ import {
 	CalendarDays,
 	Check,
 	ChevronDown,
+	ChevronRight,
 	CircleCheck,
 	CircleDot,
 	Clock,
 	CloudUpload,
+	Columns3,
 	FileSpreadsheet,
 	Flag,
 	Info,
@@ -24,6 +26,7 @@ import {
 	RefreshCw,
 	RotateCcw,
 	Search,
+	ShieldCheck,
 	StickyNote,
 	Trash2,
 	TriangleAlert,
@@ -54,10 +57,11 @@ import {
 import { settingsRequest, taskRestRequest, uiApiRequest } from "../api/salesforce";
 import LeadKanbanBoard from "../components/LeadKanbanBoard/LeadKanbanBoard";
 import Integrations from "../components/Integrations/Integrations";
-import ThemePicker from "../components/ThemePicker";
+import ThemePicker, { ThemeModeSwitch } from "../components/ThemePicker";
 import { useAnimatedClose } from "../hooks/useAnimatedClose";
 import DateField, { parseIsoDate } from "../components/forms/DateField";
 import PopoverSelect, { type SelectOption } from "../components/forms/PopoverSelect";
+import Loader from "../components/Loader";
 import UserAvatar from "../components/UserAvatar";
 import { useUserDirectory } from "../hooks/useUserDirectory";
 import "./WorkspacePages.css";
@@ -330,6 +334,9 @@ export function CsvUploadPage() {
 		setEditFields({});
 	}
 
+	// The sample file as rows and columns, for the table in the "Sample CSV" hover card.
+	const sample = useMemo(() => parseCsv(CSV_SAMPLE), []);
+
 	function downloadSample() {
 		const url = URL.createObjectURL(new Blob([CSV_SAMPLE], { type: "text/csv;charset=utf-8" }));
 		const anchor = document.createElement("a");
@@ -386,7 +393,7 @@ export function CsvUploadPage() {
 
 	if (isLoadingPermission) {
 		return <WorkspacePage {...csvPageProps}>
-			<div className="workspace-state" role="status"><LoaderCircle className="workspace-spin" size={20} /> Checking CSV import access…</div>
+			<Loader size="lg" label="Checking CSV import access…" />
 		</WorkspacePage>;
 	}
 
@@ -425,7 +432,21 @@ export function CsvUploadPage() {
 					</button>
 					<div id="csv-sample-tooltip" className="csv-sample-tooltip" role="tooltip">
 						<strong>Example CSV data</strong>
-						<pre>{CSV_SAMPLE}</pre>
+						<p className="csv-sample-caption">One lead per row; the first row holds the column names.</p>
+						<div className="csv-sample-grid-wrap">
+							<table className="csv-sample-grid">
+								<thead>
+									<tr>{sample.headers.map((header) => <th key={header} scope="col">{header}</th>)}</tr>
+								</thead>
+								<tbody>
+									{sample.rows.map((row) => (
+										<tr key={row.id}>
+											{sample.headers.map((header) => <td key={header}>{String(row[header] ?? "")}</td>)}
+										</tr>
+									))}
+								</tbody>
+							</table>
+						</div>
 					</div>
 				</div>
 			}
@@ -1203,9 +1224,7 @@ export function StickyNotesPage() {
 
 			{error && !formOpen && <PageError message={error} onRetry={() => void loadNotes()} />}
 			{loading ? (
-				<div className="note-grid" role="status" aria-label="Loading Salesforce tasks">
-					{Array.from({ length: 4 }, (_, index) => <div key={index} className="note-card note-card-skeleton" aria-hidden="true" />)}
-				</div>
+				<Loader size="lg" label="Loading notes…" />
 			) : (
 				<div className="note-grid">
 					{visibleNotes.map((note) => {
@@ -1516,6 +1535,7 @@ function PermissionAssignment() {
 		<section className="workspace-card field-settings">
 			<div className="workspace-section-heading">
 				<div>
+					<span className="settings-card-eyebrow">Team access</span>
 					<h2>Permission Assignment</h2>
 					<p className="workspace-muted">Choose team members, then grant or revoke their Lead actions.</p>
 				</div>
@@ -1558,7 +1578,7 @@ function PermissionAssignment() {
 				</div>
 			</div>
 			{loading ? (
-				<div className="workspace-state" role="status">Loading team members…</div>
+				<Loader label="Loading team members…" />
 			) : (
 				<div className="lead-fieldset-panels">
 					<div className="lead-fieldset-panel">
@@ -1657,7 +1677,16 @@ async function loadUiApiLeadFields(): Promise<LeadColumn[]> {
 	).values()];
 }
 
+type SettingsSection = "general" | "access" | "columns";
+
+const SETTINGS_SECTIONS: { id: SettingsSection; label: string; icon: LucideIcon }[] = [
+	{ id: "general", label: "General", icon: Palette },
+	{ id: "access", label: "Team access", icon: ShieldCheck },
+	{ id: "columns", label: "Lead columns", icon: Columns3 },
+];
+
 export function SettingsPage() {
+	const [section, setSection] = useState<SettingsSection>("general");
 	const [availableFields, setAvailableFields] = useState<LeadColumn[]>(LEAD_COLUMNS);
 	const [selected, setSelected] = useState<LeadColumn[]>(() => readLeadColumns(LEAD_COLUMNS));
 	const [initialSelected, setInitialSelected] = useState<LeadColumn[]>(() => readLeadColumns(LEAD_COLUMNS));
@@ -1776,34 +1805,80 @@ export function SettingsPage() {
 	}
 
 	return (
-		<WorkspacePage title="Settings" description="Configure lead-list columns and workspace preferences.">
-			<section className="workspace-card">
-				<div className="settings-card-heading">
-					<Palette size={20} aria-hidden="true" />
-					<div>
-						<h2>Appearance</h2>
-						<p className="workspace-muted">Pick a theme color for buttons, highlights, and navigation. Your choice is saved in this browser.</p>
+		<main className="workspace-page settings-page">
+			<header className="settings-hero">
+				<span className="settings-eyebrow"><Palette size={14} aria-hidden="true" />Workspace preferences</span>
+				<h1>Settings</h1>
+				<p>Tune ZeroClick to fit the way your team works.</p>
+			</header>
+
+			<div className="settings-layout">
+				<nav className="settings-nav" aria-label="Settings sections">
+					{SETTINGS_SECTIONS.map(({ id, label, icon: Icon }) => (
+						<button
+							key={id}
+							type="button"
+							className={`settings-nav-item${section === id ? " is-active" : ""}`}
+							aria-current={section === id ? "page" : undefined}
+							onClick={() => setSection(id)}
+						>
+							<Icon size={17} aria-hidden="true" />
+							<span>{label}</span>
+							<ChevronRight size={15} className="settings-nav-chevron" aria-hidden="true" />
+						</button>
+					))}
+				</nav>
+
+				<div className="settings-content">
+			{section === "general" && (
+			<section className="settings-card" aria-labelledby="settings-appearance-title">
+				<header className="settings-card-head">
+					<span className="settings-card-eyebrow">Appearance</span>
+					<h2 id="settings-appearance-title">Make it yours</h2>
+				</header>
+				<div className="settings-row">
+					<div className="settings-row-text">
+						<strong>Theme</strong>
+						<span>Choose how ZeroClick looks on this device.</span>
+					</div>
+					<ThemeModeSwitch />
+				</div>
+				<div className="settings-row is-stacked">
+					<div className="settings-row-text">
+						<strong>Accent color</strong>
+						<span>Used for buttons, highlights and navigation. Saved in this browser.</span>
+					</div>
+					<ThemePicker variant="full" />
+				</div>
+				<div className="settings-row">
+					<div className="settings-row-text">
+						<strong>Preview</strong>
+						<span>How your choices look on everyday controls.</span>
+					</div>
+					<div className="theme-preview" aria-label="Theme preview">
+						<button type="button" className="workspace-button workspace-button-primary" tabIndex={-1}>Primary action</button>
+						<button type="button" className="workspace-button" tabIndex={-1}>Secondary</button>
+						<span className="theme-preview-chip">Open lead</span>
+						<span className="theme-preview-link">Linked record</span>
 					</div>
 				</div>
-				<ThemePicker variant="full" />
-				<div className="theme-preview" aria-label="Theme preview">
-					<button type="button" className="workspace-button workspace-button-primary" tabIndex={-1}>Primary action</button>
-					<button type="button" className="workspace-button" tabIndex={-1}>Secondary</button>
-					<span className="theme-preview-chip">Open lead</span>
-					<span className="theme-preview-link">Linked record</span>
-				</div>
 			</section>
-			<PermissionAssignment />
+			)}
+
+			{section === "access" && <PermissionAssignment />}
+
+			{section === "columns" && (<>
 			{error && <PageError message={error} />}
 			<section className="workspace-card field-settings">
 				<div className="workspace-section-heading">
 					<div>
+						<span className="settings-card-eyebrow">Lead columns</span>
 						<h2>Lead Fieldset Builder</h2>
 						<p className="workspace-muted">Drag fields to choose and order the columns shown in the Leads table. Name and Company are fixed; select up to {MAX_LEAD_COLUMNS} fields.</p>
 					</div>
 				</div>
 				{loadingFields ? (
-					<div className="workspace-state" role="status">Loading available Lead fields…</div>
+					<Loader label="Loading available Lead fields…" />
 				) : (
 					<div className="lead-fieldset-panels">
 						<div className="lead-fieldset-panel"
@@ -1862,9 +1937,12 @@ export function SettingsPage() {
 				{saved && <p className="workspace-success" role="status"><Check size={16} />Selected fields saved successfully.</p>}
 				{/* <p className="workspace-footnote">Preferences are stored in this browser and apply to the Leads table. The LWC saves preferences through Apex; this UI bundle cannot access that Apex method without changing server-side code.</p> */}
 			</section>
+			</>)}
+				</div>
+			</div>
 			{/* <section className="workspace-card settings-card">
 				<div><h2>Salesforce-backed data</h2><p className="workspace-muted">Lead and task records are read and updated through Salesforce UI API using your current permissions.</p></div>
 			</section> */}
-		</WorkspacePage>
+		</main>
 	);
 }

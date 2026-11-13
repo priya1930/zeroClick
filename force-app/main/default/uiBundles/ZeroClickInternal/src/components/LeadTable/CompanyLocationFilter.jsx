@@ -136,6 +136,7 @@ function CountryPicker({ id, options, value, disabled, placeholder, onSelect }) 
 
 function CompanyLocationFields({ company, onChange }) {
   const [citySearch, setCitySearch] = useState("");
+  const [stateSearch, setStateSearch] = useState("");
   const [cities, setCities] = useState([]);
   const [citiesLoading, setCitiesLoading] = useState(false);
   const [citiesError, setCitiesError] = useState("");
@@ -172,6 +173,14 @@ function CompanyLocationFields({ company, onChange }) {
   }, [cityOptions, citySearch]);
 
   useEffect(() => setCitySearch(""), [company.countryCode]);
+  useEffect(() => setStateSearch(""), [company.countryCode]);
+
+  // States / provinces matching the search (by name or code, e.g. "cal" or "CA").
+  const visibleStates = useMemo(() => {
+    const query = normalized(stateSearch);
+    if (!query) return states;
+    return states.filter(({ name, isoCode }) => normalized(name).includes(query) || normalized(isoCode) === query);
+  }, [states, stateSearch]);
 
   useEffect(() => {
     let active = true;
@@ -233,8 +242,15 @@ function CompanyLocationFields({ company, onChange }) {
   }
 
   function selectStates(event) {
-    const selectedStates = Array.from(event.target.selectedOptions, (option) => option.value);
-    onChange({ ...company, states: selectedStates });
+    // Only the matching states are in the list, so keep the ones chosen earlier that the search hides.
+    const shown = new Set(visibleStates.map(({ name }) => name));
+    const hiddenChosen = selectedStates.filter((state) => !shown.has(state));
+    const picked = Array.from(event.target.selectedOptions, (option) => option.value);
+    onChange({ ...company, states: [...hiddenChosen, ...picked] });
+  }
+
+  function removeState(state) {
+    onChange({ ...company, states: selectedStates.filter((selected) => selected !== state) });
   }
 
   function selectCities(event) {
@@ -266,8 +282,7 @@ function CompanyLocationFields({ company, onChange }) {
         id="lead-country-select"
         options={countryOptions}
         value={company.countryCode}
-        disabled={!inferredContinent}
-        placeholder={inferredContinent ? "All countries" : "Select a continent first"}
+        placeholder="All countries"
         onSelect={selectCountry}
       />
 
@@ -279,18 +294,55 @@ function CompanyLocationFields({ company, onChange }) {
         <>
           {states.length > 0 && (
             <>
-              <label className="lead-filter-label" htmlFor="lead-state-select">States / Provinces</label>
-              <select
-                id="lead-state-select"
-                className="lead-filter-search lead-filter-multi-select"
-                multiple
-                value={selectedStates}
-                onChange={selectStates}
-              >
-                {states.map(({ isoCode, name }) => (
-                  <option key={isoCode} value={name}>{name}</option>
-                ))}
-              </select>
+              <label className="lead-filter-label" htmlFor="lead-state-search">States / Provinces</label>
+              <input
+                id="lead-state-search"
+                type="search"
+                className="lead-filter-search lead-state-search"
+                placeholder={`Search ${states.length} states / provinces`}
+                aria-controls="lead-state-select"
+                autoComplete="off"
+                value={stateSearch}
+                onChange={(event) => setStateSearch(event.target.value)}
+                onKeyDown={(event) => {
+                  // Down arrow moves into the list.
+                  if (event.key === "ArrowDown") {
+                    event.preventDefault();
+                    document.getElementById("lead-state-select")?.focus();
+                  }
+                }}
+              />
+              {visibleStates.length > 0 ? (
+                <select
+                  id="lead-state-select"
+                  aria-label="States / Provinces"
+                  className="lead-filter-search lead-filter-multi-select"
+                  multiple
+                  value={selectedStates.filter((state) => visibleStates.some(({ name }) => name === state))}
+                  onChange={selectStates}
+                >
+                  {visibleStates.map(({ isoCode, name }) => (
+                    <option key={isoCode} value={name}>{name}</option>
+                  ))}
+                </select>
+              ) : (
+                <p className="lead-filter-empty" role="status">No states or provinces match “{stateSearch.trim()}”.</p>
+              )}
+              {selectedStates.length > 0 && (
+                <div className="lead-filter-selected-list">
+                  Selected: {selectedStates.map((state) => (
+                    <button
+                      key={state}
+                      type="button"
+                      className="lead-filter-selected-city"
+                      aria-label={`Remove ${state}`}
+                      onClick={() => removeState(state)}
+                    >
+                      {state} <span aria-hidden="true">×</span>
+                    </button>
+                  ))}
+                </div>
+              )}
               {/* <p className="lead-filter-hint">Select one or more states. Use Ctrl or Command to select multiple.</p> */}
             </>
           )}

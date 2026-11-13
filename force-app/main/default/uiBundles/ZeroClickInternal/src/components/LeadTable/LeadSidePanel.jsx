@@ -5,11 +5,14 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Building2, Clock, ExternalLink, Globe, ListChecks, MapPin, Sparkles, Target, X } from "lucide-react";
+import { Building2, Clock, ExternalLink, Globe, ListChecks, MapPin, PanelRightOpen, Sparkles, Target, X } from "lucide-react";
 import { executeGraphQL } from "../../api/graphqlClient";
 import { Skeleton } from "../ui/skeleton";
 
+// Keep in step with the hover progress bar in LeadTable.css (--lead-hover-delay).
 const HOVER_OPEN_DELAY = 200;
+// How long the card takes to animate out before it is removed.
+const PANEL_CLOSE_MS = 200;
 
 const LEAD_DETAILS_QUERY = `
   query LeadPanelDetails($id: ID) {
@@ -202,12 +205,14 @@ export function CompanyPanelTrigger({ lead, active, onOpen }) {
     <button
       type="button"
       className={`lead-panel-trigger${active ? " is-active" : ""}`}
+      aria-label={`${company}, show company details`}
       aria-expanded={active}
       aria-controls="lead-side-panel"
       data-lead-panel-trigger=""
       {...handlers}
     >
-      {company}
+      <span className="lead-panel-trigger-text">{company}</span>
+      {/* <PanelRightOpen className="lead-panel-trigger-icon" size={13} aria-hidden="true" /> */}
     </button>
   );
 }
@@ -496,6 +501,16 @@ function OpenPanel({ panel, scoreKey, onClose }) {
 export default function LeadSidePanel({ panel, scoreKey, onClose }) {
   const panelRef = useRef(null);
   const isOpen = Boolean(panel);
+  // The last panel shown stays rendered for a moment after closing so it can animate out.
+  const [shown, setShown] = useState(panel);
+  if (panel && panel !== shown) setShown(panel);
+  const closing = !panel && Boolean(shown);
+
+  useEffect(() => {
+    if (!closing) return undefined;
+    const timer = setTimeout(() => setShown(null), PANEL_CLOSE_MS);
+    return () => clearTimeout(timer);
+  }, [closing]);
 
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -510,25 +525,30 @@ export default function LeadSidePanel({ panel, scoreKey, onClose }) {
       onClose();
     }
 
+    // Capture phase: runs before any handler on the page can stop the click from bubbling.
     document.addEventListener("keydown", handleKeyDown);
-    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("pointerdown", handlePointerDown, true);
+    window.addEventListener("blur", onClose);
     return () => {
       document.removeEventListener("keydown", handleKeyDown);
-      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("pointerdown", handlePointerDown, true);
+      window.removeEventListener("blur", onClose);
     };
   }, [isOpen, onClose]);
 
-  if (!panel) return null;
+  const current = panel ?? shown;
+  if (!current) return null;
 
   // Rendered on <body> so nothing on the page can stack above it.
   return createPortal(
     <aside
       ref={panelRef}
       id="lead-side-panel"
-      className={`lead-side-panel is-${panel.type}`}
+      className={`lead-side-panel is-${current.type}${closing ? " is-closing" : ""}`}
       aria-labelledby="lead-side-panel-title"
+      aria-hidden={closing || undefined}
     >
-      <OpenPanel key={`${panel.type}-${panel.lead.Id}`} panel={panel} scoreKey={scoreKey} onClose={onClose} />
+      <OpenPanel key={`${current.type}-${current.lead.Id}`} panel={current} scoreKey={scoreKey} onClose={onClose} />
     </aside>,
     document.body
   );

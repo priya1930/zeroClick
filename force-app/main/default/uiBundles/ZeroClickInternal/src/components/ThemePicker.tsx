@@ -1,6 +1,34 @@
 import type { CSSProperties } from "react";
-import { Check, Pipette } from "lucide-react";
-import { THEME_PRESETS, normalizeHex, useThemeColor } from "../theme/theme";
+import { Check, Monitor, Moon, Pipette, Sun } from "lucide-react";
+import { THEME_PRESETS, normalizeHex, useThemeColor, useThemeMode, type ThemeMode } from "../theme/theme";
+
+const MODES: { value: ThemeMode; label: string; icon: typeof Moon }[] = [
+	{ value: "system", label: "System", icon: Monitor },
+	{ value: "light", label: "Light", icon: Sun },
+	{ value: "dark", label: "Dark", icon: Moon },
+];
+
+/** System / Light / Dark switch (saved in this browser like the theme colour). */
+export function ThemeModeSwitch() {
+	const [mode, setMode] = useThemeMode();
+	return (
+		<div className="theme-mode-switch" role="radiogroup" aria-label="Mode">
+			{MODES.map(({ value, label, icon: Icon }) => (
+				<button
+					key={value}
+					type="button"
+					role="radio"
+					aria-checked={mode === value}
+					className={`theme-mode-option${mode === value ? " is-selected" : ""}`}
+					onClick={() => setMode(value)}
+				>
+					<Icon size={14} aria-hidden="true" />{label}
+					{mode === value && <Check size={13} strokeWidth={2.6} className="theme-mode-check" aria-hidden="true" />}
+				</button>
+			))}
+		</div>
+	);
+}
 
 type ThemePickerProps = {
 	/** Compact shows swatches only (sidebar); full adds labels and a hex field (settings). */

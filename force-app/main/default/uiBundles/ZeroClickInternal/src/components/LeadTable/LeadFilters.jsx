@@ -1,7 +1,8 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Building2,
   CalendarDays,
+  ChevronRight,
   CircleDollarSign,
   Cpu,
   MapPin,
@@ -75,6 +76,14 @@ const REGION_OPTIONS = [
   "Oceania",
   "Africa & Middle East",
 ];
+
+// Salesforce returns some picklist labels HTML-encoded ("Food &amp; Beverage").
+function decodeEntities(text) {
+  if (!text || !text.includes("&")) return text;
+  const element = document.createElement("textarea");
+  element.innerHTML = text;
+  return element.value;
+}
 
 function normalized(value) {
   return String(value ?? "").trim().toLocaleLowerCase();
@@ -155,6 +164,9 @@ function formatShortDate(value) {
 // just passes by; the close delay lets the cursor cross the gap between chip and card.
 const HOVER_OPEN_DELAY_MS = 90;
 const HOVER_CLOSE_DELAY_MS = 220;
+// In the (+) card, hovering a filter name switches the options panel after this pause, so
+// crossing other names on the way to the panel does not swap it.
+const PREVIEW_SWITCH_DELAY_MS = 110;
 
 export default function LeadFilters({ leads, onChange }) {
   // openId is a filter id (its editor is open), "add" (the Add Filter menu) or null.
@@ -165,6 +177,10 @@ export default function LeadFilters({ leads, onChange }) {
   const [leavingChips, setLeavingChips] = useState([]);
   const [visibleChips, setVisibleChips] = useState(DEFAULT_CHIPS);
   const [filters, setFilters] = useState(emptyFilters);
+  // The filter whose options show inside the (+) card (hovered, focused or clicked there).
+  const [addPreviewId, setAddPreviewId] = useState(null);
+  const addMenuRef = useRef(null);
+  const previewTimer = useRef(null);
   const barRef = useRef(null);
   const openIdRef = useRef(null);
   const openTimer = useRef(null);
@@ -216,7 +232,7 @@ export default function LeadFilters({ leads, onChange }) {
             return [
               key,
               (response.values ?? []).map(({ label, value }) => ({
-                label,
+                label: decodeEntities(label),
                 value,
               })),
             ];
@@ -325,6 +341,7 @@ export default function LeadFilters({ leads, onChange }) {
   function hoverOpen(id) {
     window.clearTimeout(closeTimer.current);
     if (openIdRef.current === id) return;
+    if (id === "add") setAddPreviewId(null);
     window.clearTimeout(openTimer.current);
     // Switching straight from one open card to another needs no delay.
     const delay = openIdRef.current ? 0 : HOVER_OPEN_DELAY_MS;
@@ -345,6 +362,7 @@ export default function LeadFilters({ leads, onChange }) {
   }
 
   function clickToggle(id) {
+    if (id === "add" && openIdRef.current !== "add") setAddPreviewId(null);
     if (openIdRef.current === id && pinnedRef.current) hidePopover();
     else showPopover(id, true);
   }
@@ -369,7 +387,27 @@ export default function LeadFilters({ leads, onChange }) {
   useEffect(() => () => {
     clearTimers();
     window.clearTimeout(exitTimer.current);
+    window.clearTimeout(previewTimer.current);
   }, []);
+
+  useEffect(() => {
+    if (openId === "add") return;
+    const missing = FILTERS.map(({ id }) => id).filter((id) => !visibleChips.includes(id) && isFilterApplied(id));
+    if (missing.length) setVisibleChips((current) => [...current, ...missing.filter((id) => !current.includes(id))]);
+  }, [openId, filters]);
+
+  // Keep the (+) card inside the window: shift it left when its options panel would overflow.
+  useLayoutEffect(() => {
+    const menu = addMenuRef.current;
+    if (!menu || openId !== "add") return;
+    menu.style.setProperty("--menu-shift", "0px");
+    if (window.innerWidth <= 640) return;
+    // Measured from the (+) wrapper and the card's layout width: the card's open animation scales
+    // it, so its own on-screen rectangle is smaller than its final size for a moment.
+    const left = menu.parentElement.getBoundingClientRect().left;
+    const overflow = left + menu.offsetWidth - (window.innerWidth - 12);
+    if (overflow > 0) menu.style.setProperty("--menu-shift", `${-Math.min(overflow, left - 12)}px`);
+  }, [openId, addPreviewId, visibleChips.length]);
 
   const leadDerived = useMemo(() => ({
     categories: uniqueValues(leads, "Industry").map((value) => ({ label: value, value })),
@@ -439,6 +477,24 @@ export default function LeadFilters({ leads, onChange }) {
   function addFilter(filterId) {
     setVisibleChips((current) => current.includes(filterId) ? current : [...current, filterId]);
     showPopover(filterId, true);
+  }
+
+  // Clicking a filter in the (+) card shows its options and keeps the card open (pinned).
+  function previewFilter(filterId, pin) {
+    window.clearTimeout(previewTimer.current);
+    setAddPreviewId(filterId);
+    if (pin) pinnedRef.current = true;
+  }
+
+  function hoverPreview(filterId) {
+    window.clearTimeout(previewTimer.current);
+    previewTimer.current = window.setTimeout(() => setAddPreviewId(filterId), PREVIEW_SWITCH_DELAY_MS);
+  }
+
+  // Resets one filter's value without touching its chip.
+  function clearFilterValue(filterId) {
+    const key = FILTER_STATE_KEYS[filterId];
+    if (key) change({ ...filters, [key]: emptyFilters()[key] });
   }
 
   // Removes a chip with a short fade/scale; default chips stay and just reset to "Any …".
@@ -658,7 +714,10 @@ export default function LeadFilters({ leads, onChange }) {
                   type="button"
                   className={`lead-filter-option${filters.date.type === value ? " is-selected" : ""}`}
                   aria-pressed={filters.date.type === value}
-                  onClick={() => change({ ...filters, date: presetRange(value) })}
+                  onClick={() => change({
+                    ...filters,
+                    date: filters.date.type === value ? emptyFilters().date : presetRange(value),
+                  })}
                 >
                   {label}
                 </button>
@@ -680,6 +739,7 @@ export default function LeadFilters({ leads, onChange }) {
 
   const hiddenFilters = FILTERS.filter(({ id }) => !visibleChips.includes(id));
   const anyApplied = FILTERS.some(({ id }) => isFilterApplied(id));
+  const previewFilterDef = hiddenFilters.find(({ id }) => id === addPreviewId) ?? hiddenFilters[0] ?? null;
 
   return (
     <div className="lead-filter-bar" ref={barRef} role="group" aria-label="Lead filters">
@@ -756,9 +816,7 @@ export default function LeadFilters({ leads, onChange }) {
 
       <div
         className="lead-filter-chip-wrap"
-        onMouseEnter={() => {
-          if (openIdRef.current === "add") window.clearTimeout(closeTimer.current);
-        }}
+        onMouseEnter={() => hoverOpen("add")}
         onMouseLeave={() => hoverLeave("add")}
       >
         <button
@@ -774,23 +832,79 @@ export default function LeadFilters({ leads, onChange }) {
         </button>
 
         {(openId === "add" || closingId === "add") && (
-          <div className={`lead-filter-menu${closingId === "add" ? " is-closing" : ""}`} role="menu" aria-label="Add filter">
-            <p className="lead-filter-menu-title">Add Filter</p>
-            {hiddenFilters.map(({ id, label, icon: Icon }) => (
-              <button key={id} type="button" role="menuitem" className="lead-filter-menu-item" onClick={() => addFilter(id)}>
-                <Icon size={15} aria-hidden="true" />
-                {label}
+          <div
+            ref={addMenuRef}
+            className={`lead-filter-menu${previewFilterDef ? " has-flyout" : ""}${closingId === "add" ? " is-closing" : ""}`}
+          >
+            <div className="lead-filter-menu-list" role="menu" aria-label="Add filter">
+              <p className="lead-filter-menu-title">Add Filter</p>
+              {hiddenFilters.map(({ id, label, icon: Icon }) => {
+                const active = previewFilterDef?.id === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    role="menuitem"
+                    className={`lead-filter-menu-item${active ? " is-active" : ""}`}
+                    aria-haspopup="dialog"
+                    aria-expanded={active}
+                    onMouseEnter={() => hoverPreview(id)}
+                    onFocus={() => previewFilter(id, false)}
+                    onClick={() => previewFilter(id, true)}
+                  >
+                    <Icon size={15} aria-hidden="true" />
+                    <span className="lead-filter-menu-label">{label}</span>
+                    {isFilterApplied(id) && <span className="lead-filter-menu-dot" aria-label="applied" />}
+                    <ChevronRight size={14} className="lead-filter-menu-chevron" aria-hidden="true" />
+                  </button>
+                );
+              })}
+              {hiddenFilters.length === 0 && <p className="lead-filter-menu-empty">All filters are already shown.</p>}
+              <div className="lead-filter-menu-divider" aria-hidden="true"><span>or</span></div>
+              <button type="button" role="menuitem" className="lead-filter-menu-item" disabled={!anyApplied} onClick={reset}>
+                <RotateCcw size={15} aria-hidden="true" />
+                Clear all filters
               </button>
-            ))}
-            {hiddenFilters.length === 0 && <p className="lead-filter-menu-empty">All filters are already shown.</p>}
-            <div className="lead-filter-menu-divider" aria-hidden="true"><span>or</span></div>
-            <button type="button" role="menuitem" className="lead-filter-menu-item" disabled={!anyApplied} onClick={reset}>
-              <RotateCcw size={15} aria-hidden="true" />
-              Clear all filters
-            </button>
+            </div>
+
+            {/* The hovered filter's options, usable right here: values apply at once. */}
+            {previewFilterDef && (
+              <div
+                className={`lead-filter-editor is-inline is-${previewFilterDef.id}`}
+                onMouseEnter={() => window.clearTimeout(previewTimer.current)}
+                role="group"
+                aria-label={`${previewFilterDef.label} filter`}
+              >
+                <div className="lead-filter-editor-header">
+                  <h3>{previewFilterDef.label}</h3>
+                  {isFilterApplied(previewFilterDef.id) && (
+                    <button
+                      type="button"
+                      className="lead-filter-inline-clear"
+                      onClick={() => clearFilterValue(previewFilterDef.id)}
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+                <div className="lead-filter-editor-body" key={previewFilterDef.id}>
+                  {optionsLoading && !["date", "people", "company"].includes(previewFilterDef.id) && (
+                    <p className="lead-filter-hint" role="status">Loading Salesforce filter options…</p>
+                  )}
+                  {renderFilterEditor(previewFilterDef.id)}
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>
+
+      {anyApplied && (
+        <button type="button" className="lead-filter-clear-all" onClick={reset}>
+          <RotateCcw size={13} aria-hidden="true" />
+          Clear all
+        </button>
+      )}
     </div>
   );
 }

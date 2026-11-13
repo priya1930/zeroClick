@@ -1,0 +1,1632 @@
+/*
+ * Dashboard. Every colour comes from the theme tokens (theme.css), so the page follows the
+ * user's accent colour and light/dark mode like the rest of ZeroClick.
+ */
+
+.dash-page {
+	/* The one data series on this page is drawn in the theme colour. */
+	--dash-series: var(--zc-accent);
+	--dash-card-bg: color-mix(in srgb, var(--zc-surface) 88%, transparent);
+	--dash-card-border: var(--zc-border);
+	position: relative;
+	isolation: isolate;
+	display: grid;
+	gap: 18px;
+	min-height: 100%;
+	padding: 22px 24px 28px;
+	color: var(--zc-text);
+	font-family: var(--zc-font);
+	font-size: 13px;
+}
+
+/* Soft theme-colour glow behind the top of the page. */
+.dash-page::before {
+	position: absolute;
+	z-index: -1;
+	inset: 0 0 auto;
+	height: 420px;
+	background:
+		radial-gradient(42rem 18rem at 78% -4%, color-mix(in srgb, var(--zc-accent) 16%, transparent), transparent 70%),
+		radial-gradient(30rem 14rem at 8% 0%, color-mix(in srgb, var(--zc-accent) 9%, transparent), transparent 72%);
+	content: "";
+	pointer-events: none;
+}
+
+.dash-sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	white-space: nowrap;
+}
+
+/* ---------- Cards ---------- */
+
+.dash-card {
+	position: relative;
+	min-width: 0;
+	padding: 18px;
+	border: 1px solid var(--dash-card-border);
+	border-radius: 18px;
+	background: var(--dash-card-bg);
+	box-shadow: var(--zc-shadow-sm), 0 14px 32px -24px color-mix(in srgb, var(--zc-accent) 55%, transparent);
+	backdrop-filter: blur(14px);
+	-webkit-backdrop-filter: blur(14px);
+	animation: dash-card-in 420ms var(--zc-ease) backwards;
+}
+
+@keyframes dash-card-in {
+	from {
+		opacity: 0;
+		transform: translateY(8px);
+	}
+}
+
+.dash-card-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	margin-bottom: 4px;
+}
+
+.dash-card h2 {
+	display: flex;
+	align-items: center;
+	gap: 9px;
+	margin: 0;
+	color: var(--zc-text);
+	font-size: 15px;
+	font-weight: 700;
+	letter-spacing: -0.01em;
+}
+
+.dash-card h2 svg {
+	color: var(--zc-accent);
+}
+
+.dash-card-sub {
+	margin: 0 0 6px;
+	color: var(--zc-text-muted);
+	font-size: 12px;
+}
+
+/* ---------- Buttons and small controls ---------- */
+
+.dash-button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 7px;
+	min-height: 36px;
+	padding: 0 16px;
+	border: 1px solid var(--zc-border-strong);
+	border-radius: 999px;
+	background: var(--zc-surface);
+	color: var(--zc-text);
+	font: inherit;
+	font-size: 13px;
+	font-weight: 600;
+	text-decoration: none;
+	white-space: nowrap;
+	cursor: pointer;
+	transition: transform 160ms var(--zc-ease), box-shadow 160ms ease, background-color 160ms ease, border-color 160ms ease;
+}
+
+.dash-button:hover {
+	border-color: var(--zc-accent-border);
+	transform: translateY(-1px);
+}
+
+.dash-button.is-primary {
+	border-color: transparent;
+	background: linear-gradient(135deg, var(--zc-accent), color-mix(in srgb, var(--zc-accent) 70%, #8b5cf6));
+	box-shadow: 0 10px 22px -12px var(--zc-accent);
+	color: var(--zc-accent-contrast);
+}
+
+.dash-button.is-primary:hover {
+	box-shadow: 0 14px 26px -12px var(--zc-accent);
+}
+
+.dash-button.is-small {
+	min-height: 32px;
+	padding: 0 14px;
+	font-size: 12.5px;
+}
+
+.dash-button:focus-visible,
+.dash-chip-link:focus-visible,
+.dash-link-button:focus-visible,
+.dash-icon-button:focus-visible,
+.dash-segmented button:focus-visible,
+.dash-chart svg:focus-visible {
+	outline: none;
+	box-shadow: 0 0 0 3px var(--zc-accent-ring);
+}
+
+.dash-chip-link,
+.dash-badge {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	padding: 5px 11px;
+	border: 1px solid var(--zc-border);
+	border-radius: 999px;
+	background: var(--zc-surface);
+	color: var(--zc-accent-strong);
+	font-size: 11.5px;
+	font-weight: 600;
+	text-decoration: none;
+	white-space: nowrap;
+}
+
+.dash-chip-link:hover {
+	border-color: var(--zc-accent-border);
+	background: var(--zc-accent-softer);
+}
+
+.dash-badge {
+	color: var(--zc-text-muted);
+}
+
+.dash-link-button {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	padding: 4px 6px;
+	border: 0;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--zc-accent-strong);
+	font: inherit;
+	font-size: 12.5px;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.dash-link-button:hover {
+	background: var(--zc-accent-softer);
+}
+
+.dash-segmented {
+	display: inline-flex;
+	gap: 2px;
+	padding: 3px;
+	border: 1px solid var(--zc-border);
+	border-radius: 999px;
+	background: var(--zc-surface-muted);
+}
+
+.dash-segmented button {
+	min-width: 40px;
+	padding: 5px 10px;
+	border: 0;
+	border-radius: 999px;
+	background: transparent;
+	color: var(--zc-text-muted);
+	font: inherit;
+	font-size: 12px;
+	font-weight: 600;
+	cursor: pointer;
+	transition: background-color 160ms ease, color 160ms ease, box-shadow 160ms ease;
+}
+
+.dash-segmented button:hover {
+	color: var(--zc-text);
+}
+
+.dash-segmented button.is-active {
+	background: var(--zc-accent);
+	box-shadow: 0 6px 14px -8px var(--zc-accent);
+	color: var(--zc-accent-contrast);
+}
+
+.dash-error {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	margin-top: 8px;
+	padding: 10px 12px;
+	border: 1px solid var(--zc-danger-border);
+	border-radius: 10px;
+	background: var(--zc-danger-soft);
+	color: var(--zc-danger);
+	font-size: 12.5px;
+}
+
+.dash-page .zc-loader {
+	min-height: 160px;
+}
+
+/* ---------- Hero ---------- */
+
+.dash-hero {
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	min-height: 168px;
+	padding: 6px 4px 0;
+	overflow: hidden;
+}
+
+.dash-hero-text {
+	position: relative;
+	z-index: 1;
+	display: grid;
+	gap: 8px;
+	justify-items: start;
+}
+
+.dash-eyebrow {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 4px 10px;
+	border: 1px solid var(--zc-accent-border);
+	border-radius: 999px;
+	background: var(--zc-accent-softer);
+	color: var(--zc-accent-strong);
+	font-size: 11px;
+	font-weight: 700;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+}
+
+.dash-hero h1 {
+	margin: 2px 0 0;
+	color: var(--zc-text);
+	font-size: clamp(24px, 3vw, 32px);
+	font-weight: 800;
+	letter-spacing: -0.03em;
+	line-height: 1.15;
+}
+
+.dash-hero p {
+	margin: 0;
+	color: var(--zc-text-muted);
+	font-size: 14px;
+}
+
+.dash-hero-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 10px;
+	margin-top: 8px;
+}
+
+.dash-hero-art {
+	position: relative;
+	width: 260px;
+	height: 168px;
+	flex: none;
+}
+
+.dash-orb {
+	position: absolute;
+	top: 26px;
+	left: 82px;
+	width: 112px;
+	height: 112px;
+	border-radius: 32% 68% 58% 42% / 42% 38% 62% 58%;
+	background:
+		radial-gradient(circle at 32% 28%, rgb(255 255 255 / 85%), transparent 34%),
+		linear-gradient(140deg, color-mix(in srgb, var(--zc-accent) 35%, #fff), var(--zc-accent) 55%, color-mix(in srgb, var(--zc-accent) 60%, #8b5cf6));
+	box-shadow: 0 24px 50px -18px var(--zc-accent), inset 0 -10px 24px rgb(0 0 0 / 18%);
+	animation: dash-orb-float 7s ease-in-out infinite;
+}
+
+.dash-ring {
+	position: absolute;
+	border: 1.5px solid color-mix(in srgb, var(--zc-accent) 38%, transparent);
+	border-radius: 50%;
+}
+
+.dash-ring.is-one {
+	top: 14px;
+	left: 44px;
+	width: 190px;
+	height: 136px;
+	transform: rotate(-16deg);
+	animation: dash-ring-spin 18s linear infinite;
+}
+
+.dash-ring.is-two {
+	top: 36px;
+	left: 20px;
+	width: 236px;
+	height: 92px;
+	border-color: color-mix(in srgb, var(--zc-accent) 22%, transparent);
+	transform: rotate(12deg);
+}
+
+@keyframes dash-orb-float {
+	50% {
+		border-radius: 58% 42% 36% 64% / 56% 62% 38% 44%;
+		transform: translateY(-8px) rotate(8deg);
+	}
+}
+
+@keyframes dash-ring-spin {
+	to {
+		transform: rotate(344deg);
+	}
+}
+
+/* ---------- KPI cards ---------- */
+
+.dash-kpis {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: 14px;
+}
+
+.dash-kpi {
+	--kpi-tone: var(--zc-accent);
+	--kpi-tone-soft: var(--zc-accent-soft);
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	grid-template-rows: auto auto;
+	align-items: center;
+	gap: 6px 14px;
+	padding: 16px;
+	transition: transform 180ms var(--zc-ease), box-shadow 180ms ease;
+}
+
+.dash-kpi:hover {
+	box-shadow: var(--zc-shadow-sm), 0 18px 34px -20px color-mix(in srgb, var(--kpi-tone) 60%, transparent);
+	transform: translateY(-2px);
+}
+
+.dash-kpi.is-success {
+	--kpi-tone: var(--zc-success);
+	--kpi-tone-soft: var(--zc-success-soft);
+}
+
+.dash-kpi.is-warning {
+	--kpi-tone: var(--zc-warning);
+	--kpi-tone-soft: var(--zc-warning-soft);
+}
+
+.dash-kpi.is-info {
+	--kpi-tone: var(--zc-info);
+	--kpi-tone-soft: var(--zc-info-soft);
+}
+
+.dash-kpi-icon {
+	display: grid;
+	width: 48px;
+	height: 48px;
+	place-items: center;
+	border-radius: 14px;
+	background: var(--kpi-tone-soft);
+	color: var(--kpi-tone);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--kpi-tone) 18%, transparent);
+}
+
+.dash-kpi-body {
+	min-width: 0;
+}
+
+.dash-kpi h3 {
+	margin: 0;
+	color: var(--zc-text-muted);
+	font-size: 12.5px;
+	font-weight: 600;
+}
+
+.dash-kpi-value {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 4px 8px;
+	margin: 3px 0 0;
+	color: var(--zc-text);
+	font-size: 25px;
+	font-weight: 800;
+	font-variant-numeric: tabular-nums;
+	letter-spacing: -0.03em;
+}
+
+.dash-change {
+	display: inline-flex;
+	align-items: center;
+	gap: 1px;
+	font-size: 12px;
+	font-weight: 700;
+	letter-spacing: 0;
+}
+
+.dash-change.is-up {
+	color: var(--zc-success);
+}
+
+.dash-change.is-down {
+	color: var(--zc-danger);
+}
+
+.dash-kpi-note {
+	color: var(--zc-text-subtle);
+	font-size: 11px;
+}
+
+/* The small trend line spans the card under the icon and numbers, in the card's own tone. */
+.dash-kpi .dash-sparkline {
+	--dash-series: var(--kpi-tone);
+	grid-column: 1 / -1;
+	width: 100%;
+	height: 36px;
+}
+
+.dash-kpi.is-skeleton {
+	min-height: 128px;
+	background:
+		linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--zc-accent) 8%, transparent) 50%, transparent 70%) 0 0 / 220% 100%,
+		var(--dash-card-bg);
+	animation: dash-shimmer 1.3s linear infinite;
+}
+
+@keyframes dash-shimmer {
+	to {
+		background-position: -220% 0, 0 0;
+	}
+}
+
+.dash-kpis-error {
+	grid-column: 1 / -1;
+}
+
+/* ---------- Middle row: performance | funnel | insights ---------- */
+
+.dash-grid {
+	display: grid;
+	grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) minmax(0, 1fr);
+	gap: 14px;
+}
+
+.dash-chart {
+	position: relative;
+	margin: 0 -4px;
+}
+
+.dash-chart svg {
+	display: block;
+	border-radius: 8px;
+	touch-action: pan-y;
+}
+
+.dash-chart .dash-gridline {
+	stroke: var(--zc-border);
+	stroke-dasharray: 3 4;
+}
+
+.dash-axis {
+	fill: var(--zc-text-subtle);
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+}
+
+.dash-point {
+	fill: var(--dash-series);
+	stroke: var(--zc-surface);
+	stroke-width: 2;
+	transition: r 120ms ease;
+}
+
+.dash-point.is-active {
+	stroke-width: 3;
+}
+
+.dash-crosshair {
+	stroke: var(--zc-text-subtle);
+	stroke-dasharray: 3 3;
+}
+
+.dash-tooltip {
+	position: absolute;
+	z-index: 2;
+	display: grid;
+	gap: 1px;
+	min-width: 118px;
+	padding: 7px 10px;
+	border-radius: 10px;
+	background: var(--zc-text);
+	box-shadow: var(--zc-shadow-lg);
+	color: var(--zc-surface);
+	font-size: 12px;
+	pointer-events: none;
+	text-align: center;
+	transform: translateX(-50%);
+}
+
+.dash-tooltip strong {
+	font-size: 13px;
+	font-variant-numeric: tabular-nums;
+}
+
+.dash-tooltip span {
+	opacity: 0.75;
+}
+
+/* Funnel: stage bars that narrow towards conversion, one hue from light to dark. */
+.dash-funnel {
+	display: grid;
+	gap: 14px;
+	margin: 14px 0 0;
+	padding: 0;
+	list-style: none;
+}
+
+.dash-funnel-stage {
+	display: grid;
+	gap: 6px;
+	animation: dash-card-in 420ms var(--zc-ease) backwards;
+}
+
+.dash-funnel-track {
+	display: flex;
+	justify-content: center;
+	height: 34px;
+	border-radius: 10px;
+	background: var(--zc-surface-muted);
+}
+
+.dash-funnel-bar {
+	height: 100%;
+	border-radius: 10px;
+	transition: width 600ms var(--zc-ease);
+}
+
+.dash-funnel-stage.is-1 .dash-funnel-bar {
+	background: color-mix(in srgb, var(--zc-accent) 45%, var(--zc-surface));
+}
+
+.dash-funnel-stage.is-2 .dash-funnel-bar {
+	background: color-mix(in srgb, var(--zc-accent) 72%, var(--zc-surface));
+}
+
+.dash-funnel-stage.is-3 .dash-funnel-bar {
+	background: var(--zc-accent);
+}
+
+.dash-funnel-text {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	color: var(--zc-text-muted);
+	font-size: 12px;
+}
+
+.dash-funnel-text strong {
+	color: var(--zc-text);
+	font-size: 16px;
+	font-variant-numeric: tabular-nums;
+}
+
+.dash-funnel-text small {
+	margin-left: auto;
+	color: var(--zc-text-subtle);
+	font-size: 11px;
+}
+
+/* AI insights */
+.dash-insights {
+	background:
+		radial-gradient(18rem 10rem at 100% 0%, color-mix(in srgb, var(--zc-accent) 14%, transparent), transparent 70%),
+		var(--dash-card-bg);
+}
+
+.dash-insight-body {
+	display: grid;
+	gap: 12px;
+	justify-items: start;
+	margin-top: 10px;
+}
+
+.dash-insight-hero {
+	display: grid;
+	gap: 4px;
+	width: 100%;
+	padding: 12px 14px;
+	border: 1px solid var(--zc-accent-border);
+	border-radius: 14px;
+	background: var(--zc-accent-softer);
+}
+
+.dash-insight-number {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	color: var(--zc-accent-strong);
+	font-size: 22px;
+	font-weight: 800;
+	font-variant-numeric: tabular-nums;
+	letter-spacing: -0.02em;
+}
+
+.dash-insight-hero p {
+	margin: 0;
+	color: var(--zc-text);
+	font-size: 13px;
+	font-weight: 600;
+}
+
+.dash-insight-list {
+	display: grid;
+	gap: 8px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	color: var(--zc-text-muted);
+	font-size: 12.5px;
+}
+
+.dash-insight-list li {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+}
+
+.dash-insight-list svg {
+	flex: none;
+	margin-top: 1px;
+	color: var(--zc-accent);
+}
+
+.dash-insight-list strong {
+	color: var(--zc-text);
+}
+
+/* ---------- Lead navigator ---------- */
+
+.dash-navigator {
+	padding: 16px 18px 8px;
+}
+
+.dash-navigator-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	margin-bottom: 12px;
+}
+
+.dash-navigator-tools {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+
+.dash-navigator-tools select,
+.dash-search {
+	min-height: 34px;
+	border: 1px solid var(--zc-border-strong);
+	border-radius: 999px;
+	background: var(--zc-surface);
+	color: var(--zc-text);
+	font: inherit;
+	font-size: 12.5px;
+}
+
+.dash-navigator-tools select {
+	padding: 0 30px 0 12px;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.dash-navigator-tools select:focus-visible,
+.dash-search:focus-within {
+	border-color: var(--zc-accent);
+	outline: none;
+	box-shadow: 0 0 0 3px var(--zc-accent-ring);
+}
+
+.dash-search {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	width: 220px;
+	padding: 0 12px;
+	color: var(--zc-text-subtle);
+}
+
+.dash-search input {
+	width: 100%;
+	min-width: 0;
+	border: 0;
+	background: transparent;
+	color: var(--zc-text);
+	font: inherit;
+	outline: none;
+}
+
+.dash-table-wrap {
+	/* Positioned, so hidden screen-reader labels stay inside its own scroll area. */
+	position: relative;
+	overflow-x: auto;
+	transition: opacity 160ms ease;
+}
+
+.dash-table-wrap.is-refreshing {
+	opacity: 0.55;
+}
+
+.dash-table {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: 13px;
+	white-space: nowrap;
+}
+
+.dash-table th {
+	padding: 9px 12px;
+	border-bottom: 1px solid var(--zc-border);
+	color: var(--zc-text-muted);
+	font-size: 11.5px;
+	font-weight: 600;
+	text-align: left;
+}
+
+.dash-table td {
+	padding: 9px 12px;
+	border-bottom: 1px solid var(--zc-border);
+	color: var(--zc-text);
+}
+
+.dash-table tbody tr {
+	animation: dash-card-in 320ms var(--zc-ease) backwards;
+	transition: background-color 140ms ease;
+}
+
+.dash-table tbody tr:hover td {
+	background: var(--zc-accent-softer);
+}
+
+.dash-table tbody tr:last-child td {
+	border-bottom: 0;
+}
+
+.dash-muted {
+	color: var(--zc-text-muted) !important;
+}
+
+.dash-lead {
+	display: inline-flex;
+	align-items: center;
+	gap: 10px;
+	font-weight: 600;
+}
+
+.dash-avatar {
+	display: grid;
+	width: 30px;
+	height: 30px;
+	flex: none;
+	place-items: center;
+	border-radius: 50%;
+	background: var(--zc-accent-soft);
+	color: var(--zc-accent-strong);
+	font-size: 11px;
+	font-weight: 700;
+}
+
+.dash-score {
+	display: inline-grid;
+	min-width: 44px;
+	place-items: center;
+	padding: 3px 10px;
+	border-radius: 999px;
+	font-weight: 700;
+	font-variant-numeric: tabular-nums;
+}
+
+.dash-score.is-hot {
+	background: var(--zc-success-soft);
+	color: var(--zc-success);
+}
+
+.dash-score.is-warm {
+	background: var(--zc-warning-soft);
+	color: var(--zc-warning);
+}
+
+.dash-score.is-cold,
+.dash-score.is-none {
+	background: var(--zc-surface-muted);
+	color: var(--zc-text-muted);
+}
+
+.dash-status {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 3px 10px;
+	border-radius: 999px;
+	font-size: 12px;
+	font-weight: 600;
+}
+
+/* The dot repeats the tone; the label always names the status. */
+.dash-status::before {
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: currentColor;
+	content: "";
+}
+
+.dash-status.is-success {
+	background: var(--zc-success-soft);
+	color: var(--zc-success);
+}
+
+.dash-status.is-info {
+	background: var(--zc-info-soft);
+	color: var(--zc-info);
+}
+
+.dash-status.is-danger {
+	background: var(--zc-danger-soft);
+	color: var(--zc-danger);
+}
+
+.dash-status.is-accent {
+	background: var(--zc-accent-soft);
+	color: var(--zc-accent-strong);
+}
+
+.dash-status.is-neutral {
+	background: var(--zc-surface-muted);
+	color: var(--zc-text-muted);
+}
+
+.dash-row-actions {
+	display: inline-flex;
+	gap: 4px;
+}
+
+.dash-icon-button {
+	display: grid;
+	width: 30px;
+	height: 30px;
+	place-items: center;
+	padding: 0;
+	border: 0;
+	border-radius: 8px;
+	background: transparent;
+	color: var(--zc-text-muted);
+	cursor: pointer;
+	transition: background-color 140ms ease, color 140ms ease;
+}
+
+.dash-icon-button:hover {
+	background: var(--zc-accent-soft);
+	color: var(--zc-accent-strong);
+}
+
+.dash-empty {
+	margin: 0;
+	padding: 24px 12px;
+	color: var(--zc-text-muted);
+	text-align: center;
+}
+
+.dash-navigator-foot {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 10px 2px 6px;
+	border-top: 1px solid var(--zc-border);
+	color: var(--zc-text-muted);
+	font-size: 12px;
+}
+
+.dash-toast {
+	position: fixed;
+	z-index: 90;
+	right: 24px;
+	bottom: 24px;
+	padding: 11px 16px;
+	border-radius: 12px;
+	box-shadow: var(--zc-shadow-lg);
+	font-size: 13px;
+	font-weight: 600;
+	animation: dash-card-in 260ms var(--zc-ease) backwards;
+}
+
+.dash-toast.is-success {
+	background: var(--zc-success-soft);
+	color: var(--zc-success);
+}
+
+.dash-toast.is-error {
+	background: var(--zc-danger-soft);
+	color: var(--zc-danger);
+}
+
+/* ---------- Dark mode: glass cards like the rest of the app ---------- */
+
+:root.dark .dash-page {
+	--dash-card-bg: linear-gradient(180deg, rgb(255 255 255 / 5%), rgb(255 255 255 / 2%));
+	--dash-card-border: rgb(255 255 255 / 8%);
+}
+
+:root.dark .dash-card {
+	box-shadow: inset 0 1px 0 rgb(255 255 255 / 4%), 0 16px 34px -22px rgb(0 0 0 / 70%);
+}
+
+:root.dark .dash-button:not(.is-primary),
+:root.dark .dash-chip-link,
+:root.dark .dash-badge,
+:root.dark .dash-navigator-tools select,
+:root.dark .dash-search {
+	background: rgb(255 255 255 / 4%);
+}
+
+:root.dark .dash-tooltip {
+	background: #eef1ff;
+	color: #12162b;
+}
+
+/* ---------- Responsive ---------- */
+
+@media (max-width: 760px) {
+	.dash-page {
+		gap: 14px;
+		padding: 16px;
+	}
+
+	.dash-hero-art {
+		display: none;
+	}
+
+	.dash-hero {
+		min-height: 0;
+	}
+
+	.dash-grid,
+	.dash-kpis {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.dash-navigator-tools,
+	.dash-navigator-tools select,
+	.dash-search {
+		width: 100%;
+	}
+
+	.dash-navigator-tools .dash-button {
+		width: 100%;
+	}
+
+	.dash-card-head {
+		flex-wrap: wrap;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.dash-card,
+	.dash-orb,
+	.dash-ring,
+	.dash-table tbody tr,
+	.dash-funnel-stage,
+	.dash-kpi.is-skeleton {
+		animation: none;
+	}
+}
+
+
+/* ==================== Compact layout ==================== */
+
+/* ---------- KPI cards: smaller, one tidy block each ---------- */
+
+.dash-kpis {
+	gap: 12px;
+}
+
+.dash-kpi {
+	grid-template-columns: auto minmax(0, 1fr);
+	gap: 6px 12px;
+	padding: 12px 14px;
+	border-radius: 14px;
+}
+
+.dash-kpi-icon {
+	width: 38px;
+	height: 38px;
+	border-radius: 11px;
+}
+
+.dash-kpi-icon svg {
+	width: 18px;
+	height: 18px;
+}
+
+.dash-kpi h3 {
+	overflow: hidden;
+	font-size: 12px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.dash-kpi-value {
+	margin-top: 1px;
+	font-size: 20px;
+	line-height: 1.2;
+}
+
+.dash-change {
+	font-size: 11.5px;
+	cursor: help;
+}
+
+.dash-kpi .dash-sparkline {
+	height: 26px;
+}
+
+.dash-kpi.is-skeleton {
+	min-height: 96px;
+}
+
+/* Icon, numbers and trend line in one row whenever the card is wide enough; on a narrow card the
+   trend line wraps underneath at full width. */
+.dash-kpi {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+}
+
+/* The numbers get most of the spare room, so they never wrap beside the trend line. */
+.dash-kpi-body {
+	flex: 3 1 128px;
+}
+
+.dash-kpi .dash-sparkline {
+	flex: 1 1 80px;
+	width: auto;
+	height: 34px;
+}
+
+.dash-kpi.is-skeleton {
+	min-height: 66px;
+}
+
+/* ---------- Performance | Funnel | Insights: one row, equal height ---------- */
+
+.dash-grid {
+	grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr) minmax(0, 1fr);
+	align-items: stretch;
+	gap: 12px;
+}
+
+.dash-grid > .dash-card {
+	display: flex;
+	flex-direction: column;
+	padding: 16px;
+	border-radius: 16px;
+}
+
+/* Same header height in all three, even when the range buttons wrap under the title. */
+.dash-grid .dash-card-head {
+	flex-wrap: wrap;
+	min-height: 36px;
+	row-gap: 8px;
+}
+
+.dash-grid .dash-card h2 {
+	font-size: 14px;
+	white-space: nowrap;
+}
+
+.dash-performance .dash-chart {
+	margin-top: auto;
+}
+
+/* Funnel fills its card: stages spread evenly down the height. */
+.dash-funnel-card .dash-funnel {
+	flex: 1;
+	align-content: space-evenly;
+	gap: 10px;
+	margin-top: 8px;
+}
+
+.dash-funnel-track {
+	height: 28px;
+	border-radius: 9px;
+}
+
+.dash-funnel-bar {
+	border-radius: 9px;
+}
+
+.dash-insight-body {
+	flex: 1;
+	align-content: start;
+	gap: 10px;
+	margin-top: 8px;
+}
+
+.dash-insight-hero {
+	padding: 10px 12px;
+}
+
+.dash-insight-number {
+	font-size: 20px;
+}
+
+.dash-insight-body .dash-button {
+	margin-top: auto;
+}
+
+.dash-grid .zc-loader {
+	flex: 1;
+	min-height: 200px;
+}
+
+/* ---------- Responsive ---------- */
+
+@media (max-width: 1100px) {
+	.dash-kpis {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+
+/* Too narrow for three: the chart takes the full width, funnel and insights share the next row. */
+@media (max-width: 980px) {
+	.dash-grid {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	.dash-performance {
+		grid-column: 1 / -1;
+	}
+}
+
+@media (max-width: 760px) {
+	.dash-grid {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
+@media (max-width: 520px) {
+	.dash-kpis {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
+
+/* ==================== Lead Performance: smoothed area chart ==================== */
+
+.dash-chart .dash-point {
+	fill: var(--dash-series);
+	stroke: var(--zc-surface);
+	stroke-width: 2.5;
+	transition: r 140ms var(--zc-ease);
+}
+
+.dash-chart .dash-point.is-active {
+	stroke-width: 3;
+}
+
+/* Soft glow behind the hovered point. */
+.dash-point-halo {
+	fill: color-mix(in srgb, var(--dash-series) 22%, transparent);
+	pointer-events: none;
+}
+
+.dash-chart .dash-crosshair {
+	stroke: color-mix(in srgb, var(--dash-series) 55%, var(--zc-text-subtle));
+	stroke-width: 1.5;
+	stroke-dasharray: 4 4;
+}
+
+/* Dark bubble above the point, with a little pointer underneath. */
+.dash-chart .dash-tooltip {
+	gap: 2px;
+	min-width: 124px;
+	padding: 8px 12px;
+	border-radius: 10px;
+	background: #1b1f3a;
+	box-shadow: 0 12px 28px -10px rgb(15 23 42 / 55%);
+	color: #fff;
+	text-align: left;
+	transform: translate(-50%, -100%);
+}
+
+.dash-chart .dash-tooltip::after {
+	position: absolute;
+	top: 100%;
+	left: calc(50% + var(--caret-x, 0px));
+	border: 6px solid transparent;
+	border-top-color: #1b1f3a;
+	content: "";
+	transform: translateX(-50%);
+}
+
+.dash-chart .dash-tooltip strong {
+	font-size: 13px;
+	font-weight: 700;
+}
+
+.dash-tooltip-change {
+	font-size: 12px;
+	font-weight: 700;
+	opacity: 1 !important;
+}
+
+.dash-tooltip-change.is-up {
+	color: #4ade80;
+}
+
+.dash-tooltip-change.is-down {
+	color: #f87171;
+}
+
+.dash-tooltip-change.is-flat {
+	color: #cbd5e1;
+}
+
+.dash-chart .dash-tooltip-date {
+	color: rgb(255 255 255 / 70%);
+	font-size: 11px;
+	opacity: 1;
+}
+
+/* In dark mode the bubble is light, so it still stands out from the card. */
+:root.dark .dash-chart .dash-tooltip {
+	background: #eef1ff;
+	color: #12162b;
+}
+
+:root.dark .dash-chart .dash-tooltip::after {
+	border-top-color: #eef1ff;
+}
+
+:root.dark .dash-chart .dash-tooltip-date {
+	color: rgb(18 22 43 / 65%);
+}
+
+:root.dark .dash-tooltip-change.is-up {
+	color: #15803d;
+}
+
+:root.dark .dash-tooltip-change.is-down {
+	color: #b91c1c;
+}
+
+:root.dark .dash-tooltip-change.is-flat {
+	color: #475569;
+}
+
+
+/* ==================== KPI card trend lines (.dash-kpis) ==================== */
+
+.dash-kpi .dash-sparkline {
+	position: relative;
+	display: block;
+	min-width: 0;
+	height: 38px;
+	cursor: crosshair;
+}
+
+.dash-kpi .dash-sparkline svg {
+	display: block;
+	overflow: visible;
+}
+
+.dash-spark-dot {
+	fill: var(--dash-series);
+	stroke: var(--zc-surface);
+	stroke-width: 2;
+	transition: cx 120ms var(--zc-ease), cy 120ms var(--zc-ease);
+}
+
+/* Soft pulse around the latest week's dot. */
+.dash-spark-glow {
+	fill: color-mix(in srgb, var(--dash-series) 28%, transparent);
+	transform-box: fill-box;
+	transform-origin: center;
+	animation: dash-spark-pulse 2.4s ease-in-out infinite;
+}
+
+@keyframes dash-spark-pulse {
+	50% {
+		opacity: 0.35;
+		transform: scale(1.45);
+	}
+}
+
+.dash-spark-guide {
+	stroke: color-mix(in srgb, var(--dash-series) 55%, transparent);
+	stroke-dasharray: 3 3;
+}
+
+.dash-spark-tip {
+	position: absolute;
+	z-index: 3;
+	bottom: calc(100% + 6px);
+	display: grid;
+	min-width: 76px;
+	padding: 5px 8px;
+	border-radius: 8px;
+	background: #1b1f3a;
+	box-shadow: 0 10px 22px -10px rgb(15 23 42 / 55%);
+	color: rgb(255 255 255 / 75%);
+	font-size: 10.5px;
+	line-height: 1.3;
+	pointer-events: none;
+	text-align: center;
+	transform: translateX(-50%);
+	white-space: nowrap;
+}
+
+.dash-spark-tip strong {
+	color: #fff;
+	font-size: 12px;
+}
+
+:root.dark .dash-spark-tip {
+	background: #eef1ff;
+	color: rgb(18 22 43 / 70%);
+}
+
+:root.dark .dash-spark-tip strong {
+	color: #12162b;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.dash-spark-glow {
+		animation: none;
+	}
+}
+
+
+/* ==================== Lead Funnel: 3D funnel + legend ==================== */
+
+/* Stage colours: the theme colour, then teal and orange derived from it (fixed hue steps), so the
+   three stay distinct whatever accent is chosen. Checked for colour-blind separation. */
+.dash-funnel-card {
+	--funnel-1: var(--zc-accent);
+	--funnel-2: #00b8ad;
+	--funnel-3: #f48e2e;
+}
+
+@supports (color: oklch(from red l c h)) {
+	.dash-funnel-card {
+		--funnel-2: oklch(from var(--zc-accent) 0.7 0.13 calc(h - 95));
+		--funnel-3: oklch(from var(--zc-accent) 0.74 0.16 calc(h + 135));
+	}
+}
+
+:root.dark .dash-funnel-card {
+	--funnel-2: #00a39a;
+	--funnel-3: #d4771a;
+}
+
+@supports (color: oklch(from red l c h)) {
+	:root.dark .dash-funnel-card {
+		--funnel-2: oklch(from var(--zc-accent) 0.64 0.12 calc(h - 95));
+		--funnel-3: oklch(from var(--zc-accent) 0.66 0.15 calc(h + 135));
+	}
+}
+
+.dash-funnel-card .dash-funnel {
+	display: grid;
+	grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+	align-content: center;
+	align-items: center;
+	gap: 6px 14px;
+	margin: 6px 0 0;
+}
+
+.dash-funnel-art {
+	width: 100%;
+	max-width: 210px;
+	height: auto;
+	justify-self: center;
+	overflow: visible;
+	filter: drop-shadow(0 14px 16px color-mix(in srgb, var(--zc-accent) 28%, transparent));
+}
+
+.dash-funnel-tone.is-1 { --tone: var(--funnel-1); }
+.dash-funnel-tone.is-2 { --tone: var(--funnel-2); }
+.dash-funnel-tone.is-3 { --tone: var(--funnel-3); }
+
+/* Lit from the left: light edge, true colour, darker right side, for a rounded 3D look. */
+.dash-funnel-tone .is-light { stop-color: color-mix(in srgb, var(--tone) 62%, #fff); }
+.dash-funnel-tone .is-base { stop-color: var(--tone); }
+.dash-funnel-tone .is-dark { stop-color: color-mix(in srgb, var(--tone) 72%, #000); }
+
+.dash-funnel-band {
+	transform-box: fill-box;
+	transform-origin: center top;
+	transition: opacity 180ms ease, transform 220ms var(--zc-ease);
+	animation: dash-funnel-drop 520ms var(--zc-ease) backwards;
+	cursor: default;
+}
+
+@keyframes dash-funnel-drop {
+	from {
+		opacity: 0;
+		transform: translateY(-10px) scaleY(0.85);
+	}
+}
+
+.dash-funnel-band.is-1 { --tone: var(--funnel-1); }
+.dash-funnel-band.is-2 { --tone: var(--funnel-2); }
+.dash-funnel-band.is-3 { --tone: var(--funnel-3); }
+
+/* The top edge of each band: a lighter oval, as if seen slightly from above. */
+.dash-funnel-rim {
+	fill: color-mix(in srgb, var(--tone) 55%, #fff);
+}
+
+/* The open mouth of the funnel. */
+.dash-funnel-mouth {
+	fill: color-mix(in srgb, var(--tone) 65%, #1b1440);
+}
+
+.dash-funnel.has-active .dash-funnel-band:not(.is-active),
+.dash-funnel.has-active .dash-funnel-item:not(.is-active) {
+	opacity: 0.4;
+}
+
+.dash-funnel-band.is-active {
+	transform: scale(1.04);
+}
+
+.dash-funnel-legend {
+	display: grid;
+	gap: 14px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.dash-funnel-item {
+	display: grid;
+	grid-template-columns: 12px minmax(0, 1fr);
+	column-gap: 9px;
+	align-items: center;
+	transition: opacity 180ms ease;
+}
+
+.dash-funnel-item.is-1 { --tone: var(--funnel-1); }
+.dash-funnel-item.is-2 { --tone: var(--funnel-2); }
+.dash-funnel-item.is-3 { --tone: var(--funnel-3); }
+
+.dash-funnel-dot {
+	width: 11px;
+	height: 11px;
+	border-radius: 50%;
+	background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--tone) 55%, #fff), var(--tone));
+	box-shadow: 0 0 0 3px color-mix(in srgb, var(--tone) 18%, transparent);
+}
+
+.dash-funnel-label {
+	color: var(--zc-text-muted);
+	font-size: 12.5px;
+	font-weight: 500;
+}
+
+.dash-funnel-item strong {
+	grid-column: 2;
+	color: var(--zc-text);
+	font-size: 20px;
+	font-weight: 800;
+	font-variant-numeric: tabular-nums;
+	letter-spacing: -0.02em;
+	line-height: 1.2;
+}
+
+.dash-funnel-item small {
+	grid-column: 2;
+	color: var(--zc-text-subtle);
+	font-size: 10.5px;
+}
+
+/* Narrow card: funnel above, legend below in three columns. */
+@media (max-width: 1180px) and (min-width: 981px) {
+	.dash-funnel-card .dash-funnel {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.dash-funnel-art {
+		max-width: 150px;
+	}
+
+	.dash-funnel-legend {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 8px;
+	}
+
+	.dash-funnel-item strong {
+		font-size: 16px;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.dash-funnel-band {
+		animation: none;
+	}
+}
+
+/* ==================== KPI cards: even more compact ==================== */
+
+.dash-kpis {
+	gap: 10px;
+}
+
+.dash-kpi {
+	gap: 4px 10px;
+	padding: 9px 12px;
+	border-radius: 12px;
+}
+
+.dash-kpi-icon {
+	width: 32px;
+	height: 32px;
+	border-radius: 9px;
+}
+
+.dash-kpi-icon svg {
+	width: 16px;
+	height: 16px;
+}
+
+.dash-kpi h3 {
+	font-size: 11.5px;
+}
+
+.dash-kpi-value {
+	margin-top: 0;
+	font-size: 18px;
+	line-height: 1.15;
+}
+
+.dash-change {
+	font-size: 11px;
+}
+
+.dash-kpi .dash-sparkline {
+	height: 32px;
+}
+
+.dash-kpi.is-skeleton {
+	min-height: 54px;
+}
+
+
+/* ==================== Lead Navigator toolbar: themed dropdowns ==================== */
+
+.dash-navigator-tools {
+	align-items: stretch;
+}
+
+.dash-navigator-tools .zc-select {
+	min-width: 150px;
+}
+
+.dash-navigator-tools .dash-search,
+.dash-navigator-tools .dash-button {
+	min-height: 40px;
+	border-radius: 12px;
+}
+
+.dash-navigator-tools .dash-search {
+	border-color: var(--zc-border-strong);
+}
+
+@media (max-width: 760px) {
+	.dash-navigator-tools .zc-select {
+		width: 100%;
+	}
+}

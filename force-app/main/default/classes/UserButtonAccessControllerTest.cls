@@ -559,9 +559,9 @@ private class UserButtonAccessControllerTest {
 
 
             System.assertEquals(
-                2,
+                3,
                 response.users.size(),
-                'Manager should have two team members'
+                'Manager should see themselves and their two direct reports'
             );
 
 
@@ -591,11 +591,11 @@ private class UserButtonAccessControllerTest {
 
     /*
      * ============================================================
-     * VERIFY ONLY DIRECT REPORTS ARE RETURNED
+     * VERIFY THE MANAGER AND THEIR DIRECT REPORTS ARE RETURNED
      * ============================================================
      */
     @IsTest
-    static void testTeamMembersOnlyDirectReports() {
+    static void testTeamMembersIncludeSelfAndDirectReports() {
 
         User manager = getManager();
         User user1 = getUserOne();
@@ -630,10 +630,85 @@ private class UserButtonAccessControllerTest {
             );
 
             System.assertEquals(
-                false,
+                true,
                 returnedUserIds.contains(manager.Id),
-                'Manager should not appear in own team member list'
+                'The signed-in user should appear in their own list'
             );
         }
+    }
+
+
+    /*
+     * ============================================================
+     * ROLE HIERARCHY: ROLES BELOW YOURS ARE INCLUDED, OTHERS ARE NOT
+     * ============================================================
+     */
+    private static User newUser(String lastName, Id roleId, String key) {
+        return new User(
+            FirstName = 'Hierarchy',
+            LastName = lastName,
+            Alias = ('h' + lastName).left(8),
+            Email = lastName.toLowerCase() + key + '@test.com',
+            Username = lastName.toLowerCase() + key + '@test.com',
+            CommunityNickname = lastName.toLowerCase() + key,
+            TimeZoneSidKey = 'Asia/Kolkata',
+            LocaleSidKey = 'en_US',
+            EmailEncodingKey = 'UTF-8',
+            LanguageLocaleKey = 'en_US',
+            ProfileId = UserInfo.getProfileId(),
+            UserRoleId = roleId
+        );
+    }
+
+    @IsTest
+    static void testTeamMembersIncludeRoleHierarchy() {
+        String key = String.valueOf(DateTime.now().getTime());
+        User head;
+        User subordinate;
+        User grandSubordinate;
+        User outsider;
+
+        System.runAs(new User(Id = UserInfo.getUserId())) {
+            UserRole headRole = new UserRole(Name = 'Head ' + key);
+            UserRole otherRole = new UserRole(Name = 'Other ' + key);
+            insert new List<UserRole>{ headRole, otherRole };
+
+            UserRole childRole = new UserRole(Name = 'Child ' + key, ParentRoleId = headRole.Id);
+            insert childRole;
+            UserRole grandchildRole = new UserRole(Name = 'Grandchild ' + key, ParentRoleId = childRole.Id);
+            insert grandchildRole;
+
+            head = newUser('Head', headRole.Id, key);
+            subordinate = newUser('Child', childRole.Id, key);
+            grandSubordinate = newUser('Grandchild', grandchildRole.Id, key);
+            outsider = newUser('Outsider', otherRole.Id, key);
+            insert new List<User>{ head, subordinate, grandSubordinate, outsider };
+        }
+
+        System.runAs(head) {
+            Test.startTest();
+            UserButtonAccessController.TeamMemberResponse response =
+                UserButtonAccessController.getTeamMembersWithFilters();
+            Test.stopTest();
+
+            Set<Id> returnedUserIds = new Set<Id>();
+            for (User u : response.users) {
+                returnedUserIds.add(u.Id);
+            }
+
+            System.assert(returnedUserIds.contains(head.Id), 'The signed-in user should be listed');
+            System.assert(returnedUserIds.contains(subordinate.Id), 'Users in a child role should be listed');
+            System.assert(returnedUserIds.contains(grandSubordinate.Id), 'Users in a grandchild role should be listed');
+            System.assert(!returnedUserIds.contains(outsider.Id), 'Users outside the hierarchy should not be listed');
+        }
+    }
+
+    @IsTest
+    static void testSubordinateRoleIdsWithoutRole() {
+        System.assertEquals(
+            0,
+            UserButtonAccessController.getSubordinateRoleIds(null).size(),
+            'A user without a role has no subordinate roles'
+        );
     }
 }

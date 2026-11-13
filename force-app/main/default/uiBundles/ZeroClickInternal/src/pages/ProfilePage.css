@@ -432,3 +432,852 @@ a.agent-info-value {
 	height: 10px;
 	background: var(--zc-text-subtle);
 }
+
+
+/* Log out (moved here from the sidebar): top right of the Profile heading. */
+.agent-profile-heading {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+}
+
+.agent-logout {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	padding: 8px 14px;
+	border: 1px solid var(--zc-danger-border, var(--zc-border-strong));
+	border-radius: 10px;
+	background: var(--zc-surface);
+	color: var(--zc-danger);
+	font-size: 13px;
+	font-weight: 600;
+	text-decoration: none;
+	transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.agent-logout:hover {
+	border-color: var(--zc-danger);
+	background: var(--zc-danger-soft);
+}
+
+.agent-logout:focus-visible {
+	outline: none;
+	box-shadow: 0 0 0 3px var(--zc-accent-ring);
+}
+
+
+/* ==================== PROFILE PAGE (redesign) ====================
+   Identity card on the left, numbers and details on the right. Theme tokens only, so it follows
+   the accent colour and light/dark mode. */
+
+.pf-page {
+	position: relative;
+	isolation: isolate;
+	padding: 22px 24px 28px;
+}
+
+/* Soft theme-colour glow behind the top of the page. */
+.pf-page::before {
+	position: absolute;
+	z-index: -1;
+	inset: 0 0 auto;
+	height: 320px;
+	background: radial-gradient(40rem 16rem at 20% -6%, color-mix(in srgb, var(--zc-accent) 13%, transparent), transparent 70%);
+	content: "";
+	pointer-events: none;
+}
+
+.pf-heading {
+	display: flex;
+	align-items: flex-end;
+	justify-content: space-between;
+	gap: 12px;
+	margin-bottom: 18px;
+}
+
+.pf-heading .agent-logout {
+	flex: none;
+	white-space: nowrap;
+}
+
+.pf-heading h1 {
+	margin: 0;
+	color: var(--zc-text);
+	font-size: 24px;
+	font-weight: 800;
+	letter-spacing: -0.025em;
+}
+
+.pf-heading p {
+	margin: 3px 0 0;
+	color: var(--zc-text-muted);
+	font-size: 13px;
+}
+
+.pf-layout {
+	display: grid;
+	grid-template-columns: minmax(270px, 320px) minmax(0, 1fr);
+	align-items: start;
+	gap: 18px;
+}
+
+.pf-card {
+	position: relative;
+	border: 1px solid var(--zc-border);
+	border-radius: 18px;
+	background: color-mix(in srgb, var(--zc-surface) 92%, transparent);
+	box-shadow: var(--zc-shadow-sm), 0 14px 30px -24px color-mix(in srgb, var(--zc-accent) 50%, transparent);
+	animation: pf-in 380ms var(--zc-ease) backwards;
+}
+
+@keyframes pf-in {
+	from {
+		opacity: 0;
+		transform: translateY(8px);
+	}
+}
+
+/* ---------- Identity card ---------- */
+
+.pf-identity {
+	position: sticky;
+	top: 0;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	padding: 0 20px 20px;
+	overflow: hidden;
+	text-align: center;
+}
+
+.pf-cover {
+	align-self: stretch;
+	height: 92px;
+	margin: 0 -20px;
+	background:
+		radial-gradient(14rem 6rem at 85% 0%, rgb(255 255 255 / 22%), transparent 70%),
+		linear-gradient(130deg, var(--zc-accent), color-mix(in srgb, var(--zc-accent) 55%, #8b5cf6) 60%, color-mix(in srgb, var(--zc-accent) 45%, #22d3ee));
+}
+
+.pf-avatar-wrap {
+	position: relative;
+	margin-top: -48px;
+}
+
+.pf-avatar {
+	display: grid;
+	width: 96px;
+	height: 96px;
+	place-items: center;
+	border: 4px solid var(--zc-surface);
+	border-radius: 50%;
+	background: var(--zc-accent-soft);
+	box-shadow: 0 10px 24px -10px color-mix(in srgb, var(--zc-accent) 70%, transparent);
+	color: var(--zc-accent-strong);
+	object-fit: cover;
+}
+
+.pf-avatar svg {
+	width: 40px;
+	height: 40px;
+}
+
+.pf-avatar-edit {
+	position: absolute;
+	right: 2px;
+	bottom: 4px;
+	display: grid;
+	width: 32px;
+	height: 32px;
+	place-items: center;
+	padding: 0;
+	border: 3px solid var(--zc-surface);
+	border-radius: 50%;
+	background: var(--zc-accent);
+	color: var(--zc-accent-contrast);
+	cursor: pointer;
+	transition: transform 160ms var(--zc-ease), background-color 160ms ease;
+}
+
+.pf-avatar-edit:hover {
+	background: var(--zc-accent-hover);
+	transform: scale(1.08);
+}
+
+.pf-name {
+	margin: 12px 0 0;
+	color: var(--zc-text);
+	font-size: 19px;
+	font-weight: 800;
+	letter-spacing: -0.02em;
+}
+
+.pf-subtitle {
+	margin: 3px 0 0;
+	color: var(--zc-text-muted);
+	font-size: 13px;
+}
+
+.pf-badges {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 6px;
+	margin-top: 12px;
+}
+
+.pf-status,
+.pf-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 4px 10px;
+	border-radius: 999px;
+	font-size: 11.5px;
+	font-weight: 600;
+}
+
+.pf-status {
+	background: var(--zc-success-soft);
+	color: var(--zc-success);
+}
+
+.pf-status.is-away {
+	background: var(--zc-surface-muted);
+	color: var(--zc-text-muted);
+}
+
+.pf-status-dot {
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: currentColor;
+	box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 22%, transparent);
+}
+
+.pf-chip {
+	border: 1px solid var(--zc-border);
+	background: var(--zc-surface-muted);
+	color: var(--zc-text-muted);
+}
+
+.pf-actions {
+	display: flex;
+	align-self: stretch;
+	gap: 8px;
+	margin-top: 16px;
+}
+
+.pf-button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 7px;
+	min-height: 38px;
+	padding: 0 14px;
+	border: 1px solid var(--zc-border-strong);
+	border-radius: 11px;
+	background: var(--zc-surface);
+	color: var(--zc-text);
+	font: inherit;
+	font-size: 13px;
+	font-weight: 600;
+	text-decoration: none;
+	cursor: pointer;
+	transition: transform 160ms var(--zc-ease), border-color 160ms ease, background-color 160ms ease, box-shadow 160ms ease;
+}
+
+.pf-button:hover:not(.is-disabled) {
+	border-color: var(--zc-accent-border);
+	transform: translateY(-1px);
+}
+
+.pf-button.is-primary {
+	flex: 1;
+	border-color: transparent;
+	background: linear-gradient(135deg, var(--zc-accent), color-mix(in srgb, var(--zc-accent) 72%, #8b5cf6));
+	box-shadow: 0 10px 20px -12px var(--zc-accent);
+	color: var(--zc-accent-contrast);
+}
+
+.pf-button.is-icon {
+	width: 40px;
+	padding: 0;
+	color: var(--zc-accent-strong);
+}
+
+.pf-button.is-muted {
+	color: var(--zc-text-subtle);
+}
+
+.pf-button.is-disabled {
+	cursor: default;
+	opacity: 0.45;
+}
+
+.pf-button:focus-visible,
+.pf-avatar-edit:focus-visible,
+.pf-link:focus-visible,
+.pf-add:focus-visible,
+.pf-missing-chip:focus-visible,
+.pf-icon-button:focus-visible,
+.pf-tabs button:focus-visible {
+	outline: none;
+	box-shadow: 0 0 0 3px var(--zc-accent-ring);
+}
+
+.pf-link {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	margin-top: 4px;
+	padding: 3px 6px;
+	border: 0;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--zc-accent-strong);
+	font: inherit;
+	font-size: 12.5px;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.pf-link:hover {
+	background: var(--zc-accent-softer);
+}
+
+/* Profile strength meter */
+.pf-complete {
+	align-self: stretch;
+	margin-top: 18px;
+	padding: 14px;
+	border: 1px solid var(--zc-border);
+	border-radius: 14px;
+	background: var(--zc-surface-muted);
+	text-align: left;
+}
+
+.pf-complete-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	color: var(--zc-text);
+	font-size: 12.5px;
+	font-weight: 600;
+}
+
+.pf-complete-head span {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.pf-complete-head svg {
+	color: var(--zc-accent);
+}
+
+.pf-complete-head strong {
+	color: var(--zc-accent-strong);
+	font-size: 14px;
+}
+
+.pf-meter {
+	height: 7px;
+	margin-top: 8px;
+	overflow: hidden;
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--zc-accent) 12%, var(--zc-surface));
+}
+
+.pf-meter span {
+	display: block;
+	height: 100%;
+	border-radius: inherit;
+	background: linear-gradient(90deg, var(--zc-accent), color-mix(in srgb, var(--zc-accent) 55%, #22d3ee));
+	transition: width 600ms var(--zc-ease);
+}
+
+.pf-complete p {
+	margin: 10px 0 8px;
+	color: var(--zc-text-muted);
+	font-size: 12px;
+}
+
+.pf-complete .pf-complete-done {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin-bottom: 0;
+	color: var(--zc-success);
+	font-weight: 600;
+}
+
+.pf-missing {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.pf-missing-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 4px 10px;
+	border: 1px dashed var(--zc-accent-border);
+	border-radius: 999px;
+	background: var(--zc-surface);
+	color: var(--zc-accent-strong);
+	font: inherit;
+	font-size: 11.5px;
+	font-weight: 600;
+	cursor: pointer;
+	transition: background-color 140ms ease, border-style 140ms ease;
+}
+
+.pf-missing-chip:hover {
+	border-style: solid;
+	background: var(--zc-accent-softer);
+}
+
+/* ---------- Right column ---------- */
+
+.pf-main {
+	display: grid;
+	/* One column that never grows past its space (a wide child would otherwise stretch it). */
+	grid-template-columns: minmax(0, 1fr);
+	min-width: 0;
+	gap: 14px;
+}
+
+.pf-stats {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 12px;
+}
+
+.pf-stat {
+	--tone: var(--zc-accent);
+	--tone-soft: var(--zc-accent-soft);
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 14px 16px;
+}
+
+.pf-stat.is-deals {
+	--tone: var(--zc-success);
+	--tone-soft: var(--zc-success-soft);
+}
+
+.pf-stat.is-revenue {
+	--tone: var(--zc-warning);
+	--tone-soft: var(--zc-warning-soft);
+}
+
+.pf-stat-icon {
+	display: grid;
+	width: 42px;
+	height: 42px;
+	flex: none;
+	place-items: center;
+	border-radius: 12px;
+	background: var(--tone-soft);
+	color: var(--tone);
+}
+
+.pf-stat div {
+	display: grid;
+	min-width: 0;
+}
+
+.pf-stat strong {
+	overflow: hidden;
+	color: var(--zc-text);
+	font-size: 22px;
+	font-weight: 800;
+	font-variant-numeric: tabular-nums;
+	letter-spacing: -0.02em;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.pf-stat span {
+	color: var(--zc-text-muted);
+	font-size: 12px;
+}
+
+/* Tabs: a pill switcher */
+.pf-tabs {
+	display: inline-flex;
+	justify-self: start;
+	gap: 3px;
+	padding: 4px;
+	border: 1px solid var(--zc-border);
+	border-radius: 999px;
+	background: var(--zc-surface-muted);
+}
+
+.pf-tabs button {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	padding: 7px 14px;
+	border: 0;
+	border-radius: 999px;
+	background: transparent;
+	color: var(--zc-text-muted);
+	font: inherit;
+	font-size: 13px;
+	font-weight: 600;
+	cursor: pointer;
+	transition: background-color 160ms ease, color 160ms ease, box-shadow 160ms ease;
+}
+
+.pf-tabs button:hover {
+	color: var(--zc-text);
+}
+
+.pf-tabs button.is-active {
+	background: var(--zc-accent);
+	box-shadow: 0 6px 14px -8px var(--zc-accent);
+	color: var(--zc-accent-contrast);
+}
+
+.pf-panel {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 14px;
+	animation: pf-in 260ms var(--zc-ease) backwards;
+}
+
+.pf-section {
+	padding: 16px 18px;
+}
+
+.pf-section-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	margin-bottom: 10px;
+}
+
+.pf-section-head h3 {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin: 0;
+	color: var(--zc-text);
+	font-size: 14px;
+	font-weight: 700;
+}
+
+.pf-section-head + .pf-person + .pf-section-head {
+	margin-top: 18px;
+}
+
+.pf-count {
+	padding: 1px 8px;
+	border-radius: 999px;
+	background: var(--zc-accent-soft);
+	color: var(--zc-accent-strong);
+	font-size: 11.5px;
+}
+
+.pf-about {
+	margin: 0;
+	color: var(--zc-text);
+	font-size: 13.5px;
+	line-height: 1.6;
+	white-space: pre-line;
+}
+
+.pf-about.is-empty {
+	color: var(--zc-text-subtle);
+	font-style: italic;
+}
+
+.pf-two-col {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 14px;
+}
+
+.pf-details {
+	display: grid;
+	gap: 4px;
+}
+
+.pf-detail {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 9px 8px;
+	border-radius: 10px;
+	transition: background-color 140ms ease;
+}
+
+.pf-detail:hover {
+	background: var(--zc-surface-hover);
+}
+
+.pf-detail-icon {
+	display: grid;
+	width: 34px;
+	height: 34px;
+	flex: none;
+	place-items: center;
+	border-radius: 10px;
+	background: var(--zc-accent-softer);
+	color: var(--zc-accent);
+}
+
+.pf-detail.is-empty .pf-detail-icon {
+	background: var(--zc-surface-muted);
+	color: var(--zc-text-subtle);
+}
+
+.pf-detail-text {
+	display: grid;
+	flex: 1;
+	min-width: 0;
+}
+
+.pf-detail-label {
+	color: var(--zc-text-muted);
+	font-size: 11.5px;
+}
+
+.pf-detail-value {
+	overflow: hidden;
+	color: var(--zc-text);
+	font-size: 13.5px;
+	font-weight: 600;
+	text-decoration: none;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+a.pf-detail-value:hover {
+	color: var(--zc-accent-strong);
+	text-decoration: underline;
+}
+
+.pf-detail-value.is-muted {
+	color: var(--zc-text-subtle);
+	font-weight: 500;
+}
+
+.pf-add {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: 3px;
+	padding: 4px 9px;
+	border: 1px solid var(--zc-accent-border);
+	border-radius: 999px;
+	background: var(--zc-surface);
+	color: var(--zc-accent-strong);
+	font: inherit;
+	font-size: 11.5px;
+	font-weight: 600;
+	cursor: pointer;
+	transition: background-color 140ms ease;
+}
+
+.pf-add:hover {
+	background: var(--zc-accent-softer);
+}
+
+.pf-icon-button {
+	display: grid;
+	width: 30px;
+	height: 30px;
+	flex: none;
+	place-items: center;
+	padding: 0;
+	border: 0;
+	border-radius: 8px;
+	background: transparent;
+	color: var(--zc-text-muted);
+	cursor: pointer;
+	transition: background-color 140ms ease, color 140ms ease;
+}
+
+.pf-icon-button:hover {
+	background: var(--zc-accent-soft);
+	color: var(--zc-accent-strong);
+}
+
+.pf-icon-button.is-done {
+	color: var(--zc-success);
+}
+
+/* Team */
+.pf-person {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 10px;
+	border: 1px solid var(--zc-border);
+	border-radius: 12px;
+	background: var(--zc-surface);
+	transition: border-color 140ms ease, transform 160ms var(--zc-ease);
+}
+
+.pf-person:hover {
+	border-color: var(--zc-accent-border);
+	transform: translateY(-1px);
+}
+
+.pf-person.is-manager {
+	background: var(--zc-accent-softer);
+}
+
+.pf-person div {
+	display: grid;
+	min-width: 0;
+}
+
+.pf-person strong {
+	overflow: hidden;
+	color: var(--zc-text);
+	font-size: 13.5px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.pf-person span {
+	color: var(--zc-text-muted);
+	font-size: 12px;
+}
+
+.pf-person-avatar {
+	display: grid;
+	width: 40px;
+	height: 40px;
+	flex: none;
+	place-items: center;
+	border-radius: 50%;
+	color: #1f2937;
+	font-size: 13px;
+	font-weight: 700;
+	object-fit: cover;
+}
+
+.pf-team-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+	gap: 10px;
+}
+
+.pf-empty {
+	margin: 0;
+	color: var(--zc-text-muted);
+	font-size: 13px;
+}
+
+.pf-empty-state {
+	display: grid;
+	justify-items: center;
+	gap: 6px;
+	padding: 28px 16px;
+	text-align: center;
+}
+
+.pf-empty-state > span {
+	display: grid;
+	width: 54px;
+	height: 54px;
+	place-items: center;
+	margin-bottom: 4px;
+	border-radius: 16px;
+	background: var(--zc-accent-soft);
+	color: var(--zc-accent);
+}
+
+.pf-empty-state strong {
+	color: var(--zc-text);
+	font-size: 14px;
+}
+
+.pf-empty-state p {
+	max-width: 380px;
+	margin: 0 0 8px;
+	color: var(--zc-text-muted);
+	font-size: 13px;
+}
+
+/* ---------- Dark mode: glass cards like the rest of the app ---------- */
+
+:root.dark .pf-card {
+	border-color: rgb(255 255 255 / 8%);
+	background: linear-gradient(180deg, rgb(255 255 255 / 5%), rgb(255 255 255 / 2%));
+	box-shadow: inset 0 1px 0 rgb(255 255 255 / 4%), 0 16px 34px -22px rgb(0 0 0 / 70%);
+}
+
+:root.dark .pf-complete,
+:root.dark .pf-person,
+:root.dark .pf-button:not(.is-primary),
+:root.dark .pf-add,
+:root.dark .pf-missing-chip {
+	background: rgb(255 255 255 / 4%);
+}
+
+:root.dark .pf-avatar,
+:root.dark .pf-avatar-edit {
+	border-color: #1a1f38;
+}
+
+/* ---------- Responsive ---------- */
+
+@media (max-width: 1180px) {
+	.pf-two-col {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
+@media (max-width: 900px) {
+	.pf-layout {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.pf-identity {
+		position: static;
+	}
+}
+
+@media (max-width: 640px) {
+	.pf-page {
+		padding: 16px;
+	}
+
+	.pf-stats {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.pf-tabs {
+		justify-self: stretch;
+	}
+
+	.pf-tabs button {
+		flex: 1;
+		justify-content: center;
+		min-width: 0;
+		padding: 7px 8px;
+	}
+
+	/* Labels only on phones, so all three tabs fit. */
+	.pf-tabs button svg {
+		display: none;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.pf-card,
+	.pf-panel {
+		animation: none;
+	}
+}
