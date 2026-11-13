@@ -6,11 +6,88 @@ import "./LeadRecordForm.css";
 
 const MASTER_RECORD_TYPE_ID = "012000000000000AAA";
 
-// The org's Lead page layouts have no financial section, so the form adds one with these fields
-// (labels, types and picklist values still come from Salesforce). Fields missing from the org or
-// not editable by the user are skipped; any already on the layout move here instead of repeating.
-const FINANCIAL_SECTION_HEADING = "Financial Details";
-const FINANCIAL_FIELDS = ["AnnualRevenue", "Funding_Stage__c", "Funding_Amount__c", "Funding_Date__c", "Funding__c"];
+/**
+ * The form follows the org's Lead record page (Lead / Company / Technology / Financial details,
+ * System information, Description, Notes), which has more fields than the classic page layout the
+ * UI API returns. Only the arrangement lives here: labels, types, picklist values, defaults and
+ * permissions all come from Salesforce, and a field the org doesn't have (or the user can't
+ * create/edit) is left out. Layout fields not listed here still appear under "Additional Information".
+ *
+ * Each item is one grid cell (two columns, filled row by row); several fields in one item form a
+ * group (Name, Address). editOnly items only show when editing an existing Lead.
+ */
+const LEAD_FORM_SECTIONS = [
+  {
+    heading: "Lead Details",
+    items: [
+      { fields: ["OwnerId"], label: "Lead Owner" },
+      { fields: ["Phone"] },
+      { fields: ["Salutation", "FirstName", "LastName"], label: "Name" },
+      { fields: ["Status"], label: "Lead Status" },
+      { fields: ["Lead_Category__c"] },
+      { fields: ["LeadSource"] },
+      { fields: ["Title"] },
+      { fields: ["LeadScore__c"] },
+      { fields: ["Email"] },
+      { fields: ["Department__c"] },
+      { fields: ["LinkedIn_URL__c"] },
+      // { fields: ["Instagram__c"] },
+      { fields: ["Decision_Maker__c"] },
+    ],
+  },
+  {
+    heading: "Company Details",
+    items: [
+      { fields: ["Company"] },
+      { fields: ["Region__c"] },
+      { fields: ["Street", "City", "State", "PostalCode", "Country"], label: "Address" },
+      { fields: ["Workforce_Size__c"] },
+      { fields: ["Website"] },
+      { fields: ["Industry"] },
+      { fields: ["NumberOfEmployees"], label: "No. of Employees" },
+      { fields: ["Tags__c"] },
+    ],
+  },
+  {
+    heading: "Technology Details",
+    items: [
+      { fields: ["ProductInterest__c"] },
+      { fields: ["AnnualRevenue"] },
+      { fields: ["Technology__c"] },
+    ],
+  },
+  {
+    heading: "Financial Details",
+    items: [
+      { fields: ["Funding__c"] },
+      { fields: ["Funding_Date__c"] },
+      { fields: ["Funding_Amount__c"] },
+      { fields: ["LastTransferDate"], editOnly: true },
+      { fields: ["Funding_Stage__c"] },
+    ],
+  },
+  {
+    heading: "System Information",
+    editOnly: true,
+    items: [
+      { fields: ["CreatedById"], label: "Created By" },
+      { fields: ["LastModifiedById"], label: "Last Modified By" },
+      { fields: ["CreatedDate"] },
+      { fields: ["LastModifiedDate"] },
+    ],
+  },
+  { heading: "Description Information", columns: 1, items: [{ fields: ["Description"] }] },
+  { heading: "Notes", columns: 1, items: [{ fields: ["Sales_Agent_Notes__c"] }] },
+];
+
+const FORM_FIELD_NAMES = LEAD_FORM_SECTIONS.flatMap(({ items }) => items.flatMap(({ fields }) => fields));
+// Values Edit needs beyond what the page layout returns, including the names behind lookups.
+const EDIT_EXTRA_FIELDS = [
+  ...FORM_FIELD_NAMES.filter((field) => !["Salutation", "FirstName", "LastName"].includes(field)),
+  "Owner.Name",
+  "CreatedBy.Name",
+  "LastModifiedBy.Name",
+];
 const NUMBER_TYPES = new Set(["Int", "Long", "Double", "Currency", "Percent"]);
 
 // The Create form's layout and picklists rarely change, so they are kept for a few minutes:
@@ -58,7 +135,7 @@ async function loadLeadLayout(recordId) {
   const [data, financial] = await Promise.all([
     uiApiRequest(`ui-api/record-ui/${encodeURIComponent(recordId)}?modes=Edit&layoutTypes=Full`, "GET"),
     uiApiRequest(
-      `ui-api/records/${encodeURIComponent(recordId)}?optionalFields=${FINANCIAL_FIELDS.map((field) => `Lead.${field}`).join(",")}`,
+      `ui-api/records/${encodeURIComponent(recordId)}?optionalFields=${EDIT_EXTRA_FIELDS.map((field) => `Lead.${field}`).join(",")}`,
       "GET"
     ).catch(() => null),
   ]);
@@ -537,70 +614,76 @@ export default function LeadRecordForm({ recordId, onClose, onSaved, notify }) {
         if (!layout || !objectInfo) throw new Error("Salesforce returned no Lead page layout.");
 
         const nextValues = {};
-        const nextSections = layout.sections.filter((section) =>
-          section.layoutRows.some((row) => row.layoutItems.some((item) =>
-            item.layoutComponents.some((component) => component.componentType === "Field")
-          ))
-        ).map((section) => ({
-          id: section.id,
-          heading: section.useHeading ? section.heading : "",
-          columns: section.columns || 1,
-          items: section.layoutRows.flatMap((row) => row.layoutItems.map((item) => {
-            const fields = item.layoutComponents
-              .filter((component) => component.componentType === "Field" && objectInfo.fields[component.apiName])
-              .map((component) => {
-                const fieldInfo = objectInfo.fields[component.apiName];
-                // Lookups stay read-only: the form has no record picker.
-                const editable =
-                  (isEdit ? item.editableForUpdate && fieldInfo.updateable : item.editableForNew && fieldInfo.createable) &&
-                  fieldInfo.dataType !== "Reference";
-                if (editable) {
-                  nextValues[fieldInfo.apiName] = toInputValue(fieldInfo, loadedRecord?.fields?.[fieldInfo.apiName]?.value);
-                }
-                return {
-                  fieldInfo,
-                  editable,
-                  label: (item.layoutComponents.length > 1 ? fieldInfo.label : item.label || fieldInfo.label) || fieldInfo.apiName,
-                  required: editable && (fieldInfo.required || (item.required && item.layoutComponents.length === 1)),
-                };
-              });
-            return { label: item.label, fields };
-          })),
-        }));
 
-        // Financial Details: take these fields out of wherever the layout put them...
-        const financialSet = new Set(FINANCIAL_FIELDS);
-        const layoutFinancial = new Map();
-        nextSections.forEach((section) => {
-          section.items = section.items.filter((item) => {
-            const financialFields = item.fields.filter(({ fieldInfo }) => financialSet.has(fieldInfo.apiName));
-            if (!financialFields.length) return true;
-            financialFields.forEach((field) => layoutFinancial.set(field.fieldInfo.apiName, field));
-            item.fields = item.fields.filter(({ fieldInfo }) => !financialSet.has(fieldInfo.apiName));
-            return item.fields.length > 0;
-          });
-        });
-        // ...and list them together, adding the ones the layout leaves out.
-        const financialItems = FINANCIAL_FIELDS.map((apiName) => {
-          const existing = layoutFinancial.get(apiName);
-          if (existing) return { label: existing.label, fields: [existing] };
+        // What the page layout says about each field: its label, whether it is editable here and
+        // whether the layout makes it required.
+        const layoutFields = new Map();
+        const layoutItems = [];
+        layout.sections.forEach((section) => section.layoutRows.forEach((row) => row.layoutItems.forEach((item) => {
+          const components = item.layoutComponents.filter((component) => component.componentType === "Field" && objectInfo.fields[component.apiName]);
+          if (!components.length) return;
+          layoutItems.push({ item, components });
+          components.forEach((component) => layoutFields.set(component.apiName, {
+            label: components.length === 1 ? item.label : "",
+            editable: isEdit ? item.editableForUpdate : item.editableForNew,
+            required: item.required && components.length === 1,
+          }));
+        })));
+
+        function buildField(apiName, labelOverride, single) {
           const fieldInfo = objectInfo.fields[apiName];
-          if (!fieldInfo || !(isEdit ? fieldInfo.updateable : fieldInfo.createable)) return null;
-          nextValues[apiName] = toInputValue(fieldInfo, loadedRecord?.fields?.[apiName]?.value);
+          if (!fieldInfo) return null;
+          const fromLayout = layoutFields.get(apiName);
+          // Lookups stay read-only: the form has no record picker.
+          const editable =
+            (isEdit ? fieldInfo.updateable : fieldInfo.createable) &&
+            fieldInfo.dataType !== "Reference" &&
+            (fromLayout ? fromLayout.editable : true);
+          if (editable) {
+            nextValues[apiName] = toInputValue(fieldInfo, loadedRecord?.fields?.[apiName]?.value);
+          }
           return {
-            label: fieldInfo.label,
-            fields: [{ fieldInfo, editable: true, label: fieldInfo.label, required: Boolean(fieldInfo.required) }],
+            fieldInfo,
+            editable,
+            label: (single ? labelOverride || fromLayout?.label : "") || fieldInfo.label || apiName,
+            // A checkbox is always true or false, so it is never shown as required.
+            required: editable && fieldInfo.dataType !== "Boolean" && Boolean(fieldInfo.required || fromLayout?.required),
           };
-        }).filter(Boolean);
+        }
 
-        const builtSections = nextSections.filter((section) => section.items.length > 0);
-        if (financialItems.length) {
-          const financialSection = { id: "zc-financial-details", heading: FINANCIAL_SECTION_HEADING, columns: 2, items: financialItems };
-          // Right after "Additional Information", else before "Description Information", else last.
-          const additional = builtSections.findIndex(({ heading }) => /additional/i.test(heading));
-          const description = builtSections.findIndex(({ heading }) => /description/i.test(heading));
-          const at = additional >= 0 ? additional + 1 : description >= 0 ? description : builtSections.length;
-          builtSections.splice(at, 0, financialSection);
+        const placed = new Set();
+        const builtSections = LEAD_FORM_SECTIONS
+          .filter((section) => isEdit || !section.editOnly)
+          .map((section, sectionIndex) => ({
+            id: `zc-section-${sectionIndex}`,
+            heading: section.heading,
+            columns: section.columns ?? 2,
+            items: section.items
+              .filter((item) => isEdit || !item.editOnly)
+              .map((item) => {
+                const single = item.fields.length === 1;
+                const fields = item.fields.map((apiName) => buildField(apiName, item.label, single)).filter(Boolean);
+                fields.forEach(({ fieldInfo }) => placed.add(fieldInfo.apiName));
+                // Read-only cells only make sense when there is something to show.
+                const shown = fields.filter((field) => field.editable || readOnlyValue(field.fieldInfo, loadedRecord));
+                return { label: item.label ?? (single ? fields[0]?.label : ""), fields: shown };
+              })
+              .filter((item) => item.fields.length > 0),
+          }))
+          .filter((section) => section.items.length > 0);
+
+        // Anything else on the org's page layout keeps its place in the form, at the end.
+        const leftovers = layoutItems
+          .map(({ item, components }) => {
+            const fields = components
+              .filter((component) => !placed.has(component.apiName))
+              .map((component) => buildField(component.apiName, item.label, components.length === 1))
+              .filter((field) => field && (field.editable || readOnlyValue(field.fieldInfo, loadedRecord)));
+            return { label: item.label, fields };
+          })
+          .filter((item) => item.fields.length > 0);
+        if (leftovers.length) {
+          builtSections.push({ id: "zc-section-additional", heading: "Additional Information", columns: 2, items: leftovers });
         }
 
         if (!active) return;

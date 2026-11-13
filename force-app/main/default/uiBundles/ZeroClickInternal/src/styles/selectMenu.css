@@ -1,0 +1,224 @@
+/*
+ * Themed dropdown (SelectMenu): a pill trigger with a small caption over the chosen value, and a
+ * floating list. Theme tokens only, so it follows the accent colour and light/dark mode.
+ */
+
+.zc-select {
+	position: relative;
+	display: inline-flex;
+	min-width: 0;
+}
+
+.zc-select-trigger {
+	display: inline-flex;
+	align-items: center;
+	gap: 9px;
+	width: 100%;
+	min-height: 40px;
+	padding: 4px 12px 4px 12px;
+	border: 1px solid var(--zc-border-strong);
+	border-radius: 12px;
+	background: var(--zc-surface);
+	color: var(--zc-text);
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+	transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease, transform 150ms var(--zc-ease);
+}
+
+.zc-select-trigger:hover:not(:disabled) {
+	border-color: var(--zc-accent-border);
+	background: var(--zc-surface-hover);
+}
+
+.zc-select-trigger:focus-visible,
+.zc-select.is-open .zc-select-trigger {
+	border-color: var(--zc-accent);
+	outline: none;
+	box-shadow: 0 0 0 3px var(--zc-accent-ring);
+}
+
+.zc-select-trigger:active:not(:disabled) {
+	transform: translateY(1px);
+}
+
+.zc-select-trigger:disabled {
+	cursor: not-allowed;
+	opacity: 0.55;
+}
+
+.zc-select-icon {
+	flex: none;
+	color: var(--zc-accent);
+}
+
+.zc-select-text {
+	display: grid;
+	flex: 1;
+	min-width: 0;
+	line-height: 1.2;
+}
+
+.zc-select-caption {
+	color: var(--zc-text-subtle);
+	font-size: 10.5px;
+	font-weight: 600;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+}
+
+.zc-select-value {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	overflow: hidden;
+	color: var(--zc-text);
+	font-size: 13px;
+	font-weight: 600;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.zc-select-caret {
+	flex: none;
+	color: var(--zc-text-muted);
+	transition: transform 180ms var(--zc-ease), color 150ms ease;
+}
+
+.zc-select.is-open .zc-select-caret {
+	color: var(--zc-accent);
+	transform: rotate(180deg);
+}
+
+.zc-select-dot {
+	width: 8px;
+	height: 8px;
+	flex: none;
+	border-radius: 50%;
+}
+
+/* ---------- The list ---------- */
+
+.zc-select-list {
+	position: absolute;
+	z-index: 40;
+	top: calc(100% + 6px);
+	left: 0;
+	min-width: max(100%, 200px);
+	max-height: 280px;
+	margin: 0;
+	padding: 5px;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	border: 1px solid var(--zc-border-strong);
+	border-radius: 12px;
+	background: var(--zc-surface);
+	box-shadow: var(--zc-shadow-lg);
+	list-style: none;
+	outline: none;
+	animation: zc-select-pop 150ms var(--zc-ease) backwards;
+}
+
+.zc-select-list.is-right {
+	right: 0;
+	left: auto;
+}
+
+@keyframes zc-select-pop {
+	from {
+		opacity: 0;
+		transform: translateY(-4px) scale(0.98);
+	}
+}
+
+.zc-select-option {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 34px;
+	padding: 0 10px 0 6px;
+	border-radius: 8px;
+	color: var(--zc-text);
+	font-size: 13px;
+	white-space: nowrap;
+	cursor: pointer;
+	transition: background-color 110ms ease, color 110ms ease;
+}
+
+.zc-select-option.is-active {
+	background: var(--zc-surface-hover);
+}
+
+.zc-select-option.is-selected {
+	background: var(--zc-accent-soft);
+	color: var(--zc-accent-strong);
+	font-weight: 600;
+}
+
+.zc-select-check {
+	display: grid;
+	width: 18px;
+	flex: none;
+	place-items: center;
+	color: var(--zc-accent);
+}
+
+.zc-select-option-label {
+	flex: 1;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.zc-select-meta {
+	flex: none;
+	min-width: 22px;
+	padding: 1px 7px;
+	border-radius: 999px;
+	background: var(--zc-surface-muted);
+	color: var(--zc-text-muted);
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+	font-weight: 600;
+	text-align: center;
+}
+
+.zc-select-option.is-selected .zc-select-meta {
+	background: var(--zc-surface);
+	color: var(--zc-accent-strong);
+}
+
+/* ---------- Dark mode ---------- */
+
+:root.dark .zc-select-trigger {
+	border-color: rgb(255 255 255 / 12%);
+	background: rgb(255 255 255 / 4%);
+}
+
+:root.dark .zc-select-trigger:hover:not(:disabled) {
+	background: rgb(255 255 255 / 7%);
+}
+
+:root.dark .zc-select-list {
+	border-color: rgb(255 255 255 / 12%);
+	background: #181d36;
+	box-shadow: 0 18px 40px -12px rgb(0 0 0 / 70%);
+}
+
+:root.dark .zc-select-option.is-active {
+	background: rgb(255 255 255 / 6%);
+}
+
+:root.dark .zc-select-option.is-selected {
+	background: color-mix(in srgb, var(--zc-accent) 22%, transparent);
+	color: #fff;
+}
+
+:root.dark .zc-select-meta {
+	background: rgb(255 255 255 / 8%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.zc-select-list {
+		animation: none;
+	}
+}

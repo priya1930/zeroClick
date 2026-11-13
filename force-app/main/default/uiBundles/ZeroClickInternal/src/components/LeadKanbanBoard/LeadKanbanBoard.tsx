@@ -14,7 +14,7 @@ import {
   type KeyboardEvent,
   type UIEvent,
 } from 'react';
-import { CalendarDays, RefreshCw, Search, Trash2, X } from 'lucide-react';
+import { CalendarDays, Search, Trash2, X } from 'lucide-react';
 import { executeGraphQL } from '../../api/graphqlClient';
 import { uiApiRequest } from '../../api/salesforce';
 import { Spinner } from '../ui/spinner';
@@ -698,10 +698,10 @@ export default function LeadKanbanBoard() {
           <span className="lead-count" aria-live="polite">
             {isInitialLoading ? 'Loading…' : `${visibleLeadCount.toLocaleString()} ${visibleLeadCount === 1 ? 'lead' : 'leads'}`}
           </span>
-          <button type="button" className="workspace-button kanban-refresh" disabled={isInitialLoading} onClick={() => void loadLeads()}>
+          {/* <button type="button" className="workspace-button kanban-refresh" disabled={isInitialLoading} onClick={() => void loadLeads()}>
             <RefreshCw size={14} className={isInitialLoading ? 'workspace-spin' : undefined} aria-hidden="true" />
             Refresh
-          </button>
+          </button> */}
         </div>
       </div>
 

@@ -1603,3 +1603,30 @@
 .dash-kpi.is-skeleton {
 	min-height: 54px;
 }
+
+
+/* ==================== Lead Navigator toolbar: themed dropdowns ==================== */
+
+.dash-navigator-tools {
+	align-items: stretch;
+}
+
+.dash-navigator-tools .zc-select {
+	min-width: 150px;
+}
+
+.dash-navigator-tools .dash-search,
+.dash-navigator-tools .dash-button {
+	min-height: 40px;
+	border-radius: 12px;
+}
+
+.dash-navigator-tools .dash-search {
+	border-color: var(--zc-border-strong);
+}
+
+@media (max-width: 760px) {
+	.dash-navigator-tools .zc-select {
+		width: 100%;
+	}
+}

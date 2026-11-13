@@ -1,205 +1,470 @@
-/* Role hierarchy tree (Profile → Organisation): role labels and names joined by connectors. */
+/*
+ * Role hierarchy (Profile → Organisation): a vertical tree. One card per person (photo, role,
+ * name), each team indented under its manager with curved connectors and small end dots. No
+ * canvas background. Theme tokens only, so it follows the accent colour and light/dark mode.
+ */
 
-.org-chart {
-	--org-gap: 24px;
-	--org-line: 2px;
-	max-height: max(380px, calc(100vh - var(--zc-header-height, 0px) - 300px));
-	overflow: auto;
-	padding: 24px 20px 28px;
-	border: 1px solid var(--zc-border);
-	border-radius: var(--zc-radius-lg);
-	background-color: var(--zc-surface-muted);
-	background-image: radial-gradient(var(--zc-border) 1px, transparent 1px);
-	background-size: 18px 18px;
-	cursor: grab;
-	overscroll-behavior: contain;
-	-webkit-overflow-scrolling: touch;
+.rh {
+	/* Card geometry the connectors line up with. */
+	--rh-avatar: 42px;
+	--rh-card-pad: 10px;
+	--rh-card-height: 64px;
+	--rh-indent: 34px;
+	--rh-gap: 12px;
+	--rh-line: 2px;
+	--rh-line-color: var(--zc-border-strong);
+	--rh-path-color: var(--zc-accent);
+	/* Where a card's avatar centre sits, measured from the card's left edge. */
+	--rh-spine: calc(var(--rh-card-pad) + var(--rh-avatar) / 2);
+	display: grid;
+	gap: 14px;
 }
 
-.org-chart.is-dragging {
-	cursor: grabbing;
-	user-select: none;
-}
+/* ---------- Toolbar ---------- */
 
-/* ---------- Tree layout and connectors ---------- */
-
-.org-level {
-	position: relative;
-	display: flex;
-	justify-content: center;
-	margin: 0;
-	padding: var(--org-gap) 0 0;
-	list-style: none;
-}
-
-.org-level.is-root {
-	width: max-content;
-	min-width: 100%;
-	padding-top: 0;
-}
-
-/* Line down from the parent's names to the rail its child roles hang from. */
-.org-level:not(.is-root)::before {
-	position: absolute;
-	top: 0;
-	left: 50%;
-	height: var(--org-gap);
-	border-left: var(--org-line) solid var(--branch);
-	content: "";
-	transform: translateX(-50%);
-}
-
-.org-branch {
-	position: relative;
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	padding: var(--org-gap) 12px 0;
-}
-
-.org-level.is-root > .org-branch {
-	padding-top: 0;
-}
-
-/* Each child draws its half of the rail plus its own drop, in its branch colour. */
-.org-level:not(.is-root) > .org-branch::before,
-.org-level:not(.is-root) > .org-branch::after {
-	position: absolute;
-	top: 0;
-	width: 50%;
-	height: var(--org-gap);
-	border-top: var(--org-line) solid var(--branch);
-	content: "";
-}
-
-.org-level:not(.is-root) > .org-branch::before {
-	right: 50%;
-}
-
-.org-level:not(.is-root) > .org-branch::after {
-	left: 50%;
-	margin-left: calc(var(--org-line) / -2);
-	border-left: var(--org-line) solid var(--branch);
-}
-
-.org-level:not(.is-root) > .org-branch:first-child::before {
-	border: 0;
-}
-
-.org-level:not(.is-root) > .org-branch:first-child::after {
-	border-radius: 12px 0 0 0;
-}
-
-.org-level:not(.is-root) > .org-branch:last-child::after {
-	border: 0;
-}
-
-.org-level:not(.is-root) > .org-branch:last-child::before {
-	margin-right: calc(var(--org-line) / -2);
-	border-right: var(--org-line) solid var(--branch);
-	border-radius: 0 12px 0 0;
-}
-
-.org-level:not(.is-root) > .org-branch:only-child::before {
-	border: 0;
-}
-
-.org-level:not(.is-root) > .org-branch:only-child::after {
-	border-top: 0;
-	border-radius: 0;
-}
-
-/* ---------- One role: its label, then the names of the people in it ---------- */
-
-.org-node {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-}
-
-.org-role {
-	max-width: 220px;
-	overflow: hidden;
-	padding: 6px 14px;
-	border-radius: 6px;
-	background: var(--branch);
-	color: #fff;
-	font-size: 12px;
-	font-weight: 600;
-	letter-spacing: 0.01em;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	box-shadow: 0 2px 6px color-mix(in srgb, var(--branch) 30%, transparent);
-}
-
-.org-role.is-yours {
-	box-shadow: 0 0 0 3px var(--zc-surface), 0 0 0 5px var(--branch);
-}
-
-.org-team {
-	position: relative;
+.rh-toolbar {
 	display: flex;
 	flex-wrap: wrap;
-	justify-content: center;
-	gap: 10px;
-	max-width: 520px;
-	margin-top: 18px;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
 }
 
-.org-team::before {
-	position: absolute;
-	top: -18px;
-	left: 50%;
-	height: 18px;
-	border-left: var(--org-line) solid var(--branch);
-	content: "";
-	transform: translateX(-50%);
+.rh-summary {
+	padding: 3px 10px;
+	border-radius: 999px;
+	background: var(--zc-accent-soft);
+	color: var(--zc-accent-strong);
+	font-size: 12px;
+	font-weight: 600;
 }
 
-/* Several people share a role: group their names in a light box in the branch colour. */
-.org-team.is-group {
-	padding: 10px;
-	border: 1.5px dashed color-mix(in srgb, var(--branch) 45%, transparent);
-	border-radius: 12px;
-	background: color-mix(in srgb, var(--branch) 5%, transparent);
+.rh-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
 }
 
-.org-card {
-	max-width: 180px;
-	overflow: hidden;
-	padding: 9px 16px;
+.rh-tool {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	height: 30px;
+	padding: 0 10px;
 	border: 1px solid var(--zc-border);
 	border-radius: 8px;
 	background: var(--zc-surface);
-	color: var(--zc-text);
-	font-size: 13px;
+	color: var(--zc-accent-strong);
+	font: inherit;
+	font-size: 12px;
 	font-weight: 600;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	box-shadow: 0 1px 2px rgb(15 23 42 / 4%), 0 4px 12px -6px rgb(15 23 42 / 14%);
+	cursor: pointer;
+	transition: background-color 140ms ease, border-color 140ms ease;
 }
 
-.org-card.is-you {
+.rh-tool:hover {
 	border-color: var(--zc-accent-border);
+	background: var(--zc-accent-softer);
+}
+
+/* ---------- Tree structure ---------- */
+
+.rh-tree,
+.rh-children {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.rh-tree {
+	display: grid;
+	gap: var(--rh-gap);
+}
+
+.rh-item {
+	position: relative;
+}
+
+/* A team hangs under its manager: indented so its connector starts below the manager's photo. */
+.rh-children {
+	position: relative;
+	display: grid;
+	gap: var(--rh-gap);
+	margin-left: calc(var(--rh-spine) - var(--rh-line) / 2);
+	padding-top: var(--rh-gap);
+}
+
+.rh-children > .rh-item {
+	padding-left: var(--rh-indent);
+}
+
+/* Vertical line down the left of the team, through every sibling but the last. */
+.rh-children > .rh-item:not(:last-child)::after {
+	position: absolute;
+	top: calc(var(--rh-gap) * -1);
+	bottom: 0;
+	left: 0;
+	border-left: var(--rh-line) solid var(--rh-line-color);
+	content: "";
+}
+
+/* Curved elbow from that line into the card's middle. */
+.rh-children > .rh-item::before {
+	position: absolute;
+	top: calc(var(--rh-gap) * -1);
+	left: 0;
+	width: calc(var(--rh-indent) - 6px);
+	height: calc(var(--rh-gap) + var(--rh-card-height) / 2);
+	border-bottom: var(--rh-line) solid var(--rh-line-color);
+	border-left: var(--rh-line) solid var(--rh-line-color);
+	border-bottom-left-radius: 14px;
+	content: "";
+}
+
+/* Your reporting line in the theme colour. The line passing a sibling to reach your branch is
+   drawn by the siblings above it, so they colour their segment when your branch is further down. */
+.rh-children > .rh-item.is-path::before {
+	z-index: 1;
+	border-color: var(--rh-path-color);
+}
+
+.rh-children:has(> .rh-item.is-path) > .rh-item:not(.is-path):has(~ .rh-item.is-path)::after {
+	border-left-color: var(--rh-path-color);
+}
+
+/* ---------- Card row: the people in a role, then the report-count badge ---------- */
+
+.rh-row {
+	display: flex;
+	align-items: flex-start;
+	gap: 0;
+}
+
+.rh-cards {
+	display: grid;
+	gap: 8px;
+	width: min(360px, 100%);
+	min-width: 0;
+}
+
+/* Several people share a role: their cards stack, joined by a bracket line through their dots. */
+.rh-row.is-group .rh-cards {
+	position: relative;
+}
+
+.rh-children > .rh-item > .rh-row.is-group > .rh-cards::before {
+	position: absolute;
+	top: calc(var(--rh-card-height) / 2);
+	bottom: calc(var(--rh-card-height) / 2);
+	left: calc(-3px - var(--rh-line) / 2);
+	border-left: var(--rh-line) solid var(--rh-line-color);
+	content: "";
+}
+
+.rh-children > .rh-item.is-path > .rh-row.is-group > .rh-cards::before {
+	border-left-color: var(--rh-path-color);
+}
+
+.rh-card {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	min-height: var(--rh-card-height);
+	box-sizing: border-box;
+	padding: var(--rh-card-pad) 14px var(--rh-card-pad) var(--rh-card-pad);
+	border: 1.5px solid var(--zc-border);
+	border-radius: 14px;
+	background: var(--zc-surface);
+	box-shadow: 0 1px 2px rgb(15 23 42 / 4%);
+	transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms var(--zc-ease);
+	animation: rh-in 320ms var(--zc-ease) backwards;
+}
+
+@keyframes rh-in {
+	from {
+		opacity: 0;
+		transform: translateX(-6px);
+	}
+}
+
+.rh-card:hover {
+	border-color: var(--zc-accent-border);
+	box-shadow: 0 10px 22px -16px color-mix(in srgb, var(--zc-accent) 60%, transparent);
+	transform: translateX(2px);
+}
+
+/* Small hollow dot where the connector meets a team member's card. */
+.rh-children > .rh-item > .rh-row > .rh-cards > .rh-card::before {
+	position: absolute;
+	z-index: 2;
+	top: 50%;
+	left: -6px;
+	width: 7px;
+	height: 7px;
+	border: var(--rh-line) solid var(--rh-line-color);
+	border-radius: 50%;
+	background: var(--zc-surface);
+	content: "";
+	transform: translateY(-50%);
+}
+
+.rh-children > .rh-item.is-path > .rh-row > .rh-cards > .rh-card::before {
+	border-color: var(--rh-path-color);
+}
+
+/* Your card: tinted with a ring. Others in your role get a lighter tint. */
+.rh-card.is-your-role {
+	border-color: var(--zc-accent-border);
+}
+
+.rh-card.is-you {
+	border-color: var(--zc-accent);
+	background: linear-gradient(90deg, var(--zc-accent-softer), var(--zc-surface) 75%);
 	box-shadow: 0 0 0 3px var(--zc-accent-ring);
 }
 
+.rh-card.is-vacant {
+	border-style: dashed;
+	background: transparent;
+	box-shadow: none;
+}
+
+.rh-avatar {
+	display: grid;
+	width: var(--rh-avatar);
+	height: var(--rh-avatar);
+	flex: none;
+	place-items: center;
+	border-radius: 50%;
+	color: #1f2937;
+	font-size: 14px;
+	font-weight: 700;
+	object-fit: cover;
+	box-shadow: 0 0 0 2px var(--zc-surface), 0 2px 8px -2px rgb(15 23 42 / 25%);
+}
+
+.rh-avatar.is-empty {
+	background: var(--zc-surface-muted);
+	color: var(--zc-text-subtle);
+	box-shadow: none;
+}
+
+.rh-card.is-you .rh-avatar {
+	box-shadow: 0 0 0 2px var(--zc-surface), 0 0 0 4px var(--zc-accent);
+}
+
+.rh-text {
+	display: grid;
+	flex: 1;
+	min-width: 0;
+	gap: 1px;
+}
+
+.rh-role,
+.rh-name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.rh-role {
+	color: var(--zc-text);
+	font-size: 14.5px;
+	font-weight: 600;
+	letter-spacing: -0.01em;
+}
+
+.rh-name {
+	color: var(--zc-text-muted);
+	font-size: 13.5px;
+}
+
+.rh-card.is-vacant .rh-name {
+	color: var(--zc-text-subtle);
+	font-style: italic;
+}
+
+.rh-you {
+	flex: none;
+	padding: 2px 8px;
+	border-radius: 999px;
+	background: var(--zc-accent);
+	color: var(--zc-accent-contrast);
+	font-size: 10.5px;
+	font-weight: 700;
+	letter-spacing: 0.02em;
+}
+
+/* Report count: a dark pill joined to the card by a short line with a dot, as in the reference.
+   It also collapses / expands the team below. */
+.rh-count {
+	position: relative;
+	display: grid;
+	min-width: 34px;
+	height: 34px;
+	flex: none;
+	place-items: center;
+	margin: calc((var(--rh-card-height) - 34px) / 2) 0 0 30px;
+	padding: 0 9px;
+	border: 0;
+	border-radius: 999px;
+	background: var(--zc-text);
+	color: var(--zc-surface);
+	font: inherit;
+	font-size: 14px;
+	font-variant-numeric: tabular-nums;
+	font-weight: 700;
+	cursor: pointer;
+	transition: background-color 160ms ease, transform 160ms var(--zc-ease);
+}
+
+.rh-count::before {
+	position: absolute;
+	top: 50%;
+	right: 100%;
+	width: 26px;
+	border-top: var(--rh-line) solid var(--rh-line-color);
+	content: "";
+}
+
+.rh-count::after {
+	position: absolute;
+	top: 50%;
+	right: calc(100% + 22px);
+	width: 7px;
+	height: 7px;
+	border: var(--rh-line) solid var(--rh-line-color);
+	border-radius: 50%;
+	background: var(--zc-surface);
+	content: "";
+	transform: translateY(-50%);
+}
+
+.rh-count:hover {
+	background: var(--zc-accent);
+	color: var(--zc-accent-contrast);
+	transform: scale(1.06);
+}
+
+/* Collapsed: outlined, so it reads as "there is more here". */
+.rh-count.is-collapsed {
+	box-shadow: inset 0 0 0 2px var(--zc-text);
+	background: var(--zc-surface);
+	color: var(--zc-text);
+}
+
+.rh-count.is-collapsed:hover {
+	box-shadow: inset 0 0 0 2px var(--zc-accent);
+	color: var(--zc-accent-strong);
+}
+
+.rh-tool:focus-visible,
+.rh-count:focus-visible {
+	outline: none;
+	box-shadow: 0 0 0 3px var(--zc-accent-ring);
+}
+
+/* "Find me": pulse your card. */
+.rh.is-finding .rh-card.is-you {
+	animation: rh-find 1.2s ease-out 2;
+}
+
+@keyframes rh-find {
+	0% {
+		box-shadow: 0 0 0 3px var(--zc-accent-ring), 0 0 0 3px color-mix(in srgb, var(--zc-accent) 55%, transparent);
+	}
+
+	100% {
+		box-shadow: 0 0 0 3px var(--zc-accent-ring), 0 0 0 16px transparent;
+	}
+}
+
+/* ---------- Dark mode ---------- */
+
+:root.dark .rh {
+	--rh-line-color: rgb(255 255 255 / 20%);
+}
+
+:root.dark .rh-card {
+	border-color: rgb(255 255 255 / 10%);
+	background: linear-gradient(180deg, rgb(255 255 255 / 6%), rgb(255 255 255 / 3%)), var(--zc-surface);
+	box-shadow: 0 10px 24px -18px rgb(0 0 0 / 80%);
+}
+
+:root.dark .rh-card.is-your-role {
+	border-color: color-mix(in srgb, var(--zc-accent) 45%, transparent);
+}
+
+:root.dark .rh-card.is-you {
+	border-color: var(--zc-accent);
+	background: linear-gradient(90deg, color-mix(in srgb, var(--zc-accent) 20%, transparent), transparent 75%), var(--zc-surface);
+}
+
+:root.dark .rh-card.is-vacant {
+	background: transparent;
+}
+
+:root.dark .rh-tool {
+	background: rgb(255 255 255 / 4%);
+}
+
+/* The count pill: light on dark. */
+:root.dark .rh-count {
+	background: #e7e9f6;
+	color: #12162b;
+}
+
+:root.dark .rh-count.is-collapsed {
+	box-shadow: inset 0 0 0 2px #e7e9f6;
+	background: transparent;
+	color: #e7e9f6;
+}
+
+/* ---------- Small screens ---------- */
+
 @media (max-width: 640px) {
-	.org-chart {
-		--org-gap: 20px;
-		padding: 18px 12px 22px;
-		cursor: auto;
+	.rh {
+		--rh-avatar: 36px;
+		--rh-card-height: 56px;
+		--rh-indent: 22px;
+		--rh-gap: 10px;
+		--rh-card-pad: 8px;
 	}
 
-	.org-branch {
-		padding-left: 8px;
-		padding-right: 8px;
+	.rh-cards {
+		width: 100%;
 	}
 
-	.org-card {
-		max-width: 140px;
-		padding: 8px 12px;
+	.rh-role {
+		font-size: 13.5px;
+	}
+
+	.rh-name {
 		font-size: 12.5px;
+	}
+
+	/* The count sits right next to the card, with a shorter link. */
+	.rh-count {
+		min-width: 30px;
+		height: 30px;
+		margin: calc((var(--rh-card-height) - 30px) / 2) 0 0 18px;
+		font-size: 12.5px;
+	}
+
+	.rh-count::before {
+		width: 16px;
+	}
+
+	.rh-count::after {
+		right: calc(100% + 12px);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.rh-card,
+	.rh.is-finding .rh-card.is-you {
+		animation: none;
 	}
 }
 

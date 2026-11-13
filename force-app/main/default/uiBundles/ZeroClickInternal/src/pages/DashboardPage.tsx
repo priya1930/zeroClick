@@ -6,10 +6,13 @@ import {
 	ArrowUpRight,
 	BadgeCheck,
 	BrainCircuit,
+	CalendarDays,
 	ExternalLink,
 	Filter,
 	Flame,
+	Gauge,
 	LineChart,
+	ListFilter,
 	Pencil,
 	Plus,
 	RefreshCw,
@@ -40,6 +43,7 @@ import { leadActionRequest } from "../api/salesforce";
 import { loadCurrentUser } from "../api/userProfile";
 import LeadRecordForm from "../components/LeadTable/LeadRecordForm";
 import Loader from "../components/Loader";
+import SelectMenu, { type SelectOption } from "../components/SelectMenu";
 import "./DashboardPage.css";
 
 /* ==================== helpers ==================== */
@@ -484,6 +488,12 @@ function recordUrl(id: string): string {
 	return `${orgUrl}/lightning/r/Lead/${encodeURIComponent(id)}/view`;
 }
 
+/** Lead count shown next to "All leads" (every status added up), or nothing while loading. */
+function totalOpenLabel(insights: Insights | null): string | undefined {
+	if (!insights) return undefined;
+	return formatCount(insights.statuses.reduce((sum, { count }) => sum + count, 0));
+}
+
 /* ==================== page ==================== */
 
 type LoadState<T> = { data: T | null; loading: boolean; error: string };
@@ -508,7 +518,7 @@ type Notice = { message: string; variant: "success" | "error" };
 export default function DashboardPage() {
 	const navigate = useNavigate();
 	const [firstName, setFirstName] = useState("");
-	const [range, setRange] = useState<PerformanceRange>("30D");
+	const [range, setRange] = useState<PerformanceRange>("7D");
 	const [filters, setFilters] = useState<NavigatorFilters>({ status: "", minScore: 0, period: "all", search: "" });
 	const [searchText, setSearchText] = useState("");
 	const [access, setAccess] = useState({ canCreate: false, canEdit: false });
@@ -548,7 +558,27 @@ export default function DashboardPage() {
 
 	const kpiByKey = useMemo(() => new Map((kpis.data ?? []).map((kpi) => [kpi.key, kpi])), [kpis.data]);
 	const conversion = kpiByKey.get("conversion");
-	const statusOptions = insights.data?.statuses.map(({ status }) => status) ?? [];
+	const STATUS_DOTS: Record<string, string> = {
+		"is-success": "var(--zc-success)",
+		"is-info": "var(--zc-info)",
+		"is-danger": "var(--zc-danger)",
+		"is-accent": "var(--zc-accent)",
+		"is-neutral": "var(--zc-text-subtle)",
+	};
+	const statusOptions: SelectOption<string>[] = [
+		{ value: "", label: "All leads", meta: totalOpenLabel(insights.data) },
+		...(insights.data?.statuses ?? []).map(({ status, count }) => ({
+			value: status,
+			label: status,
+			meta: formatCount(count),
+			dot: STATUS_DOTS[statusTone(status)],
+		})),
+	];
+	const scoreOptions: SelectOption<number>[] = SCORE_FILTERS.map((score) => ({
+		value: score,
+		label: score ? `${score}+${score === HOT_SCORE ? " (hot)" : ""}` : "Any score",
+	}));
+	const periodOptions: SelectOption<NavigatorPeriod>[] = PERIOD_OPTIONS.map(({ value, label }) => ({ value, label }));
 	const qualifiedCount = insights.data?.statuses.find(({ status }) => status.toLowerCase() === "qualified")?.count ?? 0;
 	const totalCount = insights.data?.statuses.reduce((sum, { count }) => sum + count, 0) ?? 0;
 
@@ -646,13 +676,13 @@ export default function DashboardPage() {
 										<span>Average AI score <strong>{insights.data.averageScore !== null ? Math.round(insights.data.averageScore) : "—"}</strong></span>
 									</li>
 								</ul>
-								<button
+								{/* <button
 									type="button"
 									className="dash-button is-primary is-small"
 									onClick={() => setFilters((current) => ({ ...current, minScore: HOT_SCORE, status: "", period: "all" }))}
 								>
 									Show hot leads<ArrowRight size={14} aria-hidden="true" />
-								</button>
+								</button> */}
 							</div>
 						)}
 					</CardState>
@@ -663,16 +693,27 @@ export default function DashboardPage() {
 				<header className="dash-navigator-head">
 					<h2 id="dash-navigator-title"><Target size={18} aria-hidden="true" />Lead Navigator</h2>
 					<div className="dash-navigator-tools">
-						<select aria-label="Lead status" value={filters.status} onChange={(event) => setFilters({ ...filters, status: event.target.value })}>
-							<option value="">All leads</option>
-							{statusOptions.map((status) => <option key={status} value={status}>{status}</option>)}
-						</select>
-						<select aria-label="Minimum lead score" value={filters.minScore} onChange={(event) => setFilters({ ...filters, minScore: Number(event.target.value) })}>
-							{SCORE_FILTERS.map((score) => <option key={score} value={score}>{score ? `Score: ${score}+` : "Any score"}</option>)}
-						</select>
-						<select aria-label="Created" value={filters.period} onChange={(event) => setFilters({ ...filters, period: event.target.value as NavigatorPeriod })}>
-							{PERIOD_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
-						</select>
+						<SelectMenu
+							label="Status"
+							icon={ListFilter}
+							value={filters.status}
+							options={statusOptions}
+							onChange={(status) => setFilters({ ...filters, status })}
+						/>
+						<SelectMenu
+							label="Lead score"
+							icon={Gauge}
+							value={filters.minScore}
+							options={scoreOptions}
+							onChange={(minScore) => setFilters({ ...filters, minScore })}
+						/>
+						<SelectMenu
+							label="Created"
+							icon={CalendarDays}
+							value={filters.period}
+							options={periodOptions}
+							onChange={(period) => setFilters({ ...filters, period })}
+						/>
 						<label className="dash-search">
 							<Search size={15} aria-hidden="true" />
 							<input type="search" placeholder="Search leads…" aria-label="Search leads by name, company or email" value={searchText} onChange={(event) => setSearchText(event.target.value)} />

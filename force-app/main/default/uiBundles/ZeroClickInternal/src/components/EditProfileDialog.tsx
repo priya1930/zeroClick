@@ -27,6 +27,8 @@ type EditProfileDialogProps = {
 	onClose: () => void;
 	/** Called after a successful save, before the dialog closes. */
 	onSaved?: () => void;
+	/** A field to focus once the form has loaded, e.g. "Phone" when opened from an "Add phone" link. */
+	focusField?: string;
 };
 
 type Errors = Partial<Record<ProfileFieldName | "photo" | "form", string>>;
@@ -54,7 +56,7 @@ function validate(values: ProfileValues, visible: Set<ProfileFieldName>): Errors
  * Edit the signed-in user's Salesforce profile: details are saved to the User record through the
  * UI API, and a new photo is uploaded with the Connect API. Every avatar in the app refreshes.
  */
-export default function EditProfileDialog({ userId, name, photoUrl, onClose, onSaved }: EditProfileDialogProps) {
+export default function EditProfileDialog({ userId, name, photoUrl, onClose, onSaved, focusField }: EditProfileDialogProps) {
 	const [closing, requestClose] = useAnimatedClose(onClose);
 	const [original, setOriginal] = useState<ProfileValues | null>(null);
 	const [values, setValues] = useState<ProfileValues>({});
@@ -80,11 +82,14 @@ export default function EditProfileDialog({ userId, name, photoUrl, onClose, onS
 				if (!active) return;
 				setOriginal(loaded);
 				setValues(loaded);
+				if (focusField) window.setTimeout(() => document.getElementById(`profile-${focusField}`)?.focus(), 60);
 			})
 			.catch((cause: unknown) => {
 				if (active) setLoadError(cause instanceof Error ? cause.message : "Unable to load your profile.");
 			});
 		return () => { active = false; };
+		// focusField is only read when the dialog opens.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [userId]);
 
 	useEffect(() => {
