@@ -41,4 +41,17 @@ public with sharing class OAuthProviderConfig {
 
         return p;
     }
+
+    /**
+     * Address a CRM sends the user back to after they approve ZeroClick: the ZeroClickOAuthCallback
+     * page in THIS org. Used for both the login link and the token exchange, so they always match.
+     * It must be registered as a redirect URL in each CRM app (HubSpot: Auth > Redirect URLs).
+     * Works in a managed package too: the namespace is taken from this class's name.
+     */
+    public static String callbackUrl() {
+        String className = OAuthProviderConfig.class.getName();
+        String namespace = className.contains('.') ? className.substringBefore('.') : null;
+        return 'https://' + DomainCreator.getVisualforceHostname(namespace)
+            + Page.ZeroClickOAuthCallback.getUrl();
+    }
 }

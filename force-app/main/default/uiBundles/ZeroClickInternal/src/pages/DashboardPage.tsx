@@ -593,7 +593,7 @@ export default function DashboardPage() {
 						<a href="#dash-insights" className="dash-button is-primary">
 							Explore insights<ArrowRight size={15} aria-hidden="true" />
 						</a>
-						{/* <Link to="/" className="dash-button">Open leads</Link> */}
+						{/* <Link to="/leads" className="dash-button">Open leads</Link> */}
 					</div>
 				</div>
 				{/* Decorative: soft rings in the theme colour. */}
@@ -778,7 +778,7 @@ export default function DashboardPage() {
 								<span>
 									Top {Math.min(NAVIGATOR_PAGE_SIZE, navigator.data.leads.length)} of {formatCount(navigator.data.total)} leads by score
 								</span>
-								<button type="button" className="dash-link-button" onClick={() => navigate("/")}>
+								<button type="button" className="dash-link-button" onClick={() => navigate("/leads")}>
 									View all leads<ArrowRight size={13} aria-hidden="true" />
 								</button>
 							</footer>

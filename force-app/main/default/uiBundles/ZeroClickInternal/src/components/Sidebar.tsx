@@ -18,7 +18,7 @@ type NavigationItem = { label: string; path: string; icon: LucideIcon };
 
 const navigationItems: NavigationItem[] = [
 	{ label: "Dashboard", path: "/dashboard", icon: LayoutDashboard },
-	{ label: "Leads", path: "/", icon: UsersRound },
+	{ label: "Leads", path: "/leads", icon: UsersRound },
 	{ label: "Kanban View", path: "/kanban", icon: Columns3 },
 	{ label: "Sticky Notes", path: "/sticky-notes", icon: StickyNote },
 	{ label: "CSV Upload", path: "/csv-upload", icon: Upload },

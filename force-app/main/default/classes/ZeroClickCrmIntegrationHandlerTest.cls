@@ -19,6 +19,12 @@ private class ZeroClickCrmIntegrationHandlerTest{
             TestDataFactory.setupCustomSettingTestData1();      // inserts 'hubspot'
             TestDataFactory.setupCustomSettingTestData2();		// inserts 'monday'
             TestDataFactory.setupCustomSettingTestData3();      // inserts 'zoho'
+            // Tokens are read only from CRM_OAuth_Token__c (OAuthTokenService); store them here so
+            // these tests do not depend on which version of TestDataFactory the org has.
+            OAuthTokenService.saveTokens('hubspot', 'asdfghjkl', 'refresh-asdfghjkl');
+            OAuthTokenService.saveTokens('monday', 'qwertyuiop', null);
+            OAuthTokenService.saveTokens('zoho', 'zxcvbnm', null);
+            OAuthTokenService.saveTokens('unknown_crm', 'randomwords', null);
             //Integration_Status__c cs = new Integration_Status__c(Name ='hubspot', Is_Connected__c =true, Access_Token__c='asdfghjkl');
             //insert cs;  
         }
@@ -230,11 +236,13 @@ private class ZeroClickCrmIntegrationHandlerTest{
         Assert.isFalse(objMap.isEmpty(), 'The returned map should contain elements');
     	System.debug('ZeroClickCrmIntegrationHandlerTest::88::' + objMap);
         Assert.isTrue(objMap.containsKey('Street Address'), 'The map should contain the key "Street Address"');   
-        Assert.areEqual('text', objMap.get('Street Address'), 'The value for "Street Address" should be "text"');    
+        // Nov 13, 2026: the field's own HubSpot type is returned (the mock property is a "string").
+        Assert.areEqual('string', objMap.get('Street Address'), 'The value for "Street Address" should be HubSpot\'s type "string"');    
             
         Assert.isNotNull(mapObject, 'The fetchCrmFieldsWithTypes of CrmMetadataSyncService class should return a string' );
         Assert.isFalse(mapObject.isEmpty(), 'The returned list should contain Salesforce fields.');
-        Assert.areEqual('text', objMap.get('Street Address'), 'The value for "Street Address" should be "text"');    
+        // Nov 13, 2026: the field's own HubSpot type is returned (the mock property is a "string").
+        Assert.areEqual('string', objMap.get('Street Address'), 'The value for "Street Address" should be HubSpot\'s type "string"');    
         System.debug('debug line ::113:: '+ mapObject);    //{Street Address=text}
     } 
     @isTest

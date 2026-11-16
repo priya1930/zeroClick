@@ -175,6 +175,29 @@ private class ZeroClickIntegrationsHandlerTest {
 
     /*
      * ============================================================
+     * DISCONNECT ALSO DELETES THE STORED TOKENS
+     * ============================================================
+     */
+    @IsTest
+    static void testDisconnectDeletesTokens() {
+
+        OAuthTokenService.saveTokens('hubspot', 'access-before-disconnect', 'refresh-before-disconnect');
+
+        Test.startTest();
+
+        ZeroClickIntegrationsHandler.disconnectIntegration('HubSpot');
+
+        Test.stopTest();
+
+        System.assertEquals(0, [SELECT COUNT() FROM CRM_OAuth_Token__c],
+            'Tokens must be deleted on disconnect');
+        System.assertEquals(false,
+            ZeroClickIntegrationsHandler.isIntegrationConnected('hubspot'));
+    }
+
+
+    /*
+     * ============================================================
      * DISCONNECT NON-EXISTING PROVIDER
      * ============================================================
      *
@@ -199,6 +222,59 @@ private class ZeroClickIntegrationsHandlerTest {
             true,
             'Method should safely return for an unknown provider'
         );
+    }
+
+
+    /*
+     * ============================================================
+     * LOGIN LINK USES THIS ORG'S CALLBACK PAGE AND A SIGNED STATE
+     * ============================================================
+     */
+    @IsTest
+    static void testGetAuthRedirectUrl() {
+
+        Test.startTest();
+
+        String url = ZeroClickIntegrationsHandler.getAuthRedirectUrl('Zoho');
+
+        Test.stopTest();
+
+        System.assert(
+            url.contains('redirect_uri=' + EncodingUtil.urlEncode(OAuthProviderConfig.callbackUrl(), 'UTF-8')),
+            'Login link must send the user back to the callback page in this org'
+        );
+
+        String state = EncodingUtil.urlDecode(url.substringAfter('&state=').substringBefore('&'), 'UTF-8');
+        System.assertEquals(4, state.split(':').size(), 'State must be provider:user:expiry:signature');
+        System.assert(state.startsWith('zoho:' + UserInfo.getUserId() + ':'), state);
+    }
+
+
+    /*
+     * ============================================================
+     * CONNECT LINK ASKS FOR THE SCOPES THE SYNC NEEDS
+     * ============================================================
+     */
+    @IsTest
+    static void testScopesAndOfflineAccess() {
+        System.assertEquals('', ZeroClickIntegrationsHandler.scopeFor('Monday', 'me:read boards:read'),
+            'Monday gets no scope list: it grants the scopes enabled on the app (no invalid_scope)');
+        System.assertEquals('ZohoCRM.settings.ALL,ZohoCRM.modules.ALL',
+            ZeroClickIntegrationsHandler.scopeFor('Zoho', 'ZohoCRM.settings.ALL'),
+            'Zoho needs modules access to write records');
+        System.assertEquals('oauth crm.objects.contacts.write',
+            ZeroClickIntegrationsHandler.scopeFor('HubSpot', 'oauth crm.objects.contacts.write'),
+            'HubSpot scopes are used as configured');
+        System.assertEquals('', ZeroClickIntegrationsHandler.scopeFor('monday', null));
+
+        Test.startTest();
+        String zohoUrl = ZeroClickIntegrationsHandler.getAuthRedirectUrl('Zoho');
+        String mondayUrl = ZeroClickIntegrationsHandler.getAuthRedirectUrl('Monday');
+        Test.stopTest();
+        System.assert(!mondayUrl.contains('scope='), 'Monday link must not request scopes: ' + mondayUrl);
+        System.assert(!zohoUrl.contains('+'), 'Spaces are sent as %20');
+        System.assert(zohoUrl.contains('&access_type=offline'), 'Zoho must issue a refresh token');
+        System.assert(zohoUrl.contains(EncodingUtil.urlEncode('ZohoCRM.modules.ALL', 'UTF-8')), zohoUrl);
     }
 
 

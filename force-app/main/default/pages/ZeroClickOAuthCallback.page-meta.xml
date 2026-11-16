@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ApexPage xmlns="http://soap.sforce.com/2006/04/metadata">
+    <apiVersion>67.0</apiVersion>
+    <availableInTouch>false</availableInTouch>
+    <confirmationTokenRequired>false</confirmationTokenRequired>
+    <description>Page a CRM (HubSpot, Zoho, Monday) returns the user to after they approve ZeroClick. Runs as the logged-in user; controller GenericOAuthCallback.</description>
+    <label>ZeroClick OAuth Callback</label>
+</ApexPage>
