@@ -632,7 +632,7 @@ export default function Integrations() {
 				<>
 					<header className="workspace-heading">
 						<h1>Connected Apps</h1>
-						<p>Connect your favorite tools and streamline your workflow — all in one place.</p>
+						<p>Connect your favorite tools and streamline your workflow all in one place.</p>
 					</header>
 
 					{error && (

@@ -191,7 +191,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  margin-bottom: 12px;
+  /* margin-bottom: 12px; */
 }
 
 .lead-filter-chip-wrap {
