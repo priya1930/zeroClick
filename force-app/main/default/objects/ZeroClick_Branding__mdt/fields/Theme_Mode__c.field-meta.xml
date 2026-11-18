@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Theme_Mode__c</fullName>
+    <description>Default mode: Dark, Light, or System (follows the device).</description>
+    <externalId>false</externalId>
+    <fieldManageability>SubscriberControlled</fieldManageability>
+    <inlineHelpText>Default mode: Dark, Light, or System (follows the device).</inlineHelpText>
+    <label>Theme Mode</label>
+    <required>false</required>
+    <type>Picklist</type>
+    <valueSet>
+        <restricted>true</restricted>
+        <valueSetDefinition>
+            <sorted>false</sorted>
+            <value><fullName>dark</fullName><default>true</default><label>Dark</label></value>
+            <value><fullName>light</fullName><default>false</default><label>Light</label></value>
+            <value><fullName>system</fullName><default>false</default><label>System</label></value>
+        </valueSetDefinition>
+    </valueSet>
+</CustomField>

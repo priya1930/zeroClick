@@ -427,3 +427,17 @@ body {
 	--zc-grid-strong: rgb(255 255 255 / 9%);
 	--zc-row-alt: rgb(255 255 255 / 2.2%);
 }
+
+/* Theme set by the admin (ZeroClick Branding → Allow User Theme unchecked) */
+.theme-picker-locked {
+	display: inline-flex;
+	align-items: center;
+	gap: 10px;
+	color: var(--muted-foreground, inherit);
+	font-size: 13px;
+}
+
+.theme-mode-option:disabled {
+	cursor: not-allowed;
+	opacity: 0.55;
+}

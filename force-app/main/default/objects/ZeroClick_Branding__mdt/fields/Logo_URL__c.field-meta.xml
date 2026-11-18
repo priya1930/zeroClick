@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Logo_URL__c</fullName>
+    <description>Logo image: an https:// address, a path starting with /, or the name of a Static Resource. Leave blank to show the Logo Text.</description>
+    <externalId>false</externalId>
+    <fieldManageability>SubscriberControlled</fieldManageability>
+    <inlineHelpText>Logo image: an https:// address, a path starting with /, or the name of a Static Resource. Leave blank to show the Logo Text.</inlineHelpText>
+    <label>Logo URL</label>
+    <length>255</length>
+    <required>false</required>
+    <type>Text</type>
+    <unique>false</unique>
+</CustomField>

@@ -17,6 +17,12 @@ export const THEME_PRESETS: ThemePreset[] = [
 
 export const DEFAULT_THEME_COLOR = THEME_PRESETS[0].color;
 
+// The admin's default (ZeroClick Branding custom metadata) replaces the built-in one. When the admin
+// does not allow user themes, everyone gets the admin's colour and mode.
+let orgThemeColor = DEFAULT_THEME_COLOR;
+let themeLocked = false;
+const LOCK_EVENT = "zeroclick:theme-lock";
+
 const STORAGE_KEY = "zeroclick.theme.accent";
 const CHANGE_EVENT = "zeroclick:theme-change";
 const HEX_PATTERN = /^#[0-9a-f]{6}$/i;
@@ -45,16 +51,17 @@ export function contrastColor(hex: string): string {
 }
 
 export function readThemeColor(): string {
+	if (themeLocked) return orgThemeColor;
 	try {
 		const stored = window.localStorage.getItem(STORAGE_KEY);
-		return (stored && normalizeHex(stored)) || DEFAULT_THEME_COLOR;
+		return (stored && normalizeHex(stored)) || orgThemeColor;
 	} catch {
-		return DEFAULT_THEME_COLOR;
+		return orgThemeColor;
 	}
 }
 
 export function applyThemeColor(color: string): void {
-	const hex = normalizeHex(color) ?? DEFAULT_THEME_COLOR;
+	const hex = normalizeHex(color) ?? orgThemeColor;
 	const root = document.documentElement;
 	root.style.setProperty("--zc-accent", hex);
 	const contrast = contrastColor(hex);
@@ -65,7 +72,7 @@ export function applyThemeColor(color: string): void {
 
 export function saveThemeColor(color: string): void {
 	const hex = normalizeHex(color);
-	if (!hex) return;
+	if (!hex || themeLocked) return;
 	applyThemeColor(hex);
 	try {
 		window.localStorage.setItem(STORAGE_KEY, hex);
@@ -83,15 +90,17 @@ export type ThemeMode = "dark" | "light" | "system";
 export const DEFAULT_THEME_MODE: ThemeMode = "dark";
 const MODE_STORAGE_KEY = "zeroclick.theme.mode";
 const MODE_EVENT = "zeroclick:theme-mode";
+let orgThemeMode: ThemeMode = DEFAULT_THEME_MODE;
 
 export function readThemeMode(): ThemeMode {
+	if (themeLocked) return orgThemeMode;
 	try {
 		const stored = window.localStorage.getItem(MODE_STORAGE_KEY);
 		if (stored === "dark" || stored === "light" || stored === "system") return stored;
 	} catch {
 		// Storage can be unavailable; fall back to the default.
 	}
-	return DEFAULT_THEME_MODE;
+	return orgThemeMode;
 }
 
 const SYSTEM_DARK_QUERY = "(prefers-color-scheme: dark)";
@@ -116,6 +125,7 @@ export function applyThemeMode(mode: ThemeMode): void {
 }
 
 export function saveThemeMode(mode: ThemeMode): void {
+	if (themeLocked) return;
 	applyThemeMode(mode);
 	try {
 		window.localStorage.setItem(MODE_STORAGE_KEY, mode);
@@ -133,6 +143,37 @@ export function useThemeMode(): [ThemeMode, (mode: ThemeMode) => void] {
 		return () => window.removeEventListener(MODE_EVENT, handleChange);
 	}, []);
 	return [mode, saveThemeMode];
+}
+
+/**
+ * Sets the admin's theme (from ZeroClick Branding) and re-applies the theme. A user's own choice
+ * still wins unless the admin locked the theme.
+ */
+export function setOrgTheme(options: { color: string | null; mode: ThemeMode | null; locked: boolean }): void {
+	orgThemeColor = (options.color && normalizeHex(options.color)) || DEFAULT_THEME_COLOR;
+	orgThemeMode = options.mode === "dark" || options.mode === "light" || options.mode === "system"
+		? options.mode
+		: DEFAULT_THEME_MODE;
+	themeLocked = options.locked;
+	const color = readThemeColor();
+	const mode = readThemeMode();
+	applyThemeColor(color);
+	applyThemeMode(mode);
+	window.dispatchEvent(new CustomEvent(CHANGE_EVENT, { detail: color }));
+	window.dispatchEvent(new CustomEvent(MODE_EVENT, { detail: mode }));
+	window.dispatchEvent(new CustomEvent(LOCK_EVENT, { detail: themeLocked }));
+}
+
+/** True when the admin has set one theme for everyone (Allow User Theme unchecked). */
+export function useThemeLocked(): boolean {
+	const [locked, setLocked] = useState(themeLocked);
+	useEffect(() => {
+		const handleChange = (event: Event) => setLocked((event as CustomEvent<boolean>).detail);
+		window.addEventListener(LOCK_EVENT, handleChange);
+		setLocked(themeLocked);
+		return () => window.removeEventListener(LOCK_EVENT, handleChange);
+	}, []);
+	return locked;
 }
 
 export function useThemeColor(): [string, (color: string) => void] {

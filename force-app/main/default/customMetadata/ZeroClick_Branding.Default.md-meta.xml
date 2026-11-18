@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomMetadata xmlns="http://soap.sforce.com/2006/04/metadata" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+    <label>Default</label>
+    <protected>false</protected>
+    <values>
+        <field>Allow_User_Theme__c</field>
+        <value xsi:type="xsd:boolean">true</value>
+    </values>
+    <values>
+        <field>App_Name__c</field>
+        <value xsi:type="xsd:string">Zero Click</value>
+    </values>
+    <values>
+        <field>Is_Active__c</field>
+        <value xsi:type="xsd:boolean">true</value>
+    </values>
+    <values>
+        <field>Logo_Text__c</field>
+        <value xsi:type="xsd:string">Z</value>
+    </values>
+    <values>
+        <field>Logo_URL__c</field>
+        <value xsi:nil="true"/>
+    </values>
+    <values>
+        <field>Theme_Color__c</field>
+        <value xsi:type="xsd:string">#6c5ce7</value>
+    </values>
+    <values>
+        <field>Theme_Mode__c</field>
+        <value xsi:type="xsd:string">dark</value>
+    </values>
+</CustomMetadata>

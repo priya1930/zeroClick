@@ -160,6 +160,11 @@ export function integrationRequest<T>(
 	return apexRestRequest("react/integrations", path, method, body);
 }
 
+/** App name, logo, theme and sidebar links from Custom Metadata (BrandingRestController). */
+export function brandingRequest<T>(): Promise<T> {
+	return apexRestRequest("react/branding", "", "GET");
+}
+
 export function profileRequest<T>(path: string): Promise<T> {
 	return apexRestRequest("react/profile", path, "GET");
 }

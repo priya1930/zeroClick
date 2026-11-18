@@ -4,9 +4,12 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles/global.css';
 import { applyThemeColor, applyThemeMode, readThemeColor, readThemeMode } from './theme/theme';
+import { loadBranding } from './api/branding';
 
 applyThemeColor(readThemeColor());
 applyThemeMode(readThemeMode());
+// App name, logo, default theme and sidebar links from Custom Metadata (ZeroClick Branding).
+void loadBranding();
 
 // Normalize basename: strip trailing slash so it matches URLs like /lwr/application/ai/c-app
 const rawBasePath = (globalThis as any).SFDC_ENV?.basePath;
