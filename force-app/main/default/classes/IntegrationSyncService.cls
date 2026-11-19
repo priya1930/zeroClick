@@ -14,6 +14,11 @@
  *    be linked (CRM_Sync_Link__c) and later updated or deleted instead of duplicated.
  *  - Only CRMs that are connected (Integration_Status__c.Is_Connected__c) get requests.
  *  - An update is only sent when one of the mapped fields changed.
+ *
+ * Nov 18, 2026 (CRM -> Salesforce):
+ *  - CrmInboundSyncService saves Leads that came from a CRM between startCollecting() and
+ *    stopCollecting(): those Leads are not sent back to the CRM they came from, and the requests for
+ *    the other CRMs are returned to it (one job at the end) instead of being enqueued here.
  */
 public with sharing class IntegrationSyncService {
 
@@ -21,6 +26,30 @@ public with sharing class IntegrationSyncService {
 
     /** Lets tests sync to providers without an Integration_Status__c row. */
     @TestVisible private static Boolean skipConnectionCheck = false;
+
+    /** CRMs whose records are being saved into Salesforce right now: nothing is sent back to them. */
+    private static Set<String> sourceProviders = new Set<String>();
+    /** While not null, requests are collected here instead of being enqueued. */
+    private static List<CRMCalloutRequest> collected;
+
+    /** Records saved until stopCollecting() came from these CRMs (lower-case names). */
+    public static void startCollecting(Set<String> providers) {
+        sourceProviders = new Set<String>();
+        if (providers != null) {
+            for (String provider : providers) {
+                if (String.isNotBlank(provider)) sourceProviders.add(provider.trim().toLowerCase());
+            }
+        }
+        collected = new List<CRMCalloutRequest>();
+    }
+
+    /** Ends collecting and returns the requests built meanwhile (for the other CRMs). */
+    public static List<CRMCalloutRequest> stopCollecting() {
+        List<CRMCalloutRequest> result = collected == null ? new List<CRMCalloutRequest>() : collected;
+        collected = null;
+        sourceProviders = new Set<String>();
+        return result;
+    }
 
     public static void handleInsert(String objectName, List<SObject> records){
         syncRecords(objectName, records, null, 'CREATE');
@@ -78,6 +107,8 @@ public with sharing class IntegrationSyncService {
             if (String.isBlank(m.Provider__c) || String.isBlank(m.CRM_Object__c)
                 || String.isBlank(m.Salesforce_Field__c) || String.isBlank(m.CRM_Field__c)) continue;
             if (!skipConnectionCheck && !connected.contains(m.Provider__c.toLowerCase())) continue;
+            // The record came from this CRM: do not send it back.
+            if (sourceProviders.contains(m.Provider__c.trim().toLowerCase())) continue;
             String key = m.Provider__c.toLowerCase() + '|' + m.CRM_Object__c;
             if (!mappingsByTarget.containsKey(key)) mappingsByTarget.put(key, new List<Integration_Field_Mapping__c>());
             mappingsByTarget.get(key).add(m);
@@ -121,6 +152,11 @@ public with sharing class IntegrationSyncService {
 
         lastRequests = requests;
         if (requests.isEmpty()) return;
+
+        if (collected != null) {
+            collected.addAll(requests);
+            return;
+        }
 
         if (Limits.getQueueableJobs() < Limits.getLimitQueueableJobs()) {
             System.enqueueJob(new CRMCalloutQueueable(requests));

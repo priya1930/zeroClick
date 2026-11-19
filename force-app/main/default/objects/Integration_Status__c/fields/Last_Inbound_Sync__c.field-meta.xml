@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Last_Inbound_Sync__c</fullName>
+    <description>When ZeroClick last pulled records from this CRM into Salesforce (CrmInboundSyncService). The next pull reads records changed after this time.</description>
+    <label>Last Inbound Sync</label>
+    <required>false</required>
+    <trackTrending>false</trackTrending>
+    <type>DateTime</type>
+</CustomField>
