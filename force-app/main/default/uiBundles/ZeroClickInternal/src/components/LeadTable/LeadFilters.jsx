@@ -44,8 +44,8 @@ const FILTERS = [
   { id: "owner", label: "Owner", icon: UserRound },
 ];
 
-// Chips shown before the user adds any; the rest come from the "+" menu.
-const DEFAULT_CHIPS = ["date", "industry"];
+// Every filter is pinned as a chip in the bar (removing one only clears its value).
+const DEFAULT_CHIPS = FILTERS.map(({ id }) => id);
 
 const FILTER_STATE_KEYS = {
   company: "company",
@@ -795,8 +795,8 @@ export default function LeadFilters({ leads, onChange }) {
                   <button
                     type="button"
                     className="lead-filter-remove"
-                    aria-label={`Remove ${label} filter`}
-                    title="Remove filter"
+                    aria-label={DEFAULT_CHIPS.includes(filterId) ? `Clear ${label} filter` : `Remove ${label} filter`}
+                    title={DEFAULT_CHIPS.includes(filterId) ? "Clear filter" : "Remove filter"}
                     onClick={() => removeFilter(filterId)}
                   >
                     <Trash2 size={15} aria-hidden="true" />
@@ -814,6 +814,7 @@ export default function LeadFilters({ leads, onChange }) {
         );
       })}
 
+      {hiddenFilters.length > 0 && (
       <div
         className="lead-filter-chip-wrap"
         onMouseEnter={() => hoverOpen("add")}
@@ -898,6 +899,7 @@ export default function LeadFilters({ leads, onChange }) {
           </div>
         )}
       </div>
+      )}
 
       {anyApplied && (
         <button type="button" className="lead-filter-clear-all" onClick={reset}>

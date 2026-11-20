@@ -29,6 +29,8 @@ public with sharing class CrmInboundSyncService implements Queueable, Database.A
     /** Re-reads a little before the last pull so records saved during it are not missed. */
     private static final Integer OVERLAP_MINUTES = 2;
     private static final String FULL_NAME = 'full name';
+    /** Company of a Lead created from a CRM record that has no company (Salesforce requires one). */
+    @TestVisible private static final String COMPANY_NOT_PROVIDED = 'Not Provided';
 
     /** Tests run the job synchronously and must not start another one. */
     @TestVisible private static Boolean enqueueOutbound = !Test.isRunningTest();
@@ -468,7 +470,7 @@ public with sharing class CrmInboundSyncService implements Queueable, Database.A
             // Salesforce requires a Last Name and a Company.
             if (String.isBlank(created.LastName)) created.LastName = String.isNotBlank(created.FirstName) ? created.FirstName : 'Unknown';
             if (created.LastName == created.FirstName) created.FirstName = null;
-            if (String.isBlank(created.Company)) created.Company = ('Unknown (from ' + providerLabel + ')');
+            if (String.isBlank(created.Company)) created.Company = COMPANY_NOT_PROVIDED;
             inserts.add(created);
             insertCrmIds.add(crmId);
         }

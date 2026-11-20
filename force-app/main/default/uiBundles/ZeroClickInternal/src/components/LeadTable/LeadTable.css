@@ -2172,6 +2172,87 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Every filter is pinned and the bar stays on one line: when space runs out, the chips shorten
+   their text (the icon always shows) instead of wrapping onto a second row. */
+.lead-controls {
+  flex-wrap: nowrap;
+}
+
+/* The search box gives up its space first (down to 160px), before any chip text is shortened. */
+.lead-controls .lead-search-field {
+  flex-shrink: 20;
+  min-width: 160px;
+}
+
+.lead-controls .lead-filter-bar {
+  flex-wrap: nowrap;
+}
+
+.lead-controls .lead-filter-chip-wrap {
+  flex: 0 1 auto;
+  min-width: 38px;
+}
+
+.lead-controls .lead-filter-chip {
+  max-width: 100%;
+}
+
+.lead-controls .lead-filter-chip-clear,
+.lead-controls .lead-filter-clear-all,
+.lead-controls .lead-results {
+  flex: none;
+}
+
+/* Not enough room for every label: filters that are not set show only their icon (they would
+   only say "Any ..."; the name shows on hover). Set filters keep their text. */
+.lead-controls {
+  container: lead-controls / inline-size;
+}
+
+/* @container lead-controls (max-width: 1180px) {
+  .lead-filter-chip:not(.is-applied) .lead-filter-chip-main {
+    padding: 0 9px;
+  }
+
+  .lead-filter-chip:not(.is-applied) .lead-filter-chip-main > span {
+    display: none;
+  }
+} */
+
+/* Phones: search and the count get their own row; the filter chips stay together on one line. */
+@container lead-controls (max-width: 640px) {
+  .lead-filter-bar {
+    order: 3;
+    flex: 1 1 100%;
+    gap: 4px;
+  }
+
+  .lead-results {
+    order: 4;
+  }
+
+  .lead-filter-chip-wrap {
+    min-width: 32px;
+  }
+
+  .lead-filter-chip:not(.is-applied) .lead-filter-chip-main {
+    padding: 0 7px;
+  }
+}
+
+@media (max-width: 700px) {
+  .lead-controls {
+    flex-wrap: wrap;
+  }
+
+  .lead-controls .lead-search-field {
+    flex: 1 1 auto;
+  }
+
+  .lead-controls-divider {
+    display: none;
+  }
+}
 /* Filter chips */
 .lead-controls .lead-filter-chip {
   border: 1px solid var(--zc-border-strong);

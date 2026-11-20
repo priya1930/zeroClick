@@ -5,6 +5,7 @@ private class CrmInboundSyncServiceTest {
     private class CrmMock implements HttpCalloutMock {
         Integer zohoStatus = 200;
         Integer hubSpotSearchStatus = 200;
+        String hubSpotCompany = 'HubCo';
 
         public HttpResponse respond(HttpRequest req) {
             String url = req.getEndpoint();
@@ -20,7 +21,7 @@ private class CrmInboundSyncServiceTest {
                 res.setStatusCode(hubSpotSearchStatus);
                 res.setBody(hubSpotSearchStatus == 200
                     ? '{"total":1,"results":[{"id":"501","properties":{"firstname":"Hub","lastname":"Spot",'
-                        + '"email":"hub@example.com","company":"HubCo","lastmodifieddate":"2026-11-18T10:00:00.000Z"}}]}'
+                        + '"email":"hub@example.com","company":"' + hubSpotCompany + '","lastmodifieddate":"2026-11-18T10:00:00.000Z"}}]}'
                     : '{"status":"error","message":"Server error"}');
             } else if (url.contains('/crm/v2/settings/fields')) {
                 res.setBody('{"fields":[{"api_name":"First_Name","field_label":"First Name"},'
@@ -125,6 +126,19 @@ private class CrmInboundSyncServiceTest {
         for (IntegrationSyncService.CRMCalloutRequest request : CrmInboundSyncService.lastOutbound) {
             System.assertNotEquals(sourceByLead.get(request.recordId), request.provider.toLowerCase());
         }
+    }
+
+    @isTest
+    static void crmRecordWithoutCompany_getsNotProvided() {
+        CrmMock mock = new CrmMock();
+        mock.hubSpotCompany = '';
+        Test.setMock(HttpCalloutMock.class, mock);
+
+        Test.startTest();
+        new CrmInboundSyncService().run();
+        Test.stopTest();
+
+        System.assertEquals('Not Provided', leadByEmail('hub@example.com').Company);
     }
 
     @isTest

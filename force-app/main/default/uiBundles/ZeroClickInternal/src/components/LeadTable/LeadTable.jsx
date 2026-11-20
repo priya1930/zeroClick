@@ -1,5 +1,5 @@
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { startTransition, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, CheckCircle2, ChevronsUpDown, Inbox, LoaderCircle, PanelRightOpen, Search } from "lucide-react";
 import State from "country-state-city/lib/state";
 import { executeGraphQL } from "../../api/graphqlClient";
@@ -96,12 +96,94 @@ const LEAD_UPPER_BOUND = 1000000;
 // A small first page so the table appears quickly, then large pages for the rest.
 const FIRST_PAGE_SIZE = 200;
 const PAGE_SIZE = 2000;
-// While later pages stream in, refresh the table at most this often (each refresh re-filters
-// and re-sorts every loaded lead).
-const STREAM_UPDATE_MS = 1500;
+// Global search: while not every Lead is loaded yet, the search box also asks Salesforce directly.
+const REMOTE_SEARCH_MIN_LENGTH = 2;
+const REMOTE_SEARCH_DEBOUNCE_MS = 350;
+const REMOTE_SEARCH_LIMIT = 50;
+// Text fields Salesforce can search with LIKE (field -> GraphQL type of its filter value); only
+// those shown as table columns are used.
+const REMOTE_SEARCH_FIELDS = {
+  Name: "String",
+  Company: "String",
+  Title: "String",
+  Email: "Email",
+  Phone: "PhoneNumber",
+  Website: "Url",
+};
 // One shared collator: same ordering as localeCompare(…, { numeric, sensitivity: "base" }) but
 // about 15x faster, which matters when sorting tens of thousands of leads.
 const SORT_COLLATOR = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+
+function leadFieldList(columns) {
+  return [...new Set([
+    ...columns.map(({ key }) => key),
+    ...FILTER_FIELDS,
+  ])];
+}
+
+/**
+ * Leads (not yet loaded in the table) whose shown text fields contain the search term, read
+ * straight from Salesforce with the GraphQL UI API.
+ */
+function buildLeadSearchQuery(columns) {
+  const fields = leadFieldList(columns).map((key) => `${key} @optional { value }`).join("\n");
+  const columnKeys = new Set(columns.map(({ key }) => key));
+  const searchFields = Object.keys(REMOTE_SEARCH_FIELDS).filter((key) => key === "Name" || columnKeys.has(key));
+  // Each filter takes the term as a variable of its own type (Email, PhoneNumber, ...).
+  const variables = searchFields.map((key) => `$${key}: ${REMOTE_SEARCH_FIELDS[key]}`).join(", ");
+  const conditions = searchFields.map((key) => `{ ${key}: { like: $${key} } }`).join(", ");
+  return `
+    query SearchLeads(${variables}, $first: Int) {
+      uiapi {
+        query {
+          Lead(first: $first, where: { and: [{ IsConverted: { eq: false } }, { or: [${conditions}] }] }) {
+            edges {
+              node {
+                Id
+                ${fields}
+              }
+            }
+          }
+        }
+      }
+    }`;
+}
+
+/** A LIKE pattern that matches the term anywhere; % and _ typed by the user are literal. */
+function likePattern(term) {
+  return `%${term.replace(/[\\%_]/g, (character) => `\\${character}`)}%`;
+}
+
+/** True when two loaded leads hold the same values. */
+function sameLead(a, b) {
+  const keys = Object.keys(b);
+  if (keys.length !== Object.keys(a).length) return false;
+  return keys.every((key) => a[key] === b[key]);
+}
+
+/**
+ * The freshly loaded leads, keeping the current object for every lead that did not change (and the
+ * current list when nothing changed at all), so a reload does not re-render rows needlessly.
+ */
+function reuseUnchanged(current, next) {
+  const currentById = new Map(current.map((lead) => [lead.Id, lead]));
+  let changed = current.length !== next.length;
+  const merged = next.map((lead, index) => {
+    const previous = currentById.get(lead.Id);
+    if (previous && sameLead(previous, lead)) {
+      if (current[index] !== previous) changed = true;
+      return previous;
+    }
+    changed = true;
+    return lead;
+  });
+  return changed ? merged : current;
+}
+
+function sameColumns(a, b) {
+  return a.length === b.length && a.every((column, index) =>
+    column.key === b[index].key && column.label === b[index].label);
+}
 
 function mapLead(node, columns) {
   return columns.reduce((lead, { key }) => {
@@ -235,6 +317,13 @@ export default function LeadTable() {
   const [loading, setLoading] = useState(true);
   // True while later Salesforce pages are still arriving after the first one is shown.
   const [loadingMore, setLoadingMore] = useState(false);
+  // True once every Lead is loaded: the table search then covers all of them by itself.
+  const [allLoaded, setAllLoaded] = useState(false);
+  // Global search results from Salesforce for a term ({ term, leads }), and whether one is running.
+  const [remoteResults, setRemoteResults] = useState({ term: "", leads: [] });
+  const [remoteSearching, setRemoteSearching] = useState(false);
+  const remoteCacheRef = useRef(new Map());
+  const remoteRequestRef = useRef(0);
   const scrollRef = useRef(null);
   const sentinelRef = useRef(null);
   const [error, setError] = useState("");
@@ -256,30 +345,38 @@ export default function LeadTable() {
 
   useEffect(() => {
     let cancelled = false;
+    // A reload after an action (create, edit, delete, convert) keeps the current table on screen
+    // while the fresh data loads in the background.
+    const silent = refreshVersion > 0;
+    // Whether leads are on screen (a later failure then keeps them there).
+    let shown = silent;
+    let finished = false;
 
     async function loadLeads() {
-      setLoading(true);
+      if (!silent) {
+        setLoading(true);
+        setAllLoaded(false);
+      }
       setLoadingMore(false);
       setError("");
       savedLeadsRef.current = new Map();
+      remoteCacheRef.current = new Map();
 
       try {
         const currentColumns = configuredColumns();
-        setColumns(currentColumns);
+        setColumns((current) => sameColumns(current, currentColumns) ? current : currentColumns);
         const query = buildLeadsQuery(currentColumns);
 
-        // Keyed by Id so a record returned twice (e.g. edited while paging) is never duplicated.
+        // Pages are collected here (keyed by Id, so a record returned twice is never duplicated)
+        // and handed to React once, when the last page has arrived.
         const leadsById = new Map();
         let firstPage = true;
-        let lastUpdate = 0;
-        const queryColumns = [...new Set([
-          ...currentColumns.map(({ key }) => key),
-          ...FILTER_FIELDS,
-        ])].map((key) => ({ key }));
+        const queryColumns = leadFieldList(currentColumns).map((key) => ({ key }));
         let after = null;
         let hasNextPage = true;
 
         while (hasNextPage) {
+          if (cancelled) return;
           // After an action (create, edit, delete, convert) bypass the SDK's query cache.
           const data = await executeGraphQL(
             query,
@@ -309,21 +406,34 @@ export default function LeadTable() {
           }
 
           if (cancelled) return;
-          // Show the table as soon as the first page arrives; later pages stream in behind it,
-          // refreshing the table every STREAM_UPDATE_MS and once more when the last page lands.
-          const now = Date.now();
-          if (firstPage || !hasNextPage || now - lastUpdate >= STREAM_UPDATE_MS) {
-            setLeads(withSavedLeads(leadsById));
-            lastUpdate = now;
-          }
-          if (firstPage) {
-            firstPage = false;
+          // First load: the first page shows straight away so the table appears quickly. Every
+          // later page is only collected; the table is not touched until all have arrived.
+          if (firstPage && !silent && hasNextPage) {
+            setLeads(withSavedLeads(new Map(leadsById)));
             setLoading(false);
-            setLoadingMore(hasNextPage);
+            setLoadingMore(true);
+            shown = true;
           }
+          firstPage = false;
         }
+
+        if (cancelled) return;
+        // One update with every Lead; rows that did not change keep their current objects. The
+        // "+" on the count goes away in the same update, so no partial total is ever shown.
+        const allLeads = withSavedLeads(leadsById);
+        startTransition(() => {
+          setLeads((current) => reuseUnchanged(current, allLeads));
+          setLoading(false);
+          setLoadingMore(false);
+          setAllLoaded(true);
+        });
+        finished = true;
       } catch (err) {
-        if (!cancelled) {
+        if (cancelled) return;
+        if (shown) {
+          // Keep the leads already on screen; global search still finds the others.
+          console.warn("Lead table: loading leads in the background failed.", err);
+        } else {
           setError(
             err instanceof Error
               ? err.message
@@ -331,7 +441,7 @@ export default function LeadTable() {
           );
         }
       } finally {
-        if (!cancelled) {
+        if (!cancelled && !finished) {
           setLoading(false);
           setLoadingMore(false);
         }
@@ -345,10 +455,65 @@ export default function LeadTable() {
     };
   }, [refreshVersion]);
 
-  const filteredLeads = useMemo(() => {
-    const term = search.trim().toLowerCase();
+  // Global search: until every Lead is loaded, also ask Salesforce for Leads matching the term
+  // (debounced, cached per term, and only the answer to the latest term is kept).
+  const searchTerm = search.trim();
+  useEffect(() => {
+    const requestId = ++remoteRequestRef.current;
+    if (allLoaded || loading || searchTerm.length < REMOTE_SEARCH_MIN_LENGTH) {
+      setRemoteSearching(false);
+      return undefined;
+    }
+    const cacheKey = searchTerm.toLowerCase();
+    const cached = remoteCacheRef.current.get(cacheKey);
+    if (cached) {
+      setRemoteResults((current) => current.leads === cached ? current : { term: searchTerm, leads: cached });
+      setRemoteSearching(false);
+      return undefined;
+    }
+    setRemoteSearching(true);
+    const timer = window.setTimeout(async () => {
+      try {
+        const pattern = likePattern(searchTerm);
+        const variables = { first: REMOTE_SEARCH_LIMIT };
+        Object.keys(REMOTE_SEARCH_FIELDS).forEach((key) => { variables[key] = pattern; });
+        const query = buildLeadSearchQuery(columns);
+        // Only the variables the query declares are sent.
+        Object.keys(variables).forEach((key) => {
+          if (key !== "first" && !query.includes(`$${key}:`)) delete variables[key];
+        });
+        const data = await executeGraphQL(query, variables);
+        const queryColumns = leadFieldList(columns).map((key) => ({ key }));
+        const found = (data?.uiapi?.query?.Lead?.edges ?? []).map(({ node }) => mapLead(node, queryColumns));
+        remoteCacheRef.current.set(cacheKey, found);
+        if (requestId === remoteRequestRef.current) setRemoteResults({ term: searchTerm, leads: found });
+      } catch (err) {
+        console.warn("Lead table: global search failed.", err);
+      } finally {
+        if (requestId === remoteRequestRef.current) setRemoteSearching(false);
+      }
+    }, REMOTE_SEARCH_DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [searchTerm, allLoaded, loading, columns]);
 
-    const filtered = leads.filter((lead) =>
+  // Leads found by global search that the table has not loaded yet. Results for an earlier,
+  // shorter term stay until the new answer arrives (the term filter below still applies), so the
+  // rows do not flicker while typing.
+  const extraLeads = useMemo(() => {
+    const term = searchTerm.toLowerCase();
+    if (allLoaded || !remoteResults.leads.length || !term.startsWith(remoteResults.term.toLowerCase())) return [];
+    const loaded = new Set(leads.map(({ Id }) => Id));
+    return remoteResults.leads.filter(({ Id }) => !loaded.has(Id) && !savedLeadsRef.current.has(Id));
+  }, [allLoaded, remoteResults, searchTerm, leads]);
+
+  // Typing stays responsive: filtering tens of thousands of leads follows a moment later.
+  const deferredSearch = useDeferredValue(search);
+
+  const filteredLeads = useMemo(() => {
+    const term = deferredSearch.trim().toLowerCase();
+    const candidates = extraLeads.length ? [...leads, ...extraLeads] : leads;
+
+    const filtered = candidates.filter((lead) =>
       columns.some(({ key }) =>
         String(lead[key] ?? "").toLowerCase().includes(term)
       ) && matchesFilters(lead, filters)
@@ -364,7 +529,7 @@ export default function LeadTable() {
         ? comparison
         : -comparison;
     });
-  }, [leads, columns, search, filters, sortKey, sortDirection]);
+  }, [leads, extraLeads, columns, deferredSearch, filters, sortKey, sortDirection]);
 
   const visibleLeads = filteredLeads.slice(0, renderCount);
   const hasMoreRows = renderCount < filteredLeads.length;
@@ -439,7 +604,7 @@ export default function LeadTable() {
     try {
       const data = await executeGraphQL(buildLeadByIdQuery(columns), { id: leadId }, { cacheControl: "no-cache" });
       const node = data?.uiapi?.query?.Lead?.edges?.[0]?.node;
-      const queryColumns = [...new Set([...columns.map(({ key }) => key), ...FILTER_FIELDS])].map((key) => ({ key }));
+      const queryColumns = leadFieldList(columns).map((key) => ({ key }));
       const lead = node ? mapLead(node, queryColumns) : null;
       savedLeadsRef.current.set(leadId, lead);
       setLeads((current) => {
@@ -511,6 +676,7 @@ export default function LeadTable() {
             : filteredLeads.length === 0
               ? "0 records"
               : <>Showing <strong>{visibleLeads.length.toLocaleString()}</strong> of <strong>{filteredLeads.length.toLocaleString()}{loadingMore ? "+" : ""}</strong> leads</>}
+          {remoteSearching && " · Searching all leads…"}
         </span>
       </div>
 
@@ -622,7 +788,7 @@ export default function LeadTable() {
                     <td colSpan={columns.length + 1}>
                       <span className="lead-load-more-indicator" role="status">
                         <LoaderCircle size={15} className="lead-spin" aria-hidden="true" />
-                        {loadingMore && !hasMoreRows ? "Loading more leads from Salesforce…" : "Loading more leads…"}
+                        {loadingMore && !hasMoreRows ? "Loading more leads" : ""}
                       </span>
                     </td>
                   </tr>
