@@ -104,9 +104,6 @@ async function apexRestRequest<T>(
 		headers: body === undefined ? undefined : { "Content-Type": "application/json" },
 		body: body === undefined ? undefined : JSON.stringify(body),
 	});
-	// Apex methods declared `void` (e.g. TaskRestController's PATCH and DELETE) answer 200 with an
-	// empty body: that is a success with no data. A body that is present but not JSON (such as an
-	// HTML error page) is still an invalid response.
 	let responseBody: unknown = null;
 	const text = response.status === 204 ? "" : await response.text();
 	if (text.trim()) {
@@ -160,14 +157,18 @@ export function integrationRequest<T>(
 	return apexRestRequest("react/integrations", path, method, body);
 }
 
+export function brandingRequest<T>(): Promise<T> {
+	return apexRestRequest("react/branding", "", "GET");
+}
+
 export function profileRequest<T>(path: string): Promise<T> {
 	return apexRestRequest("react/profile", path, "GET");
 }
 
-/** Upload (POST) or remove (DELETE) the signed-in user's photo via ProfilePhotoRestController. */
 export function profilePhotoRequest<T>(method: "POST" | "DELETE", body?: unknown): Promise<T> {
 	return apexRestRequest("react/profile-photo", "", method, body);
 }
+
 
 export function asCompositeRecord(
 	objectApiName: string,

@@ -4,6 +4,12 @@
  * Created Date    : Feb 6, 2026
  * Description     : Generic CRM metadata sync service with
  *                   automatic OAuth token refresh support
+ *
+ * Nov 13, 2026: field lists for the mapping screen only offer fields the CRM lets ZeroClick write
+ *               (HubSpot read-only properties and Zoho read-only fields are left out) and carry each
+ *               field's real type. HubSpot "Lead" shows HubSpot contact properties (leads are synced
+ *               as contacts). Zoho uses module API names (Leads, Contacts...) and the data centre
+ *               from the provider config. Monday reads up to 200 boards.
  */
 public with sharing class CrmMetadataSyncService {
 
@@ -19,7 +25,7 @@ public with sharing class CrmMetadataSyncService {
 
         try {
             String accessToken = OAuthTokenService.getValidAccessToken(provider);
-            System.debug('CrmMetadataSyncService::1::'+accessToken);              
+            System.debug('CrmMetadataSyncService::1::access token found for ' + provider);
          //   System.debug('CrmMetadataSyncService::2::'+ fetchFields('hubspot', 'contact','asdfghjkl'));
             return fetchFields(provider, objectName, accessToken);
         } catch (CalloutException e) {
@@ -41,7 +47,7 @@ public with sharing class CrmMetadataSyncService {
 
         try {
             String accessToken = OAuthTokenService.getValidAccessToken(provider);
-            System.debug('CrmMetadataSyncService::4::'+accessToken);
+            System.debug('CrmMetadataSyncService::4::access token found for ' + provider);
             return fetchFieldsWithTypesInternal(provider, objectName, accessToken);
         } catch (CalloutException e) {
             if (isAuthError(e.getMessage())) {
@@ -76,7 +82,7 @@ public with sharing class CrmMetadataSyncService {
             }
         }
 
-        String query = 'query { boards { id name } }';
+        String query = 'query { boards (limit: 200) { id name } }';
 
         HttpResponse res = sendRequest( 'https://api.monday.com/v2','POST', token, '{"query":"' + query + '"}' );
 
@@ -173,7 +179,8 @@ public with sharing class CrmMetadataSyncService {
         List<String> fields = new List<String>();
         for (Object obj : (List<Object>) dataNode) {
             Map<String,Object> record = (Map<String,Object>) obj;
-            fields.add((String) record.get((String) config.get('labelKey')));
+            String label = (String) record.get((String) config.get('labelKey'));
+            if (String.isNotBlank(label) && isWritable(record)) fields.add(label);
         }
 
         return fields;
@@ -214,7 +221,7 @@ public with sharing class CrmMetadataSyncService {
 
         // ===== HUBSPOT / ZOHO =====
         Map<String,Object> config = getProviderConfig(provider, objectName, token);
-        System.debug('config::'+config);
+        System.debug('config endpoint::' + config.get('endpoint'));
 
         HttpResponse res = sendRequest(
             (String) config.get('endpoint'),
@@ -229,7 +236,8 @@ public with sharing class CrmMetadataSyncService {
 
         for (Object obj : (List<Object>) dataNode) {
             Map<String,Object> record = (Map<String,Object>) obj;
-            fieldsWithTypes.put( (String) record.get((String) config.get('labelKey')), 'text');
+            String label = (String) record.get((String) config.get('labelKey'));
+            if (String.isNotBlank(label) && isWritable(record)) fieldsWithTypes.put(label, fieldType(record));
         }
 
         return fieldsWithTypes;
@@ -282,13 +290,31 @@ public with sharing class CrmMetadataSyncService {
 
     // ================= PROVIDER CONFIG =================
 
+    /** False for fields the CRM does not let ZeroClick write (HubSpot read-only properties, Zoho read-only fields). */
+    private static Boolean isWritable(Map<String,Object> record) {
+        Object modification = record.get('modificationMetadata');
+        if (modification instanceof Map<String,Object>
+            && ((Map<String,Object>) modification).get('readOnlyValue') == true) return false;
+        if (record.get('calculated') == true) return false;
+        if (record.get('read_only') == true || record.get('field_read_only') == true) return false;
+        return true;
+    }
+
+    /** The CRM's own type name for a field (HubSpot "type", Zoho "data_type"); "text" when not given. */
+    private static String fieldType(Map<String,Object> record) {
+        Object type = record.get('data_type');
+        if (type == null) type = record.get('type');
+        return type == null ? 'text' : String.valueOf(type);
+    }
+
     private static Map<String,Object> getProviderConfig(String provider, String objectName, String token) {
         System.debug('CrmMetadataSyncService::12::getProviderConfig objectName:::'+objectName);
         switch on provider {
 
             when 'hubspot' {
                 return new Map<String,Object>{
-                    'endpoint' => 'https://api.hubapi.com/crm/v3/properties/' + objectName.toLowerCase(),
+                    // Leads are synced as HubSpot contacts, so a "Lead" target maps contact properties.
+                    'endpoint' => 'https://api.hubapi.com/crm/v3/properties/' + CRMCalloutQueueable.hubSpotObjectType(objectName),
                     'method' => 'GET',
                     'auth' => 'Bearer ' + token,
                     'body' => null,
@@ -299,7 +325,9 @@ public with sharing class CrmMetadataSyncService {
 
             when 'zoho' {
                 return new Map<String,Object>{
-                    'endpoint' => 'https://www.zohoapis.in/crm/v2/settings/fields?module='+ objectName.toLowerCase() +'s' +'&include=allowed_permissions_to_update',
+                    'endpoint' => CRMCalloutQueueable.zohoBase() + '/crm/v2/settings/fields?module='
+                        + EncodingUtil.urlEncode(CRMCalloutQueueable.zohoModule(objectName), 'UTF-8')
+                        + '&include=allowed_permissions_to_update',
                     'method' => 'GET',
                     'auth' => 'Zoho-oauthtoken ' + token,
                     'body' => null,

@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 import { Check, Monitor, Moon, Pipette, Sun } from "lucide-react";
-import { THEME_PRESETS, normalizeHex, useThemeColor, useThemeMode, type ThemeMode } from "../theme/theme";
+import { THEME_PRESETS, normalizeHex, useThemeColor, useThemeLocked, useThemeMode, type ThemeMode } from "../theme/theme";
 
 const MODES: { value: ThemeMode; label: string; icon: typeof Moon }[] = [
 	{ value: "system", label: "System", icon: Monitor },
@@ -11,14 +11,17 @@ const MODES: { value: ThemeMode; label: string; icon: typeof Moon }[] = [
 /** System / Light / Dark switch (saved in this browser like the theme colour). */
 export function ThemeModeSwitch() {
 	const [mode, setMode] = useThemeMode();
+	const locked = useThemeLocked();
 	return (
-		<div className="theme-mode-switch" role="radiogroup" aria-label="Mode">
+		<div className="theme-mode-switch" role="radiogroup" aria-label="Mode" aria-disabled={locked || undefined}
+			title={locked ? "Set by your administrator" : undefined}>
 			{MODES.map(({ value, label, icon: Icon }) => (
 				<button
 					key={value}
 					type="button"
 					role="radio"
 					aria-checked={mode === value}
+					disabled={locked}
 					className={`theme-mode-option${mode === value ? " is-selected" : ""}`}
 					onClick={() => setMode(value)}
 				>
@@ -37,7 +40,17 @@ type ThemePickerProps = {
 
 export default function ThemePicker({ variant = "compact" }: ThemePickerProps) {
 	const [color, setColor] = useThemeColor();
+	const locked = useThemeLocked();
 	const isCustom = !THEME_PRESETS.some((preset) => preset.color === color);
+
+	if (locked) {
+		return (
+			<div className="theme-picker-locked">
+				<span className="theme-hex-preview" style={{ background: color }} aria-hidden="true" />
+				<span>{color} · Set by your administrator</span>
+			</div>
+		);
+	}
 
 	return (
 		<div className={`theme-picker is-${variant}`} role="radiogroup" aria-label="Theme color">

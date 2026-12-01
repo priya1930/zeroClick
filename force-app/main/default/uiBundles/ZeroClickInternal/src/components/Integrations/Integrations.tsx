@@ -39,13 +39,30 @@ const DEFAULT_SYNC_OBJECTS = ["Lead", "Contact"];
 const LAST_SYNC_RESPONSE = '{"status":"error","message":"Portal 244721221 cannot create another CONTACT. It has exceeded the limit of 1000 ","correlationId":"019d3f50-5d28-7018-a16c-db3470d5f4e5","category":"PAYMENT_REQUIRED"}';
 
 const SF_TYPES: Record<string, string> = {
-	string: "text", textarea: "text", phone: "text", email: "text", url: "text", picklist: "text", reference: "text",
-	boolean: "boolean", double: "number", currency: "number", percent: "number", int: "number", date: "date", datetime: "date",
+	string: "text", textarea: "text", phone: "text", email: "text", url: "text", picklist: "text", multipicklist: "text",
+	reference: "text", id: "text", combobox: "text", encryptedstring: "text", address: "text",
+	boolean: "boolean", double: "number", currency: "number", percent: "number", int: "number", integer: "number", long: "number",
+	date: "date", datetime: "date",
 };
+// Type names as each CRM reports them (HubSpot "type", Zoho "data_type", Monday column "type").
 const CRM_TYPES: Record<string, string> = {
-	text: "text", string: "text", email: "text", phone: "text", status: "text", dropdown: "text", people: "text", name: "text",
-	number: "number", numeric: "number", currency: "number", boolean: "boolean", checkbox: "boolean", date: "date", datetime: "date",
+	// Shared / HubSpot
+	text: "text", string: "text", email: "text", phone: "text", phone_number: "text", enumeration: "text",
+	number: "number", numeric: "number", currency: "number", boolean: "boolean", bool: "boolean", checkbox: "boolean",
+	date: "date", datetime: "date",
+	// Zoho
+	textarea: "text", website: "text", picklist: "text", multiselectpicklist: "text", autonumber: "text",
+	integer: "number", bigint: "number", double: "number", decimal: "number", percent: "number",
+	// Monday
+	long_text: "text", status: "text", dropdown: "text", people: "text", name: "text", link: "text", country: "text",
+	location: "text", color: "text", numbers: "number",
 };
+
+// CRM field types ZeroClick cannot write (Monday buttons, people, formulas, timelines...): not offered for mapping.
+const READ_ONLY_CRM_TYPES = new Set([
+	"unsupported", "button", "people", "person", "formula", "mirror", "lookup", "board_relation", "dependency",
+	"auto_number", "creation_log", "last_updated", "item_id", "subtasks", "file", "progress", "time_tracking",
+]);
 
 function normalizeType(type: string | undefined, source: "sf" | "crm"): string {
 	if (!type) return "";
@@ -156,7 +173,7 @@ function CrmConfiguration({
 	}, [provider, sfObject, crmObject]);
 
 	const sfFields = Object.keys(sfFieldTypes);
-	const crmFields = Object.keys(crmFieldTypes);
+	const crmFields = Object.keys(crmFieldTypes).filter((field) => !READ_ONLY_CRM_TYPES.has(String(crmFieldTypes[field]).toLowerCase()));
 
 	function mappingError(row: MappingRow): string {
 		const sfType = sfFieldTypes[row.sfField];
@@ -355,6 +372,11 @@ function CrmConfiguration({
 										<div>
 											<h3>Step 2: Map Fields</h3>
 											<p className="workspace-muted">{sfObject} ⇄ {crmObject}</p>
+											{provider.toLowerCase() === "hubspot" && crmObject.toLowerCase() === "lead" && (
+												<p className="crm-mapping-note">
+													HubSpot Leads are synced as HubSpot <strong>Contacts</strong> (matched by email), so the fields below are contact fields.
+												</p>
+											)}
 										</div>
 										<button type="button" className="workspace-button" onClick={addMapping}>+ New Mapping</button>
 									</div>
@@ -445,7 +467,12 @@ export default function Integrations() {
 	const [busy, setBusy] = useState(false);
 	const [selected, setSelected] = useState<string | null>(null);
 	const [confirmDisconnect, setConfirmDisconnect] = useState<string | null>(null);
+	// The CRM whose sign-in window is open right now.
+	const [connecting, setConnecting] = useState<string | null>(null);
 	const mounted = useRef(true);
+	const watchTimer = useRef<number | undefined>(undefined);
+	// Connections already reported, so the popup message and the status check don't both act.
+	const finished = useRef(new Set<string>());
 
 	const loadIntegrations = useCallback(async () => {
 		try {
@@ -464,38 +491,112 @@ export default function Integrations() {
 	useEffect(() => {
 		mounted.current = true;
 		void loadIntegrations();
-		return () => { mounted.current = false; };
+		return () => {
+			mounted.current = false;
+			window.clearInterval(watchTimer.current);
+		};
+	}, [loadIntegrations]);
+
+	function stopWatching() {
+		window.clearInterval(watchTimer.current);
+		watchTimer.current = undefined;
+		if (mounted.current) setConnecting(null);
+	}
+
+	/** The CRM is connected: refresh the cards, say so, and open its settings (same as HubSpot). */
+	const finishConnected = useCallback(async (provider: string) => {
+		const key = provider.toLowerCase();
+		if (finished.current.has(key)) return;
+		finished.current.add(key);
+		stopWatching();
+		await loadIntegrations();
+		if (!mounted.current) return;
+		toast.success(`${crmConfig(provider).label} connected`, { description: "Map fields to start syncing records." });
+		setSelected(provider);
 	}, [loadIntegrations]);
 
 	// The OAuth callback page posts { provider, status: "connected" } to the window that opened it.
 	useEffect(() => {
 		let timer: number | undefined;
 		function handleMessage(event: MessageEvent) {
-			const data = event.data as { status?: string; provider?: string } | null;
-			if (data?.status !== "connected" || !data.provider) return;
+			const data = event.data as { status?: string; provider?: string; message?: string; warning?: string } | null;
+			if (!data?.provider) return;
+			const label = crmConfig(data.provider).label;
+			// The callback page reports failures too (e.g. the CRM app does not allow the requested permissions).
+			if (data.status === "failed") {
+				toast.error(`${label} was not connected`, { description: data.message || "The connection did not complete." });
+				return;
+			}
+			if (data.status !== "connected") return;
+			if (data.warning) {
+				toast.warning(`${label} connected, one more step needed`, { description: data.warning, duration: 15000 });
+			}
 			const provider = data.provider;
-			setBusy(true);
-			timer = window.setTimeout(async () => {
-				await loadIntegrations();
-				if (!mounted.current) return;
-				setBusy(false);
-				setSelected(provider);
-			}, 1500);
+			// Give Salesforce a moment to commit the connection before reading it back.
+			timer = window.setTimeout(() => { void finishConnected(provider); }, 1000);
 		}
 		window.addEventListener("message", handleMessage);
 		return () => {
 			window.removeEventListener("message", handleMessage);
 			window.clearTimeout(timer);
 		};
-	}, [loadIntegrations]);
+	}, [finishConnected]);
+
+	/**
+	 * The popup's message only reaches this page when both run on the org's Lightning domain (not on
+	 * localhost or the app's own domain), so while the sign-in window is open the connection status is
+	 * also checked every few seconds, and once more when the window closes.
+	 */
+	function watchConnection(provider: string, popup: Window | null) {
+		window.clearInterval(watchTimer.current);
+		finished.current.delete(provider.toLowerCase());
+		setConnecting(provider);
+		const startedAt = Date.now();
+		let checking = false;
+
+		async function check(final: boolean) {
+			if (checking) return;
+			checking = true;
+			try {
+				const apps = await integrationRequest<Integration[]>("apps", "GET");
+				const app = (apps ?? []).find((item) => item.id.toLowerCase() === provider.toLowerCase());
+				if (app?.connected) {
+					await finishConnected(provider);
+					return;
+				}
+				if (final) {
+					stopWatching();
+					if (mounted.current) setIntegrations(apps ?? []);
+				}
+			} catch {
+				if (final) stopWatching();
+			} finally {
+				checking = false;
+			}
+		}
+
+		watchTimer.current = window.setInterval(() => {
+			const closed = !popup || popup.closed;
+			const timedOut = Date.now() - startedAt > 5 * 60 * 1000;
+			// When the window closes (or after 5 minutes) check one last time, a moment later.
+			if (closed || timedOut) {
+				window.clearInterval(watchTimer.current);
+				window.setTimeout(() => { void check(true); }, 1500);
+				return;
+			}
+			void check(false);
+		}, 3000);
+	}
 
 	async function connect(provider: string) {
 		// Open the window during the click so popup blockers allow it, then point it at the provider login.
 		const popup = window.open("", "_blank");
 		try {
 			const { url } = await integrationRequest<{ url: string }>(`auth-url?provider=${encodeURIComponent(provider)}`, "GET");
+			let signIn = popup;
 			if (popup) popup.location.href = url;
-			else window.open(url, "_blank");
+			else signIn = window.open(url, "_blank");
+			watchConnection(provider, signIn);
 		} catch (cause) {
 			popup?.close();
 			toast.error("Error", { description: errorMessage(cause, `Unable to start the ${crmConfig(provider).label} connection.`) });
@@ -531,7 +632,7 @@ export default function Integrations() {
 				<>
 					<header className="workspace-heading">
 						<h1>Connected Apps</h1>
-						<p>Connect your favorite tools and streamline your workflow — all in one place.</p>
+						<p>Connect your favorite tools and streamline your workflow all in one place.</p>
 					</header>
 
 					{error && (
@@ -571,8 +672,12 @@ export default function Integrations() {
 											</button>
 										) : (
 											<button type="button" className="workspace-button integration-connect"
+												disabled={connecting === integration.id}
+												aria-busy={connecting === integration.id}
 												onClick={(event) => { event.stopPropagation(); void connect(integration.id); }}>
-												+ Connect App
+												{connecting === integration.id
+													? <><LoaderCircle size={14} className="integration-spinner" aria-hidden="true" />Waiting for sign-in…</>
+													: "+ Connect App"}
 											</button>
 										)}
 									</div>

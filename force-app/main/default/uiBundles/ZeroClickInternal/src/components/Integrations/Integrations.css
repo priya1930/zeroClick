@@ -469,3 +469,15 @@
 .integration-app-card {
   border-radius: var(--zc-radius-lg);
 }
+
+
+/* Note under "Step 2: Map Fields" (e.g. HubSpot Leads are synced as Contacts). */
+.crm-mapping-note {
+	margin: 6px 0 0;
+	padding: 7px 10px;
+	border: 1px solid var(--zc-info-border);
+	border-radius: 8px;
+	background: var(--zc-info-soft);
+	color: var(--zc-info);
+	font-size: 12.5px;
+}

@@ -1,4 +1,4 @@
-import type { RouteObject } from 'react-router';
+import { Navigate, type RouteObject } from 'react-router';
 import AppLayout from './appLayout';
 import Home from './pages/Home';
 import NotFound from './pages/NotFound';
@@ -20,7 +20,12 @@ export const routes: RouteObject[] = [
     element: <AppLayout />,
     children: [
       {
+        // The app opens on the Dashboard.
         index: true,
+        element: <Navigate to="/dashboard" replace />
+      },
+      {
+        path: "leads",
         element: <Home />,
         handle: { showInNavigation: true, label: "Leads" }
       },

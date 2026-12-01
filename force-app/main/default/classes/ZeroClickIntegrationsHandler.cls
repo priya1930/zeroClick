@@ -7,14 +7,9 @@ public with sharing class ZeroClickIntegrationsHandler {
     public static List<IntegrationDTO> getEnabledIntegrations() {
         List<IntegrationDTO> result = new List<IntegrationDTO>();
 
+        // Only display fields are read here; the client secret is never loaded for the UI.
         List<OAuth_Provider_Config__mdt> configs = [SELECT  Provider__c,
                     MasterLabel,
-                    Auth_URL__c,
-                    Client_Id__c,
-                    Client_Secret__c,
-                    Redirect_Path__c,
-                    Scope__c,
-                    Token_URL__c,
                     Is_Visible__c
             FROM    OAuth_Provider_Config__mdt
             WHERE   Is_Visible__c = TRUE
@@ -43,23 +38,58 @@ public with sharing class ZeroClickIntegrationsHandler {
     }
 
     /* ===============================
-       OAUTH REDIRECT (UNCHANGED)
+       OAUTH REDIRECT
+       The CRM sends the user back to the ZeroClickOAuthCallback page in this org,
+       with a signed one-time state that the page checks.
        =============================== */
     @AuraEnabled
     public static String getAuthRedirectUrl(String provider) {
 
         OAuthProviderConfig.Provider cfg = OAuthProviderConfig.get(provider);
 
-        String redirectUri = System.Label.Integration_App_Settings + cfg.redirectPath;
-        String state = provider + ':' + Crypto.getRandomLong();
+        String redirectUri = OAuthProviderConfig.callbackUrl();
+        String state = GenericOAuthCallback.createState(provider);
 
-        return cfg.authUrl
+        String scope = scopeFor(provider, cfg.scope);
+        String url = cfg.authUrl
             + '?client_id=' + EncodingUtil.urlEncode(cfg.clientId, 'UTF-8')
             + '&redirect_uri=' + EncodingUtil.urlEncode(redirectUri, 'UTF-8')
-            + '&scope=' + EncodingUtil.urlEncode(cfg.scope, 'UTF-8')
-            + '&state=' + state
+            // Spaces as %20: some providers read "+" literally.
+            + (String.isBlank(scope) ? '' : '&scope=' + EncodingUtil.urlEncode(scope, 'UTF-8').replace('+', '%20'))
+            + '&state=' + EncodingUtil.urlEncode(state, 'UTF-8')
             + '&response_type=code'
             + '&prompt=consent';
+        // Zoho only issues a refresh token for offline access; without it the connection ends after an hour.
+        if (provider != null && provider.equalsIgnoreCase('zoho')) url += '&access_type=offline';
+        return url;
+    }
+
+    /**
+     * Scopes sent on the Connect link.
+     *  - Monday: none. Monday then grants exactly the scopes enabled on the Monday app, so the
+     *    login can never fail with "invalid_scope" (it does whenever a requested scope is not
+     *    enabled on the app). The callback page checks the granted scopes and explains what to
+     *    enable when write access is missing.
+     *  - Zoho: the configured scopes plus the ones the sync needs (modules + settings), comma-separated.
+     *  - Others: as configured.
+     */
+    @TestVisible
+    private static String scopeFor(String provider, String configured) {
+        String key = provider == null ? '' : provider.trim().toLowerCase();
+        if (key == 'monday') return '';
+        List<String> required = key == 'zoho' ? new List<String>{ 'ZohoCRM.modules.ALL', 'ZohoCRM.settings.ALL' }
+            : new List<String>();
+        String separator = key == 'zoho' ? ',' : ' ';
+
+        List<String> scopes = new List<String>();
+        Set<String> seen = new Set<String>();
+        for (String part : (configured == null ? '' : configured).split('[,\\s]+')) {
+            if (String.isNotBlank(part) && seen.add(part.toLowerCase())) scopes.add(part);
+        }
+        for (String scope : required) {
+            if (seen.add(scope.toLowerCase())) scopes.add(scope);
+        }
+        return String.join(scopes, separator);
     }
 
     /* ===============================
@@ -76,10 +106,13 @@ public with sharing class ZeroClickIntegrationsHandler {
     }
 
     /* ===============================
-       DISCONNECT (UNCHANGED)
+       DISCONNECT
+       Deletes the stored tokens and marks the CRM as disconnected.
        =============================== */
     @AuraEnabled
     public static void disconnectIntegration(String provider) {
+
+        OAuthTokenService.deleteTokens(provider);
 
         Integration_Status__c cs = Integration_Status__c.getInstance(provider);
         

@@ -11,6 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { leadActionRequest } from "../../api/salesforce";
+import { loadLeadAccess } from "../../api/queryClient";
 import LeadRecordForm, { prefetchLeadForm } from "./LeadRecordForm";
 import { useAnimatedClose } from "../../hooks/useAnimatedClose";
 
@@ -362,7 +363,7 @@ export default function LeadActions({
 
   useEffect(() => {
     let active = true;
-    leadActionRequest("access", "GET")
+    loadLeadAccess()
       .then((result) => {
         if (active) {
           setAccess(result);

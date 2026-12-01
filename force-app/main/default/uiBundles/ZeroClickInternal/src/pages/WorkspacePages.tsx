@@ -1,39 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type ReactNode } from "react";
-import {
-	AlertCircle,
-	ArrowDown,
-	ArrowUp,
-	Building2,
-	CalendarDays,
-	Check,
-	ChevronDown,
-	ChevronRight,
-	CircleCheck,
-	CircleDot,
-	Clock,
-	CloudUpload,
-	Columns3,
-	FileSpreadsheet,
-	Flag,
-	Info,
-	LoaderCircle,
-	Lock,
-	Minus,
-	Palette,
-	Pencil,
-	Pin,
-	Plus,
-	RefreshCw,
-	RotateCcw,
-	Search,
-	ShieldCheck,
-	StickyNote,
-	Trash2,
-	TriangleAlert,
-	Upload,
-	UserRound,
-	X,
-	type LucideIcon,
+import {AlertCircle,ArrowDown,ArrowUp,Building2,CalendarDays,Check,ChevronDown,ChevronRight,CircleCheck,CircleDot,Clock,CloudUpload,Columns3,FileSpreadsheet,Flag,Info,LoaderCircle,Lock,Minus,Palette,Pencil,Pin,Plus,RefreshCw,RotateCcw,Search,ShieldCheck,StickyNote,Trash2,TriangleAlert,Upload,UserRound,X,type LucideIcon,
 } from "lucide-react";
 import { executeGraphQL } from "../api/graphqlClient";
 import {
@@ -45,6 +11,7 @@ import {
 	type BatchJob,
 	type CsvRow,
 } from "../api/csvImport";
+import { invalidateLeadData } from "../api/queryClient";
 import {
 	LEAD_COLUMNS,
 	FIXED_LEAD_COLUMN_KEYS,
@@ -267,6 +234,7 @@ export function CsvUploadPage() {
 				setJobs((current) => current.map((job) =>
 					updates.find((update) => update.jobId === job.jobId) ?? job
 				));
+				if (updates.some((update) => update.status === "Completed")) invalidateLeadData();
 			}).catch((cause: unknown) => {
 				if (!cancelled) {
 					setJobsError(cause instanceof Error ? cause.message : "Unable to refresh CSV import job status.");

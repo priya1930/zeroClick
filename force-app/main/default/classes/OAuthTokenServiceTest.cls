@@ -3,10 +3,47 @@
  * Author         : Chander Kant
  * Description     : Test class for OAuthTokenService. Covers refreshAccessToken
  *                    (missing refresh token, successful callout, failed callout),
- *                    saveAccessToken, and getValidAccessToken (found / not connected).
+ *                    saveAccessToken, saveTokens, and getValidAccessToken (found / not connected).
+ *                    Tokens live in the protected CRM_OAuth_Token__c setting; status in Integration_Status__c.
  */
 @isTest
 private class OAuthTokenServiceTest {
+
+    // ------------------------------------------------------------------
+    // Long tokens (Monday issues ~290-character access tokens)
+    // ------------------------------------------------------------------
+    @isTest
+    static void longAccessToken_isStoredAcrossFieldsAndReadBack() {
+        String longAccess = 'a'.repeat(255) + 'b'.repeat(255) + 'c'.repeat(100);  // 610 characters
+        String longRefresh = 'r'.repeat(300);
+
+        OAuthTokenService.saveTokens('Monday', longAccess, longRefresh);
+
+        System.assertEquals(longAccess, OAuthTokenService.getValidAccessToken('monday'));
+        CRM_OAuth_Token__c row = CRM_OAuth_Token__c.getValues('monday');
+        System.assertEquals(255, row.Access_Token__c.length());
+        System.assertEquals(255, row.Access_Token_2__c.length());
+        System.assertEquals(100, row.Access_Token_3__c.length());
+        System.assertEquals(null, row.Access_Token_4__c);
+        System.assertEquals(longRefresh, OAuthTokenService.refreshTokenOf(row));
+
+        // A refreshed, shorter token clears the parts it no longer needs.
+        OAuthTokenService.saveAccessToken('Monday', 'short-token');
+        System.assertEquals('short-token', OAuthTokenService.getValidAccessToken('monday'));
+        System.assertEquals(null, CRM_OAuth_Token__c.getValues('monday').Access_Token_2__c);
+    }
+
+    @isTest
+    static void tooLongToken_isRejectedWithoutShowingIt() {
+        String tooLong = 'x'.repeat(1021);
+        try {
+            OAuthTokenService.saveTokens('Monday', tooLong, null);
+            System.assert(false, 'Expected an exception');
+        } catch (CalloutException e) {
+            System.assert(e.getMessage().contains('1021 characters'), e.getMessage());
+            System.assert(!e.getMessage().contains('xxxx'), 'The token must not appear in the message');
+        }
+    }
 
     // ---------------------------------------------------------------
     // Mock HTTP response used to simulate the OAuth token endpoint
@@ -29,9 +66,9 @@ private class OAuthTokenServiceTest {
     }
 
     // ---------------------------------------------------------------
-    // Helper to create / update the list custom setting record
+    // Helper: a connected CRM = a status record plus its stored tokens
     // ---------------------------------------------------------------
-    private static Integration_Status__c createIntegrationStatus(
+    private static void createConnection(
         String provider,
         String refreshToken,
         String accessToken
@@ -40,16 +77,14 @@ private class OAuthTokenServiceTest {
         if (cs == null) {
             cs = new Integration_Status__c(Name = provider);
         }
-        cs.Refresh_Token__c = refreshToken;
-        cs.Access_Token__c = accessToken;
         upsert cs;
-        return cs;
+        OAuthTokenService.saveTokens(provider, accessToken, refreshToken);
     }
 
     @isTest
     static void testRefreshAccessToken_NoRefreshToken_ThrowsException() {
         String provider = 'hubspot';
-        // No Integration_Status__c record / no refresh token exists for this provider.
+        // No tokens are stored for this provider.
 
         Boolean exceptionThrown = false;
         Test.startTest();
@@ -70,7 +105,7 @@ private class OAuthTokenServiceTest {
     @isTest
     static void testRefreshAccessToken_Success() {
         String provider = 'zoho';
-        createIntegrationStatus(provider, 'dummy-refresh-token', null);
+        createConnection(provider, 'dummy-refresh-token', null);
 
         Test.setMock(HttpCalloutMock.class,new MockHttpResponse(200, '{"access_token":"newAccessToken123"}') );
 
@@ -87,7 +122,7 @@ private class OAuthTokenServiceTest {
     @isTest
     static void testRefreshAccessToken_CalloutFailure() {
         String provider = 'zoho';
-        createIntegrationStatus(provider, 'dummy-refresh-token', null);
+        createConnection(provider, 'dummy-refresh-token', null);
 
         Test.setMock(HttpCalloutMock.class, new MockHttpResponse(400, 'Bad Request'));
 
@@ -110,21 +145,31 @@ private class OAuthTokenServiceTest {
     @isTest
     static void testSaveAccessToken() {
         String provider = 'zoho';
-        createIntegrationStatus(provider, 'dummy-refresh-token', null);
+        createConnection(provider, 'dummy-refresh-token', null);
 
         Test.startTest();
         OAuthTokenService.saveAccessToken(provider, 'savedAccessToken');
         Test.stopTest();
 
-        Integration_Status__c cs = Integration_Status__c.getInstance(provider);
-        System.assertEquals('savedAccessToken', cs.Access_Token__c);
-        System.assertNotEquals(null, cs.Last_Connected_At__c);
+        System.assertEquals('savedAccessToken', OAuthTokenService.getValidAccessToken(provider));
+        System.assertEquals('dummy-refresh-token', CRM_OAuth_Token__c.getValues(provider).Refresh_Token__c,
+            'Saving a new access token must keep the refresh token');
+        System.assertNotEquals(null, Integration_Status__c.getInstance(provider).Last_Connected_At__c);
+    }
+
+    @isTest
+    static void testSaveAccessToken_WithoutStatusRecord() {
+        Test.startTest();
+        OAuthTokenService.saveAccessToken('monday', 'tokenWithoutStatus');
+        Test.stopTest();
+
+        System.assertEquals('tokenWithoutStatus', OAuthTokenService.getValidAccessToken('monday'));
     }
 
     @isTest
     static void testGetValidAccessToken_Success() {
         String provider = 'zoho';
-        createIntegrationStatus(provider, 'dummy-refresh-token', 'existingAccessToken');
+        createConnection(provider, 'dummy-refresh-token', 'existingAccessToken');
 
         Test.startTest();
         String token = OAuthTokenService.getValidAccessToken(provider);
@@ -134,9 +179,33 @@ private class OAuthTokenServiceTest {
     }
 
     @isTest
+    static void testGetValidAccessToken_IgnoresProviderCase() {
+        OAuthTokenService.saveTokens('HubSpot', 'caseToken', 'caseRefresh');
+
+        Test.startTest();
+        String token = OAuthTokenService.getValidAccessToken('hubspot');
+        Test.stopTest();
+
+        System.assertEquals('caseToken', token);
+        System.assertEquals(1, [SELECT COUNT() FROM CRM_OAuth_Token__c], 'One row per provider');
+    }
+
+    @isTest
+    static void testDeleteTokens() {
+        createConnection('zoho', 'dummy-refresh-token', 'existingAccessToken');
+
+        Test.startTest();
+        OAuthTokenService.deleteTokens('Zoho');
+        OAuthTokenService.deleteTokens('never-connected'); // must not fail
+        Test.stopTest();
+
+        System.assertEquals(0, [SELECT COUNT() FROM CRM_OAuth_Token__c]);
+    }
+
+    @isTest
     static void testGetValidAccessToken_NotConnected_ThrowsException() {
         String provider = 'hubspot';
-        // No Integration_Status__c record exists for this provider.
+        // No tokens are stored for this provider.
 
         Boolean exceptionThrown = false;
         Test.startTest();

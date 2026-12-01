@@ -88,6 +88,18 @@ private class CrmMetadataSyncServiceTest {
             '{"id":"i1","name":"Item One","column_values":[{"id":"c1","text":"foo","value":null}]}' +
         ']}}]}}';
 
+    /**
+     * Tokens are read only from CRM_OAuth_Token__c (OAuthTokenService). Store them here so the tests
+     * do not depend on which version of TestDataFactory the org has.
+     */
+    @TestSetup
+    static void storeCrmTokens() {
+        OAuthTokenService.saveTokens('hubspot', 'asdfghjkl', 'refresh-asdfghjkl');
+        OAuthTokenService.saveTokens('monday', 'qwertyuiop', null);
+        OAuthTokenService.saveTokens('zoho', 'zxcvbnm', null);
+        OAuthTokenService.saveTokens('unknown_crm', 'randomwords', null);
+    }
+
     private static final String HUBSPOT_PROPERTIES_JSON =
         '{"results":[{"label":"First Name"},{"label":"Last Name"}]}';
 

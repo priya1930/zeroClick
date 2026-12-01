@@ -101,6 +101,15 @@
 	box-shadow: 0 8px 18px -8px color-mix(in srgb, var(--zc-accent) 70%, transparent);
 }
 
+/* Admin logo image (ZeroClick Branding → Logo URL) */
+.sidebar-brand-logo {
+	display: block;
+	width: 40px;
+	height: 40px;
+	border-radius: 12px;
+	object-fit: contain;
+}
+
 .sidebar-brand-mark span {
 	opacity: 0.7;
 }

@@ -39,7 +39,8 @@ import {
 	type PerformancePoint,
 	type PerformanceRange,
 } from "../api/dashboard";
-import { leadActionRequest } from "../api/salesforce";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { invalidateLeadData, loadLeadAccess, STALE } from "../api/queryClient";
 import { loadCurrentUser } from "../api/userProfile";
 import LeadRecordForm from "../components/LeadTable/LeadRecordForm";
 import Loader from "../components/Loader";
@@ -376,11 +377,6 @@ function CardState({ loading, error, onRetry, children }: { loading: boolean; er
 	return <>{children}</>;
 }
 
-/**
- * Total → Qualified → Converted as a 3D funnel with a legend. The funnel shape is an
- * illustration (equal bands, like the reference); the legend carries the real numbers and each
- * stage's share of all leads. Hovering a band or a legend row highlights the pair.
- */
 const FUNNEL_BANDS = [
 	// Half-widths and heights in a 200 × 176 drawing.
 	{ top: 24, bottom: 74, topHalf: 92, bottomHalf: 66 },
@@ -498,19 +494,20 @@ function totalOpenLabel(insights: Insights | null): string | undefined {
 
 type LoadState<T> = { data: T | null; loading: boolean; error: string };
 
-function useLoad<T>(load: () => Promise<T>, deps: unknown[]): [LoadState<T>, () => void] {
-	const [state, setState] = useState<LoadState<T>>({ data: null, loading: true, error: "" });
-	const [version, setVersion] = useState(0);
-	useEffect(() => {
-		let active = true;
-		setState((current) => ({ ...current, loading: true, error: "" }));
-		load()
-			.then((data) => { if (active) setState({ data, loading: false, error: "" }); })
-			.catch((cause) => { if (active) setState({ data: null, loading: false, error: errorText(cause, "Unable to load from Salesforce.") }); });
-		return () => { active = false; };
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [...deps, version]);
-	return [state, useCallback(() => setVersion((current) => current + 1), [])];
+/**
+ * One dashboard panel's data from the shared cache: shown at once when you come back, refreshed
+ * quietly once older than STALE.dashboard, and kept on screen while a new range or filter loads.
+ */
+function useLoad<T>(queryKey: readonly unknown[], load: () => Promise<T>): [LoadState<T>, () => void] {
+	const query = useQuery({ queryKey, queryFn: load, staleTime: STALE.dashboard, placeholderData: keepPreviousData });
+	const state: LoadState<T> = {
+		data: query.data ?? null,
+		loading: query.isPending,
+		// A failed background refresh keeps the data on screen instead of showing an error.
+		error: query.isError && query.data === undefined ? errorText(query.error, "Unable to load from Salesforce.") : "",
+	};
+	const { refetch } = query;
+	return [state, useCallback(() => { void refetch(); }, [refetch])];
 }
 
 type Notice = { message: string; variant: "success" | "error" };
@@ -524,19 +521,17 @@ export default function DashboardPage() {
 	const [access, setAccess] = useState({ canCreate: false, canEdit: false });
 	const [formId, setFormId] = useState<string | null>(null);
 	const [notice, setNotice] = useState<Notice | null>(null);
-	const [refreshKey, setRefreshKey] = useState(0);
-
-	const [kpis, retryKpis] = useLoad(() => loadKpis(), [refreshKey]);
-	const [performance, retryPerformance] = useLoad(() => loadPerformance(range), [range, refreshKey]);
-	const [insights, retryInsights] = useLoad<Insights>(() => loadInsights(), [refreshKey]);
-	const [navigator, retryNavigator] = useLoad(() => loadNavigatorLeads(filters), [filters, refreshKey]);
+	const [kpis, retryKpis] = useLoad(["dashboard", "kpis"], () => loadKpis());
+	const [performance, retryPerformance] = useLoad(["dashboard", "performance", range], () => loadPerformance(range));
+	const [insights, retryInsights] = useLoad<Insights>(["dashboard", "insights"], () => loadInsights());
+	const [navigator, retryNavigator] = useLoad(["dashboard", "navigator", filters], () => loadNavigatorLeads(filters));
 
 	useEffect(() => {
 		let active = true;
 		loadCurrentUser()
 			.then((me) => { if (active) setFirstName(String(me.name ?? "").trim().split(/\s+/)[0] ?? ""); })
 			.catch(() => undefined);
-		leadActionRequest<{ canCreate?: boolean; canEdit?: boolean }>("access", "GET")
+		loadLeadAccess()
 			.then((result) => { if (active) setAccess({ canCreate: Boolean(result?.canCreate), canEdit: Boolean(result?.canEdit) }); })
 			.catch(() => undefined);
 		return () => { active = false; };
@@ -593,7 +588,7 @@ export default function DashboardPage() {
 						<a href="#dash-insights" className="dash-button is-primary">
 							Explore insights<ArrowRight size={15} aria-hidden="true" />
 						</a>
-						{/* <Link to="/" className="dash-button">Open leads</Link> */}
+						{/* <Link to="/leads" className="dash-button">Open leads</Link> */}
 					</div>
 				</div>
 				{/* Decorative: soft rings in the theme colour. */}
@@ -778,7 +773,7 @@ export default function DashboardPage() {
 								<span>
 									Top {Math.min(NAVIGATOR_PAGE_SIZE, navigator.data.leads.length)} of {formatCount(navigator.data.total)} leads by score
 								</span>
-								<button type="button" className="dash-link-button" onClick={() => navigate("/")}>
+								<button type="button" className="dash-link-button" onClick={() => navigate("/leads")}>
 									View all leads<ArrowRight size={13} aria-hidden="true" />
 								</button>
 							</footer>
@@ -797,7 +792,7 @@ export default function DashboardPage() {
 				<LeadRecordForm
 					recordId={formId || undefined}
 					onClose={() => setFormId(null)}
-					onSaved={() => setRefreshKey((current) => current + 1)}
+					onSaved={() => invalidateLeadData()}
 					notify={(message: string, variant: Notice["variant"] = "error") => setNotice({ message, variant })}
 				/>
 			)}

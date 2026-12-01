@@ -2,180 +2,174 @@
  * Class Name      : IntegrationSyncServiceTest
  * Author          : Avantika Dataulia
  * Created Date    : July 27, 2026
- * Last Modified On: July 28, 2026
- * Description     : Test class for IntegrationSyncService Class 
+ * Last Modified On: Oct 28, 2026
+ * Description     : Test class for IntegrationSyncService Class
+ *                   Oct 28, 2026: callout mock added, tests for multiple mappings / no mappings.
  */
-
 @isTest
 private class IntegrationSyncServiceTest {
-    
+
+    private class OkMock implements HttpCalloutMock {
+        public HTTPResponse respond(HTTPRequest req) {
+            HttpResponse res = new HttpResponse();
+            res.setHeader('Content-Type', 'application/json');
+            res.setStatusCode(200);
+            res.setBody('{"results":[{"name":"email","label":"Email"},{"name":"firstname","label":"First Name"},{"name":"lastname","label":"Last Name"}]}');
+            return res;
+        }
+    }
+
     @testSetup
     static void setupLeadData(){
-        
-        // Existing Lead
         List<Lead> objLead = new List<Lead>();
         for(Integer i = 0; i < 4; i++) {
             Lead l = new Lead();
             l.FirstName = 'Salesforce' + i;
             l.LastName  = 'Codes' + i;
             l.Company   = 'salesforcecodes' + i;
-            l.LeadSource = 'Website';        
+            l.LeadSource = 'Website';
             l.Status    = 'Contacted';
             objLead.add(l);
         }
         insert objLead;
-        
-		//Setting up data for Integration_Field_Mapping__c custom object 
+
         insert new Integration_Field_Mapping__c( Salesforce_Object__c = 'Lead', Salesforce_Field__c  = 'Company',  CRM_Field__c = 'email',
                                                 CRM_Object__c = 'Contact', Provider__c  = 'Hubspot' );
-    }  
-    
-    /*
-     *This method checks that when the record is created on the SF object, the record should be created in crm object also 
-     */
+        // Nov 13, 2026: only connected CRMs receive sync requests.
+        insert new Integration_Status__c(Name = 'hubspot', Provider__c = 'hubspot', Is_Connected__c = true);
+    }
+
     @isTest
     static void handleInsertTest(){
-        
-        //Arrange
-        String objectName = 'Lead';
-        String operation = 'Create';
-        
-        List<Lead> newLead = [Select ID, FirstName, LastName, Company, leadsource, Status from Lead ]; 
-        
-        //Act
+        Test.setMock(HttpCalloutMock.class, new OkMock());
+        List<Lead> newLead = [Select ID, FirstName, LastName, Company, leadsource, Status from Lead ];
+
         Test.startTest();
-        IntegrationSyncService.handleInsert(objectName, newLead);        
+        IntegrationSyncService.handleInsert('Lead', newLead);
         Test.stopTest();
-        
-        List<Lead> newActualLead = [Select ID, FirstName, LastName, Company, leadsource, Status from Lead ]; 
-        
-        //Assert
-        System.assertEquals(newLead.size(), newActualLead.size(), 'A new lead should have been created ');
+
+        System.assertEquals(newLead.size(), IntegrationSyncService.lastRequests.size(), 'One request per lead');
+        System.assertEquals('CREATE', IntegrationSyncService.lastRequests[0].operation);
     }
-    
-    /*
-     *This method checks if (objectName == 'Contact' && sfFieldAPI == 'Full Name') condition holds true
-     */
+
     @isTest
     static void handleInsertContactFullNameTest(){
-        // Arrange: covers the special-cased "Full Name" branch for Contact
+        Test.setMock(HttpCalloutMock.class, new OkMock());
         insert new Integration_Field_Mapping__c(
-            Salesforce_Object__c = 'Contact',
-            Salesforce_Field__c  = 'Full Name',
-            CRM_Field__c         = 'full_name',
-            CRM_Object__c        = 'Contact',
-            Provider__c          = 'Hubspot'
-        );
-        
+            Salesforce_Object__c = 'Contact', Salesforce_Field__c = 'Full Name',
+            CRM_Field__c = 'full_name', CRM_Object__c = 'Contact', Provider__c = 'Hubspot');
+
         Contact con = new Contact(FirstName = 'John', LastName = 'Doe');
         insert con;
-        
         List<Contact> contacts = [SELECT Id, FirstName, LastName FROM Contact WHERE Id = :con.Id];
-        
-        //Act
+
         Test.startTest();
         IntegrationSyncService.handleInsert('Contact', contacts);
         Test.stopTest();
-        
-        //Assert
-        System.assertEquals('John', contacts[0].FirstName, 'FirstName value mismatch');
+
+        System.assertEquals('John Doe', IntegrationSyncService.lastRequests[0].payload.get('full_name'));
     }
-    
-    /*
-     *This method checks if the records is getting updated 
-     */
-    
+
+    @isTest
+    static void allMappingsAreSentTest(){
+        Test.setMock(HttpCalloutMock.class, new OkMock());
+        insert new List<Integration_Field_Mapping__c>{
+            new Integration_Field_Mapping__c(Salesforce_Object__c = 'Contact', Salesforce_Field__c = 'First Name',
+                CRM_Field__c = 'First Name', CRM_Object__c = 'Contact', Provider__c = 'HubSpot'),
+            new Integration_Field_Mapping__c(Salesforce_Object__c = 'Contact', Salesforce_Field__c = 'LastName',
+                CRM_Field__c = 'Last Name', CRM_Object__c = 'Contact', Provider__c = 'HubSpot'),
+            new Integration_Field_Mapping__c(Salesforce_Object__c = 'Contact', Salesforce_Field__c = 'Email',
+                CRM_Field__c = 'Email', CRM_Object__c = 'Contact', Provider__c = 'HubSpot')
+        };
+        Contact con = new Contact(FirstName = 'Jane', LastName = 'Roe', Email = 'jane@example.com');
+        insert con;
+        List<Contact> contacts = [SELECT Id, FirstName, LastName, Email FROM Contact WHERE Id = :con.Id];
+
+        Test.startTest();
+        IntegrationSyncService.handleUpdate('Contact', contacts, null);
+        Test.stopTest();
+
+        Map<String, Object> payload = IntegrationSyncService.lastRequests[0].payload;
+        System.assertEquals(3, payload.size(), 'All three mappings should be in the payload');
+        System.assertEquals('Jane', payload.get('First Name'));
+        System.assertEquals('Roe', payload.get('Last Name'));
+        System.assertEquals('jane@example.com', payload.get('Email'));
+        System.assertEquals('UPDATE', IntegrationSyncService.lastRequests[0].operation);
+    }
+
+    @isTest
+    static void noMappingsNoRequestsTest(){
+        Account acc = new Account(Name = 'No Mapping Co');
+        insert acc;
+
+        Test.startTest();
+        IntegrationSyncService.handleInsert('Account', new List<Account>{ acc });
+        Test.stopTest();
+
+        System.assertEquals(0, IntegrationSyncService.lastRequests.size());
+    }
+
     @isTest
     static void handleUpdateTest() {
-        
-        //Arrange
+        Test.setMock(HttpCalloutMock.class, new OkMock());
         Lead lead = new Lead(FirstName = 'John', LastName = 'Doe', Company = 'ABC Technologies', Status = 'Open - Not Contacted',Email = 'john@test.com');
         insert lead;
 
         Lead oldLead = [SELECT Id, Status, Company, Email FROM Lead WHERE Id = :lead.Id];
-
-            lead.Status = 'Working - Contacted';
-            lead.Company = 'XYZ Technologies';
-            	update lead;
-    
+        lead.Status = 'Working - Contacted';
+        lead.Company = 'XYZ Technologies';
+        update lead;
         Lead updatedLead = [ SELECT Id, Status, Company, Email FROM Lead WHERE Id = :lead.Id];
 
-        String objectName = 'Lead';
-        
-        List<SObject> records = new List<SObject>{ updatedLead};
-            
-        Map<Id, SObject> oldMap = new Map<Id, SObject>{ oldLead.Id => oldLead};        
-                
-        //Act
         Test.startTest();
-        IntegrationSyncService.handleUpdate(objectName, records, oldMap );        
+        IntegrationSyncService.handleUpdate('Lead', new List<SObject>{ updatedLead }, new Map<Id, SObject>{ oldLead.Id => oldLead });
         Test.stopTest();
-        
-        //Assert
+
         Assert.areEqual('Working - Contacted', updatedLead.Status );
-        
+        Assert.areEqual('XYZ Technologies', IntegrationSyncService.lastRequests[0].payload.get('email'));
     }
-    
-     /*
-     *This method checks  else {  value = getValueByLabel(rec, describeFields, sfFieldAPI);    } condition
-     */
+
     @isTest
     static void handleUpdate_GetValueByLabelMethodTest(){
-        
-        // Arrangd mapping as per the FIELD LABEL, not the API name, so syncRecords will get into the getValueByLabel()[private method]
+        Test.setMock(HttpCalloutMock.class, new OkMock());
         insert new Integration_Field_Mapping__c(
-            Salesforce_Object__c = 'Contact',
-            Salesforce_Field__c  = 'Last Name',   // it label instead of API name "LastName"
-            CRM_Field__c         = 'last_name',
-            CRM_Object__c        = 'Contact',
-            Provider__c          = 'Hubspot'
-        );
-        
+            Salesforce_Object__c = 'Contact', Salesforce_Field__c = 'Last Name',
+            CRM_Field__c = 'last_name', CRM_Object__c = 'Contact', Provider__c = 'Hubspot');
+
         Contact con = new Contact(LastName = 'Smith');
-        	insert con;
-        
+        insert con;
         List<Contact> contacts = [SELECT Id, LastName FROM Contact WHERE Id = :con.Id];
-        
-        //Act
+
         Test.startTest();
         IntegrationSyncService.handleInsert('Contact', contacts);
         Test.stopTest();
-        
-        //Assert
-        System.assertEquals('Smith', contacts[0].LastName, 'LastName value mismatch');
+
+        System.assertEquals('Smith', IntegrationSyncService.lastRequests[0].payload.get('last_name'));
     }
-   
+
     @isTest
     static void handleDeleteTest(){
-        
-        //Arrange
-        String objectName = 'Lead';
-        String operation = 'DELETE';
-        List<Lead> newLead = [Select ID, FirstName, LastName, Company, leadsource, Status from Lead Where Company LIKE 'salesforcecodes%' Limit 1]; 
-               
-        //Act
+        Test.setMock(HttpCalloutMock.class, new OkMock());
+        List<Lead> newLead = [Select ID, FirstName, LastName, Company, leadsource, Status from Lead Where Company LIKE 'salesforcecodes%' Limit 1];
+
         Test.startTest();
-        IntegrationSyncService.handleDelete(objectName, newLead);        
+        IntegrationSyncService.handleDelete('Lead', newLead);
         Test.stopTest();
-        
-        //Assert
+
         List<Lead> latestLeadList = [Select ID from Lead Where Id = :newLead[0].Id];
-    	Assert.areEqual(1, latestLeadList.size(), 'Lead should still exist since handleDelete does not perform DML');
+        Assert.areEqual(1, latestLeadList.size(), 'Lead should still exist since handleDelete does not perform DML');
+        Assert.areEqual('DELETE', IntegrationSyncService.lastRequests[0].operation);
     }
+
     @isTest
     static void handleUndeleteTest(){
-        
-        //Arrange
-        String objectName = 'Lead';
-        String operation = 'UNDELETE';
-        List<Lead> newLead = [Select ID, FirstName, LastName, Company, leadsource, Status from Lead Where Company LIKE 'salesforcecodes%' Limit 1]; 
-        
-        //Act
+        Test.setMock(HttpCalloutMock.class, new OkMock());
+        List<Lead> newLead = [Select ID, FirstName, LastName, Company, leadsource, Status from Lead Where Company LIKE 'salesforcecodes%' Limit 1];
+
         Test.startTest();
-        IntegrationSyncService.handleUndelete(objectName, newLead);        
+        IntegrationSyncService.handleUndelete('Lead', newLead);
         Test.stopTest();
-        
-        //Assert
+
         List<Lead> latestLeadList = [Select ID from Lead Where Id = :newLead[0].Id];
         Assert.areEqual(1, latestLeadList.size());
     }

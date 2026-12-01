@@ -1,6 +1,6 @@
 /**
  *
- * Class Name      : GenericOAuthCallbackTest
+ * Class Name      : OAuthProviderConfigTest
  * Author          : Chander kant
  * Created Date    : July 24, 2026
  *  
@@ -83,5 +83,17 @@ public class OAuthProviderConfigTest {
         Test.stopTest();
 
         System.assertEquals(true, exceptionThrown, 'Expected a CalloutException for an unconfigured provider');
+    }
+
+    // ------------------------------------------------------------------
+    // 4. Callback address = ZeroClickOAuthCallback page in this org
+    // ------------------------------------------------------------------
+    @isTest
+    static void testCallbackUrl_PointsToCallbackPageInThisOrg() {
+        String url = OAuthProviderConfig.callbackUrl();
+
+        System.assertEquals(
+            'https://' + DomainCreator.getVisualforceHostname(null) + Page.ZeroClickOAuthCallback.getUrl(),
+            url);
     }
 }

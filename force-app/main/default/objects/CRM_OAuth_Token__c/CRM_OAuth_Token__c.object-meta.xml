@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomObject xmlns="http://soap.sforce.com/2006/04/metadata">
+    <customSettingsType>List</customSettingsType>
+    <description>OAuth access and refresh tokens for each connected CRM (one row per provider, named in lowercase, e.g. hubspot). Protected so only ZeroClick code can read it. Read and written only through OAuthTokenService.</description>
+    <enableFeeds>false</enableFeeds>
+    <label>CRM OAuth Token</label>
+    <visibility>Protected</visibility>
+</CustomObject>
