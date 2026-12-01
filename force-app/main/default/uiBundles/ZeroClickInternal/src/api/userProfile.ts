@@ -1,4 +1,5 @@
 import { createDataSDK } from "@salesforce/platform-sdk";
+import { cachedFetch } from "./queryClient";
 import { profilePhotoRequest, uiApiRequest } from "./salesforce";
 import { hasCustomPhoto } from "./userDirectory";
 
@@ -15,8 +16,9 @@ export type ChatterMe = {
 	} | null;
 };
 
+/** The signed-in user. The sidebar, menu and pages share one request (re-read after a profile edit). */
 export function loadCurrentUser(): Promise<ChatterMe> {
-	return uiApiRequest<ChatterMe>("chatter/users/me", "GET");
+	return cachedFetch(["me"], () => uiApiRequest<ChatterMe>("chatter/users/me", "GET"));
 }
 
 /** The user's own photo, or "" while Salesforce still shows the default silhouette. */

@@ -6,6 +6,10 @@ private class CrmInboundSyncServiceTest {
         Integer zohoStatus = 200;
         Integer hubSpotSearchStatus = 200;
         String hubSpotCompany = 'HubCo';
+        // Deletes: HubSpot / Monday ids reported missing, and Zoho's deleted list.
+        Set<String> hubSpotMissing = new Set<String>();
+        Set<String> mondayDeleted = new Set<String>();
+        List<String> zohoDeleted = new List<String>();
 
         public HttpResponse respond(HttpRequest req) {
             String url = req.getEndpoint();
@@ -14,7 +18,27 @@ private class CrmInboundSyncServiceTest {
             res.setStatusCode(200);
             res.setHeader('Content-Type', 'application/json');
 
-            if (url.contains('/crm/v3/properties/')) {
+            if (url.contains('/batch/read')) {
+                List<Object> results = new List<Object>();
+                Map<String, Object> request = (Map<String, Object>) JSON.deserializeUntyped(body);
+                for (Object input : (List<Object>) request.get('inputs')) {
+                    String id = String.valueOf(((Map<String, Object>) input).get('id'));
+                    if (!hubSpotMissing.contains(id)) results.add(new Map<String, Object>{ 'id' => id });
+                }
+                res.setStatusCode(hubSpotMissing.isEmpty() ? 200 : 207);
+                res.setBody(JSON.serialize(new Map<String, Object>{ 'results' => results }));
+            } else if (url.contains('/crm/v2/Leads/deleted')) {
+                List<Object> data = new List<Object>();
+                for (String id : zohoDeleted) data.add(new Map<String, Object>{ 'id' => id });
+                res.setBody(JSON.serialize(new Map<String, Object>{ 'data' => data, 'info' => new Map<String, Object>{ 'more_records' => false } }));
+            } else if (url.contains('monday.com') && body.contains('items (ids')) {
+                List<Object> items = new List<Object>();
+                Map<String, Object> request = (Map<String, Object>) JSON.deserializeUntyped(body);
+                for (Object id : (List<Object>) ((Map<String, Object>) request.get('variables')).get('ids')) {
+                    items.add(new Map<String, Object>{ 'id' => id, 'state' => mondayDeleted.contains(String.valueOf(id)) ? 'deleted' : 'active' });
+                }
+                res.setBody(JSON.serialize(new Map<String, Object>{ 'data' => new Map<String, Object>{ 'items' => items } }));
+            } else if (url.contains('/crm/v3/properties/')) {
                 res.setBody('{"results":[{"name":"firstname","label":"First Name"},{"name":"lastname","label":"Last Name"},'
                     + '{"name":"email","label":"Email"},{"name":"company","label":"Company Name"}]}');
             } else if (url.contains('/crm/v3/objects/contacts/search')) {
@@ -126,6 +150,109 @@ private class CrmInboundSyncServiceTest {
         for (IntegrationSyncService.CRMCalloutRequest request : CrmInboundSyncService.lastOutbound) {
             System.assertNotEquals(sourceByLead.get(request.recordId), request.provider.toLowerCase());
         }
+    }
+
+    /** Leads synced earlier: one per CRM, each with its link. */
+    private static Map<String, Lead> linkedLeads() {
+        Map<String, Lead> leads = new Map<String, Lead>{
+            'hubspot' => new Lead(LastName = 'HubGone', Company = 'A', Email = 'hubgone@example.com'),
+            'monday' => new Lead(LastName = 'MonGone', Company = 'B', Email = 'mongone@example.com'),
+            'zoho' => new Lead(LastName = 'ZohoGone', Company = 'C', Email = 'zohogone@example.com')
+        };
+        insert leads.values();
+        Map<String, String> crmIds = new Map<String, String>{ 'hubspot' => '601', 'monday' => '888', 'zoho' => '9100' };
+        List<CRM_Sync_Link__c> links = new List<CRM_Sync_Link__c>();
+        for (String provider : leads.keySet()) {
+            Id leadId = leads.get(provider).Id;
+            links.add(new CRM_Sync_Link__c(Link_Key__c = provider + '|Lead|' + leadId, Provider__c = provider,
+                Salesforce_Object__c = 'Lead', Salesforce_Record_Id__c = leadId, CRM_Object__c = 'Lead',
+                CRM_Record_Id__c = crmIds.get(provider)));
+        }
+        Database.insert(links, AccessLevel.SYSTEM_MODE);
+        return leads;
+    }
+
+    @isTest
+    static void recordsDeletedInCrms_deleteTheirLeads() {
+        Map<String, Lead> leads = linkedLeads();
+        CrmMock mock = new CrmMock();
+        mock.hubSpotMissing.add('601');
+        mock.mondayDeleted.add('888');
+        mock.zohoDeleted.add('9100');
+        Test.setMock(HttpCalloutMock.class, mock);
+        CrmInboundSyncService service = new CrmInboundSyncService();
+
+        Test.startTest();
+        service.run();
+        Test.stopTest();
+
+        System.assertEquals(3, service.deletedCount);
+        System.assertEquals(0, [SELECT COUNT() FROM Lead WHERE LastName IN ('HubGone', 'MonGone', 'ZohoGone')]);
+        System.assertEquals(0, [SELECT COUNT() FROM CRM_Sync_Link__c WHERE CRM_Record_Id__c IN ('601', '888', '9100') WITH SYSTEM_MODE]);
+        // Each delete goes on to the other CRMs, never back to the CRM it came from.
+        Map<Id, String> sourceByLead = new Map<Id, String>();
+        for (String provider : leads.keySet()) sourceByLead.put(leads.get(provider).Id, provider);
+        for (IntegrationSyncService.CRMCalloutRequest request : CrmInboundSyncService.lastOutbound) {
+            if (request.operation != 'DELETE') continue;
+            System.assertNotEquals(sourceByLead.get(request.recordId), request.provider.toLowerCase());
+        }
+    }
+
+    @isTest
+    static void recordsStillInCrms_keepTheirLeads() {
+        linkedLeads();
+        Test.setMock(HttpCalloutMock.class, new CrmMock());
+        CrmInboundSyncService service = new CrmInboundSyncService();
+
+        Test.startTest();
+        service.run();
+        Test.stopTest();
+
+        System.assertEquals(0, service.deletedCount);
+        System.assertEquals(3, [SELECT COUNT() FROM Lead WHERE LastName IN ('HubGone', 'MonGone', 'ZohoGone')]);
+        // Checked links are marked, so other links are checked first next time.
+        System.assertEquals(2, [SELECT COUNT() FROM CRM_Sync_Link__c WHERE Last_Synced_At__c != null
+            AND CRM_Record_Id__c IN ('601', '888') WITH SYSTEM_MODE]);
+    }
+
+    @isTest
+    static void allCheckedRecordsMissing_deletesNothing() {
+        List<Lead> leads = new List<Lead>();
+        for (Integer i = 0; i < 5; i++) leads.add(new Lead(LastName = 'Safe' + i, Company = 'S', Email = 'safe' + i + '@example.com'));
+        insert leads;
+        List<CRM_Sync_Link__c> links = new List<CRM_Sync_Link__c>();
+        CrmMock mock = new CrmMock();
+        for (Integer i = 0; i < 5; i++) {
+            links.add(new CRM_Sync_Link__c(Link_Key__c = 'hubspot|Lead|' + leads[i].Id, Provider__c = 'hubspot',
+                Salesforce_Object__c = 'Lead', Salesforce_Record_Id__c = leads[i].Id, CRM_Object__c = 'Lead',
+                CRM_Record_Id__c = '70' + i));
+            mock.hubSpotMissing.add('70' + i);
+        }
+        Database.insert(links, AccessLevel.SYSTEM_MODE);
+        Test.setMock(HttpCalloutMock.class, mock);
+        CrmInboundSyncService service = new CrmInboundSyncService();
+
+        Test.startTest();
+        service.run();
+        Test.stopTest();
+
+        System.assertEquals(0, service.deletedCount);
+        System.assertEquals(5, [SELECT COUNT() FROM Lead WHERE LastName LIKE 'Safe%']);
+        System.assert([SELECT COUNT() FROM Generic_Log__c WHERE Class_Method__c = 'fetchDeleted'] > 0);
+    }
+
+    @isTest
+    static void mondayColumnValue_readsRealEmailPhoneAndLink() {
+        System.assertEquals('lead@example.com', CrmInboundSyncService.mondayColumnValue(new Map<String, Object>{
+            'type' => 'email', 'text' => 'lead@example.com - Lead', 'value' => '{"email":"lead@example.com","text":"Lead"}' }));
+        System.assertEquals('+919876543210', CrmInboundSyncService.mondayColumnValue(new Map<String, Object>{
+            'type' => 'phone', 'text' => '+91 98765 43210', 'value' => '{"phone":"+919876543210","countryShortName":"IN"}' }));
+        System.assertEquals('https://acme.com', CrmInboundSyncService.mondayColumnValue(new Map<String, Object>{
+            'type' => 'link', 'text' => 'Acme - https://acme.com', 'value' => '{"url":"https://acme.com","text":"Acme"}' }));
+        System.assertEquals('Acme', CrmInboundSyncService.mondayColumnValue(new Map<String, Object>{
+            'type' => 'text', 'text' => 'Acme', 'value' => '"Acme"' }));
+        System.assertEquals('fallback', CrmInboundSyncService.mondayColumnValue(new Map<String, Object>{
+            'type' => 'email', 'text' => 'fallback', 'value' => 'not json' }));
     }
 
     @isTest
@@ -252,7 +379,16 @@ private class CrmInboundSyncServiceTest {
         CrmInboundSyncScheduler.scheduleEvery15Minutes();
         System.assertEquals(4, [SELECT COUNT() FROM CronTrigger WHERE CronJobDetail.Name LIKE :pattern]);
         new CrmInboundSyncScheduler().execute(null);
-        System.assertEquals(4, CrmInboundSyncScheduler.unschedule());
+        // Every 5 minutes: 12 jobs, replacing the 15-minute ones.
+        System.assertEquals(12, CrmInboundSyncScheduler.scheduleEvery5Minutes().size());
+        System.assertEquals(12, [SELECT COUNT() FROM CronTrigger WHERE CronJobDetail.Name LIKE :pattern]);
+        try {
+            CrmInboundSyncScheduler.scheduleEvery(7);
+            System.assert(false, 'Expected an exception for an interval that does not divide 60');
+        } catch (IllegalArgumentException e) {
+            System.assert(e.getMessage().contains('7'));
+        }
+        System.assertEquals(12, CrmInboundSyncScheduler.unschedule());
         Test.stopTest();
         System.assertEquals(0, [SELECT COUNT() FROM CronTrigger WHERE CronJobDetail.Name LIKE :pattern]);
     }

@@ -1,9 +1,3 @@
-/**
- * React port of the LWC leadKanbanBoard (force-app/main/default/lwc/leadKanbanBoard).
- * Each column loads from Salesforce on its own through GraphQL: the board opens with every
- * status's total and first cards, and more cards load per column on scroll. Search and date
- * filters run in Salesforce; status changes are saved with the UI API.
- */
 import {
   useCallback,
   useEffect,
@@ -16,22 +10,28 @@ import {
 } from 'react';
 import { CalendarDays, Search, Trash2, X } from 'lucide-react';
 import { executeGraphQL } from '../../api/graphqlClient';
+import { cachedFetch, invalidateLeadData, readCache, STALE, writeCache } from '../../api/queryClient';
 import { uiApiRequest } from '../../api/salesforce';
 import { Spinner } from '../ui/spinner';
 import { Toaster, toast } from '../ui/sonner';
 import Loader from '../Loader';
 import './LeadKanbanBoard.css';
 
-// Cards fetched per column per request (first view and each "load more" on scroll).
 const COLUMN_PAGE_SIZE = 20;
-// Lets GraphQL page past its default 4,000-record limit inside a column.
 const UPPER_BOUND = 1000000;
-// Wait this long after typing before searching Salesforce.
 const SEARCH_DELAY_MS = 350;
-type PicklistResponse = { values?: { label: string; value: string }[] };
+// for all values of picklistStatus
+// type PicklistResponse = { values?: { label: string; value: string }[] };
+
+// active picklist values only
+type PicklistResponse = {
+  values?: {
+    label: string;
+    value: string;
+  }[];
+};
 type ObjectInfoResponse = { defaultRecordTypeId?: string };
 
-/** Lead Status values in the org's picklist order (default record type). */
 async function loadLeadStatuses(): Promise<string[]> {
   const info = await uiApiRequest<ObjectInfoResponse>('ui-api/object-info/Lead', 'GET');
   if (!info.defaultRecordTypeId) return [];
@@ -39,7 +39,8 @@ async function loadLeadStatuses(): Promise<string[]> {
     `ui-api/object-info/Lead/picklist-values/${encodeURIComponent(info.defaultRecordTypeId)}/Status`,
     'GET'
   );
-  return (picklist.values ?? []).map(({ value }) => value).filter(Boolean);
+  // return (picklist.values ?? []).map(({ value }) => value).filter(Boolean);
+  return (picklist.values ?? []).map(({ value }) => value);
 }
 
 const DATE_OPTIONS = [
@@ -123,12 +124,10 @@ function toKanbanLead(node: KanbanLeadRecord): KanbanLead {
   };
 }
 
-/** A GraphQL string literal (JSON escaping is valid GraphQL). */
 function gqlString(value: string): string {
   return JSON.stringify(value);
 }
 
-/** Start/end (exclusive) of a date filter in the user's time zone, like the SOQL date literals. */
 function dateBounds(range: DateRange): { from?: Date; to?: Date } {
   if (!range.filter) return {};
   if (range.filter === 'CUSTOM') {
@@ -155,10 +154,6 @@ function dateBounds(range: DateRange): { from?: Date; to?: Date } {
   }
 }
 
-/**
- * GraphQL filter conditions shared by every column: not converted (converted leads cannot be
- * edited, as on the Leads table), name/company search, and the created-date range.
- */
 function boardConditions(term: string, range: DateRange): string[] {
   const conditions = ['{ IsConverted: { eq: false } }'];
   const search = term.trim().replace(/[%_]/g, '');
@@ -172,7 +167,6 @@ function boardConditions(term: string, range: DateRange): string[] {
   return conditions;
 }
 
-/** Number of matching leads per Lead Status, in one aggregate query. */
 async function fetchStatusCounts(conditions: string[]): Promise<Map<string, number>> {
   const data = await executeGraphQL<StatusCountsResponse, undefined>(`
     query LeadKanbanCounts {
@@ -193,7 +187,6 @@ async function fetchStatusCounts(conditions: string[]): Promise<Map<string, numb
   return counts;
 }
 
-/** One page of cards for several columns at once (aliased queries), newest first. */
 async function fetchColumnPages(
   requests: { status: string; after: string | null }[],
   conditions: string[]
@@ -224,7 +217,6 @@ async function fetchColumnPages(
   return result;
 }
 
-// Known statuses keep their colours; any other Salesforce status gets one from a small palette.
 const STATUS_TONES = ['tone-1', 'tone-2', 'tone-3', 'tone-4'];
 function getColorClass(status: string, index: number): string {
   switch (status.toLowerCase()) {
@@ -238,6 +230,10 @@ function getColorClass(status: string, index: number): string {
   }
 }
 
+function restoreColumns(board: Record<string, ColumnState>): Record<string, ColumnState> {
+  return Object.fromEntries(Object.entries(board).map(([status, column]) => [status, { ...column, loading: false }]));
+}
+
 export default function LeadKanbanBoard() {
   // Per-status cards, totals and paging cursors loaded from Salesforce.
   const [board, setBoard] = useState<Record<string, ColumnState>>({});
@@ -246,10 +242,9 @@ export default function LeadKanbanBoard() {
 
   useEffect(() => {
     let active = true;
-    loadLeadStatuses()
+    cachedFetch(['lead-statuses-active-v2'], loadLeadStatuses)
       .then(values => { if (active) setPicklistStatuses(values); })
       .catch(error => {
-        // Without the picklist the board still shows every status its leads use.
         console.error('Unable to load Lead Status values:', error);
       });
     return () => { active = false; };
@@ -259,25 +254,31 @@ export default function LeadKanbanBoard() {
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [isCustomDate, setIsCustomDate] = useState(false);
-  // The range the board is filtered by; picking "Custom Range" keeps the previous
-  // range applied until both dates are chosen, like the LWC.
   const [appliedRange, setAppliedRange] = useState<DateRange>(NO_DATE_RANGE);
   const [isFilterPanelOpen, setIsFilterPanelOpen] = useState(false);
   const [isInitialLoading, setIsInitialLoading] = useState(true);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dragOverStatus, setDragOverStatus] = useState<string | null>(null);
   const [savingIds, setSavingIds] = useState<ReadonlySet<string>>(new Set());
-  // The search text Salesforce is filtered by (follows the input after a short pause).
   const [appliedSearch, setAppliedSearch] = useState('');
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // Ignores responses from loads that a newer search, filter or refresh has replaced.
   const loadVersion = useRef(0);
   const conditions = useMemo(() => boardConditions(appliedSearch, appliedRange), [appliedSearch, appliedRange]);
+  const shownConditions = useRef<string[] | null>(null);
 
   const loadLeads = useCallback(async () => {
     const version = ++loadVersion.current;
-    setIsInitialLoading(true);
+    const cacheKey = ['kanban', conditions];
+    const cached = readCache<Record<string, ColumnState>>(cacheKey, STALE.kanban);
+    if (cached.data) {
+      shownConditions.current = conditions;
+      setBoard(restoreColumns(cached.data));
+      setIsInitialLoading(false);
+      if (cached.fresh) return;
+    } else {
+      setIsInitialLoading(true);
+    }
     try {
       const counts = await fetchStatusCounts(conditions);
       const pages = await fetchColumnPages(
@@ -296,11 +297,14 @@ export default function LeadKanbanBoard() {
           loading: false,
         };
       });
+      shownConditions.current = conditions;
+      writeCache(cacheKey, next);
       setBoard(next);
     } catch (error) {
       if (version !== loadVersion.current) return;
       console.error('Error loading leads:', error);
-      toast.error(error instanceof Error ? error.message : 'Unable to load leads.');
+      // A failed background refresh keeps the board from the cache on screen.
+      if (!cached.data) toast.error(error instanceof Error ? error.message : 'Unable to load leads.');
     } finally {
       if (version === loadVersion.current) setIsInitialLoading(false);
     }
@@ -310,38 +314,36 @@ export default function LeadKanbanBoard() {
     void loadLeads();
   }, [loadLeads]);
 
+  // Moved cards and columns loaded further stay in the cache too, so coming back shows them.
+  useEffect(() => {
+    if (!shownConditions.current || isInitialLoading) return;
+    writeCache(['kanban', shownConditions.current], board, { keepAge: true });
+  }, [board, isInitialLoading]);
+
   useEffect(() => () => {
     if (closeTimer.current) clearTimeout(closeTimer.current);
     if (searchTimer.current) clearTimeout(searchTimer.current);
   }, []);
 
-  /* -------------------- COLUMNS -------------------- */
-
   const columns = useMemo(() => {
-    // Picklist order first, then any status leads have that the picklist no longer lists, so no
-    // lead is ever left off the board.
-    const extraStatuses = Object.keys(board).filter(status => !picklistStatuses.includes(status));
-    const statuses = [...picklistStatuses, ...extraStatuses];
-    return statuses.flatMap((status, index) => {
-      const column = board[status];
-      const total = column?.total ?? 0;
-      // Empty statuses stay hidden, except picklist values while dragging so they can take a drop
-      if (total === 0 && !(draggingId && picklistStatuses.includes(status))) return [];
-      return [{
-        status,
-        total,
-        visibleLeads: column?.leads ?? [],
-        hasMore: column?.hasMore ?? false,
-        loading: column?.loading ?? false,
-        colorClass: `${getColorClass(status, index)} fade-in`,
-      }];
-    });
-  }, [board, picklistStatuses, draggingId]);
+  return picklistStatuses.flatMap((status, index) => {
+    const column = board[status];
+    const total = column?.total ?? 0;
+    if (total === 0 && !(draggingId && picklistStatuses.includes(status))) {
+      return [];
+    }
+    return [{
+      status,
+      total,
+      visibleLeads: column?.leads ?? [],
+      hasMore: column?.hasMore ?? false,
+      loading: column?.loading ?? false,
+      colorClass: `${getColorClass(status, index)} fade-in`,
+    }];
+  });
+}, [board, picklistStatuses, draggingId]);
 
-  // Leads matching the search and date filters across all columns (for the toolbar count).
   const visibleLeadCount = columns.reduce((total, col) => total + col.total, 0);
-
-  // Text on the date chip, e.g. "All time", "This Month", "2024-04-01 → 2024-04-30".
   const dateChipLabel = useMemo(() => {
     if (appliedRange.filter === 'CUSTOM') {
       return appliedRange.from && appliedRange.to ? `${appliedRange.from} → ${appliedRange.to}` : 'Custom range';
@@ -350,8 +352,6 @@ export default function LeadKanbanBoard() {
   }, [appliedRange]);
 
   const hasActiveFilters = !!(selectedDateFilter || fromDate || toDate);
-
-  /* -------------------- HOVER OPEN / CLOSE -------------------- */
 
   function cancelClose() {
     if (closeTimer.current) {
@@ -514,17 +514,19 @@ export default function LeadKanbanBoard() {
     if (!lead || savingIds.has(leadId)) return;
 
     const oldStatus = lead.status;
-    // Don't update if dropped in the same column
     if (oldStatus === newStatus) return;
 
-    // Move the card right away; put it back if Salesforce rejects the change
     moveLead(lead, oldStatus, newStatus);
     setSavingIds(current => new Set(current).add(leadId));
+    console.log(`line 521 ::Updating lead ${leadId} from ${oldStatus} → ${newStatus}`);
     try {
-      await uiApiRequest(`ui-api/records/${encodeURIComponent(leadId)}`, 'PATCH', {
+      const response = await uiApiRequest(`ui-api/records/${encodeURIComponent(leadId)}`, 'PATCH', {
         fields: { Status: newStatus },
       });
+      console.log(`Lead status update response:`, response);
+      console.log(`line 526 ::Successfully updated lead ${leadId} from ${oldStatus} to ${newStatus}`);
       toast.success('Success', { description: `Lead moved from ${oldStatus} to ${newStatus}` });
+      invalidateLeadData('kanban');
     } catch (error) {
       console.error('Error updating lead status:', error);
       moveLead({ ...lead, status: newStatus }, newStatus, oldStatus);

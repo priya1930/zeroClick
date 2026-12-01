@@ -15,6 +15,14 @@
  *    connected CRMs (one CRMCalloutQueueable job at the end).
  *  - All callouts happen first, then all DML. Errors are written to Generic_Log__c.
  *
+ * Nov 20, 2026 - deletes:
+ *  - A record deleted in the CRM deletes its linked Salesforce Lead (to the Recycle Bin, so it can
+ *    be restored), and the Lead is then removed from the other connected CRMs as well.
+ *  - Zoho lists its deleted records; HubSpot and Monday do not, so every run checks whether up to
+ *    500 linked records still exist (those checked longest ago first). If a CRM reports every
+ *    checked record missing, nothing is deleted (more likely a CRM/API problem) and it is logged.
+ *  - Monday email, phone and link columns use their real value, not the display text.
+ *
  * Run it every 15 minutes with CrmInboundSyncScheduler.scheduleEvery15Minutes(), or once with
  * CrmInboundSyncScheduler.runNow().
  */
@@ -38,11 +46,19 @@ public with sharing class CrmInboundSyncService implements Queueable, Database.A
         = new List<IntegrationSyncService.CRMCalloutRequest>();
     @TestVisible private Integer createdCount = 0;
     @TestVisible private Integer updatedCount = 0;
+    @TestVisible private Integer deletedCount = 0;
+    /** Linked HubSpot / Monday records checked for deletion per run. */
+    @TestVisible private static Integer deleteCheckLimit = 500;
+    /** Below this many checked records, "all missing" is trusted (e.g. the one test record). */
+    private static final Integer DELETE_SAFETY_MIN = 5;
 
     private final Datetime startedAt = System.now();
     private Map<String, String> tokens = new Map<String, String>();
     private Set<String> refreshedProviders = new Set<String>();
     private Map<String, CRM_Sync_Link__c> linksToSave = new Map<String, CRM_Sync_Link__c>();
+    /** Links whose CRM record still exists (checked now, so others are checked first next time). */
+    private Map<Id, CRM_Sync_Link__c> linksToTouch = new Map<Id, CRM_Sync_Link__c>();
+    private Set<Id> linkIdsToDelete = new Set<Id>();
     private List<Generic_Log__c> logs = new List<Generic_Log__c>();
 
     /** One CRM object of one provider to pull, e.g. monday + Lead. */
@@ -54,6 +70,11 @@ public with sharing class CrmInboundSyncService implements Queueable, Database.A
         /** CRM record id -> (lower-case CRM field label -> value). */
         Map<String, Map<String, Object>> records = new Map<String, Map<String, Object>>();
         Boolean fetched = false;
+        /** HubSpot / Monday: linked records to check (CRM record id -> link). */
+        Map<String, CRM_Sync_Link__c> linksToCheck = new Map<String, CRM_Sync_Link__c>();
+        /** CRM record ids deleted in the CRM. */
+        Set<String> deletedIds = new Set<String>();
+        Boolean deletesFetched = false;
     }
 
     public void execute(QueueableContext context) {
@@ -73,6 +94,12 @@ public with sharing class CrmInboundSyncService implements Queueable, Database.A
             } catch (Exception e) {
                 addLog('fetch', p, e.getMessage(), e.getTypeName(), e.getStackTraceString());
             }
+            try {
+                fetchDeleted(p);
+                p.deletesFetched = true;
+            } catch (Exception e) {
+                addLog('fetchDeleted', p, e.getMessage(), e.getTypeName(), e.getStackTraceString());
+            }
         }
 
         // 2. DML
@@ -85,6 +112,15 @@ public with sharing class CrmInboundSyncService implements Queueable, Database.A
                 pulledProviders.add(p.provider);
             } catch (Exception e) {
                 addLog('save', p, e.getMessage(), e.getTypeName(), e.getStackTraceString());
+            }
+        }
+        // Deletes after updates, so a record changed and then deleted ends up deleted.
+        for (Pull p : pulls) {
+            if (!p.deletesFetched) continue;
+            try {
+                outbound.addAll(saveDeletes(p));
+            } catch (Exception e) {
+                addLog('saveDeletes', p, e.getMessage(), e.getTypeName(), e.getStackTraceString());
             }
         }
         finish(statuses, pulledProviders, outbound);
@@ -128,6 +164,23 @@ public with sharing class CrmInboundSyncService implements Queueable, Database.A
                 byKey.put(key, p);
             }
             p.mappings.add(m);
+        }
+        // HubSpot and Monday cannot list deleted records: check whether linked ones still exist.
+        for (Pull p : byKey.values()) {
+            if (p.provider != 'hubspot' && p.provider != 'monday') continue;
+            String provider = p.provider;
+            String crmObject = p.crmObject;
+            Integer checkLimit = deleteCheckLimit;
+            for (CRM_Sync_Link__c link : [
+                SELECT Id, CRM_Record_Id__c FROM CRM_Sync_Link__c
+                WHERE Provider__c = :provider AND Salesforce_Object__c = 'Lead' AND CRM_Object__c = :crmObject
+                    AND CRM_Record_Id__c != null
+                WITH SYSTEM_MODE
+                ORDER BY Last_Synced_At__c ASC NULLS FIRST
+                LIMIT :checkLimit
+            ]) {
+                p.linksToCheck.put(link.CRM_Record_Id__c, link);
+            }
         }
         return byKey.values();
     }
@@ -257,7 +310,7 @@ public with sharing class CrmInboundSyncService implements Queueable, Database.A
 
     // ================= MONDAY.COM =================
 
-    private static final String MONDAY_ITEM_FIELDS = 'cursor items { id name updated_at column_values { text column { title } } }';
+    private static final String MONDAY_ITEM_FIELDS = 'cursor items { id name updated_at column_values { type text value column { title } } }';
 
     private void fetchMonday(Pull p) {
         String boardId = CrmMetadataSyncService.getMondayBoardId(p.crmObject, token('monday'));
@@ -307,7 +360,7 @@ public with sharing class CrmInboundSyncService implements Queueable, Database.A
                     Map<String, Object> col = (Map<String, Object>) c;
                     Object column = col.get('column');
                     String title = column instanceof Map<String, Object> ? (String) ((Map<String, Object>) column).get('title') : null;
-                    if (String.isNotBlank(title) && !byTitle.containsKey(title.toLowerCase())) byTitle.put(title.toLowerCase(), col.get('text'));
+                    if (String.isNotBlank(title) && !byTitle.containsKey(title.toLowerCase())) byTitle.put(title.toLowerCase(), mondayColumnValue(col));
                 }
                 Map<String, Object> values = new Map<String, Object>();
                 for (Integration_Field_Mapping__c m : p.mappings) {
@@ -333,6 +386,150 @@ public with sharing class CrmInboundSyncService implements Queueable, Database.A
         }
         if (res.getStatusCode() >= 300 || parsed.containsKey('errors') || parsed.containsKey('error_message')) return null;
         return parsed.get('data') instanceof Map<String, Object> ? (Map<String, Object>) parsed.get('data') : null;
+    }
+
+    /**
+     * A Monday column's plain value. Email, phone and link columns show "address - label" as text,
+     * so their real address / number / URL is read from the column's JSON value instead.
+     */
+    @TestVisible
+    private static Object mondayColumnValue(Map<String, Object> col) {
+        String type = col.get('type') == null ? '' : String.valueOf(col.get('type')).toLowerCase();
+        Object raw = col.get('value');
+        if (raw != null && (type == 'email' || type == 'phone' || type == 'link')) {
+            try {
+                Map<String, Object> parsed = (Map<String, Object>) JSON.deserializeUntyped(String.valueOf(raw));
+                Object plain = parsed.get(type == 'email' ? 'email' : type == 'phone' ? 'phone' : 'url');
+                if (plain != null && String.isNotBlank(String.valueOf(plain))) return plain;
+            } catch (Exception e) {
+                System.debug('CrmInboundSyncService: unreadable Monday ' + type + ' value; using its text.');
+            }
+        }
+        return col.get('text');
+    }
+
+    // ================= DELETED IN THE CRM =================
+
+    private void fetchDeleted(Pull p) {
+        if (p.provider == 'zoho') {
+            // Zoho lists records deleted since a time (recycle bin and permanently deleted).
+            String module = CRMCalloutQueueable.zohoModule(p.crmObject);
+            Map<String, String> headers = new Map<String, String>{
+                'If-Modified-Since' => p.since.formatGmt('yyyy-MM-dd\'T\'HH:mm:ss') + '+00:00'
+            };
+            for (Integer page = 1; page <= MAX_PAGES; page++) {
+                HttpResponse res = send('zoho', CRMCalloutQueueable.zohoBase() + '/crm/v2/' + module
+                    + '/deleted?type=all&per_page=200&page=' + page, 'GET', null, 'Zoho-oauthtoken', headers);
+                if (res.getStatusCode() == 304 || res.getStatusCode() == 204) break;
+                ensureOk(res, 'Zoho deleted ' + module);
+                Map<String, Object> parsed = parse(res);
+                for (Object item : listOf(parsed.get('data'))) {
+                    Object id = ((Map<String, Object>) item).get('id');
+                    if (id != null) p.deletedIds.add(String.valueOf(id));
+                }
+                Object info = parsed.get('info');
+                if (!(info instanceof Map<String, Object>) || ((Map<String, Object>) info).get('more_records') != true) break;
+            }
+            return;
+        }
+        if (p.linksToCheck.isEmpty()) return;
+
+        List<String> ids = new List<String>(p.linksToCheck.keySet());
+        Set<String> found = new Set<String>();
+        for (Integer start = 0; start < ids.size(); start += 100) {
+            List<String> chunk = new List<String>();
+            for (Integer i = start; i < Math.min(ids.size(), start + 100); i++) chunk.add(ids[i]);
+            found.addAll(p.provider == 'hubspot' ? hubSpotExisting(p, chunk) : mondayExisting(chunk));
+        }
+        Set<String> missing = new Set<String>(ids);
+        missing.removeAll(found);
+        // Every checked record gone at once is more likely a CRM or API problem than real deletes.
+        if (ids.size() >= DELETE_SAFETY_MIN && missing.size() == ids.size()) {
+            throw new CalloutException(providerLabel(p.provider) + ' reported all ' + ids.size()
+                + ' checked records as missing, so no Lead was deleted (safety check). Check the CRM connection.');
+        }
+        p.deletedIds.addAll(missing);
+    }
+
+    /** Ids among these that still exist in HubSpot. */
+    private Set<String> hubSpotExisting(Pull p, List<String> ids) {
+        List<Object> inputs = new List<Object>();
+        for (String id : ids) inputs.add(new Map<String, Object>{ 'id' => id });
+        HttpResponse res = send('hubspot', HUBSPOT_BASE + '/crm/v3/objects/' + CRMCalloutQueueable.hubSpotObjectType(p.crmObject)
+            + '/batch/read', 'POST', JSON.serialize(new Map<String, Object>{
+                'inputs' => inputs, 'properties' => new List<String>{ 'email' } }), 'Bearer', null);
+        Set<String> found = new Set<String>();
+        String body = res.getBody() == null ? '' : res.getBody();
+        // HubSpot may answer 404 when none of the ids exist.
+        if (res.getStatusCode() == 404 && body.contains('OBJECT_NOT_FOUND')) return found;
+        ensureOk(res, 'HubSpot batch read');
+        for (Object item : listOf(parse(res).get('results'))) {
+            Object id = ((Map<String, Object>) item).get('id');
+            if (id != null) found.add(String.valueOf(id));
+        }
+        return found;
+    }
+
+    /** Ids among these that still exist on Monday (archived items count as existing). */
+    private Set<String> mondayExisting(List<String> ids) {
+        Map<String, Object> data = mondayQuery('query ($ids: [ID!]) { items (ids: $ids, limit: 100) { id state } }',
+            new Map<String, Object>{ 'ids' => ids });
+        if (data == null) throw new CalloutException('Monday did not say which items still exist.');
+        Set<String> found = new Set<String>();
+        for (Object item : listOf(data.get('items'))) {
+            Map<String, Object> row = (Map<String, Object>) item;
+            String state = row.get('state') == null ? '' : String.valueOf(row.get('state')).toLowerCase();
+            if (state != 'deleted' && row.get('id') != null) found.add(String.valueOf(row.get('id')));
+        }
+        return found;
+    }
+
+    /** Deletes the Leads linked to records deleted in the CRM; returns the deletes for the other CRMs. */
+    private List<IntegrationSyncService.CRMCalloutRequest> saveDeletes(Pull p) {
+        for (String crmId : p.linksToCheck.keySet()) {
+            if (p.deletedIds.contains(crmId)) continue;
+            Id linkId = p.linksToCheck.get(crmId).Id;
+            linksToTouch.put(linkId, new CRM_Sync_Link__c(Id = linkId, Last_Synced_At__c = System.now()));
+        }
+        if (p.deletedIds.isEmpty()) return new List<IntegrationSyncService.CRMCalloutRequest>();
+
+        Set<String> deleted = p.deletedIds;
+        String provider = p.provider;
+        Set<Id> leadIds = new Set<Id>();
+        for (CRM_Sync_Link__c link : [
+            SELECT Id, Link_Key__c, Salesforce_Record_Id__c FROM CRM_Sync_Link__c
+            WHERE Provider__c = :provider AND Salesforce_Object__c = 'Lead' AND CRM_Record_Id__c IN :deleted
+            WITH SYSTEM_MODE
+        ]) {
+            linkIdsToDelete.add(link.Id);
+            linksToTouch.remove(link.Id);
+            linksToSave.remove(link.Link_Key__c);
+            try {
+                leadIds.add(Id.valueOf(link.Salesforce_Record_Id__c));
+            } catch (Exception e) {
+                continue; // not a record id
+            }
+        }
+        if (leadIds.isEmpty()) return new List<IntegrationSyncService.CRMCalloutRequest>();
+
+        List<Lead> leads = [SELECT Id FROM Lead WHERE Id IN :leadIds AND IsConverted = false];
+        String label = providerLabel(p.provider);
+        IntegrationSyncService.startCollecting(new Set<String>{ p.provider });
+        List<IntegrationSyncService.CRMCalloutRequest> outbound;
+        try {
+            List<Database.DeleteResult> results = Database.delete(leads, false);
+            for (Integer i = 0; i < results.size(); i++) {
+                if (results[i].isSuccess()) {
+                    deletedCount++;
+                } else {
+                    addLog('saveDeletes', p, 'Could not delete Lead ' + leads[i].Id + ' (deleted in ' + label + '): '
+                        + errorText(results[i].getErrors()), 'DmlError', null);
+                }
+            }
+        } finally {
+            outbound = IntegrationSyncService.stopCollecting();
+        }
+        return outbound;
     }
 
     @TestVisible
@@ -428,7 +625,7 @@ public with sharing class CrmInboundSyncService implements Queueable, Database.A
             if (l.Email != null && !byEmail.containsKey(l.Email.toLowerCase())) byEmail.put(l.Email.toLowerCase(), l);
         }
 
-        List<Lead> inserts = new List<Lead>();
+        List<Lead> inserts = new List<Lead>();  
         List<String> insertCrmIds = new List<String>();
         List<Lead> updates = new List<Lead>();
         List<String> updateCrmIds = new List<String>();
@@ -603,6 +800,20 @@ public with sharing class CrmInboundSyncService implements Queueable, Database.A
                 addLog('finish', null, 'Could not save CRM record links: ' + e.getMessage(), e.getTypeName(), null);
             }
         }
+        if (!linksToTouch.isEmpty()) {
+            try {
+                Database.update(linksToTouch.values(), true, AccessLevel.SYSTEM_MODE);
+            } catch (Exception e) {
+                addLog('finish', null, 'Could not update CRM record links: ' + e.getMessage(), e.getTypeName(), null);
+            }
+        }
+        if (!linkIdsToDelete.isEmpty()) {
+            try {
+                Database.delete(new List<Id>(linkIdsToDelete), true, AccessLevel.SYSTEM_MODE);
+            } catch (Exception e) {
+                addLog('finish', null, 'Could not remove CRM record links: ' + e.getMessage(), e.getTypeName(), null);
+            }
+        }
         // The next pull starts from this one (only for CRMs that were read without errors).
         List<Integration_Status__c> done = new List<Integration_Status__c>();
         for (String provider : pulledProviders) {
@@ -627,7 +838,8 @@ public with sharing class CrmInboundSyncService implements Queueable, Database.A
         if (!outbound.isEmpty() && enqueueOutbound && Limits.getQueueableJobs() < Limits.getLimitQueueableJobs()) {
             System.enqueueJob(new CRMCalloutQueueable(outbound));
         }
-        System.debug('CrmInboundSyncService: ' + createdCount + ' Lead(s) created, ' + updatedCount + ' updated.');
+        System.debug('CrmInboundSyncService: ' + createdCount + ' Lead(s) created, ' + updatedCount + ' updated, '
+            + deletedCount + ' deleted.');
     }
 
     // ================= HTTP + TOKENS =================

@@ -15,6 +15,11 @@ import {
 } from "lucide-react";
 import { uiApiRequest } from "../../api/salesforce";
 import { loadUserDirectory, PROFILE_UPDATED_EVENT } from "../../api/userDirectory";
+import { readCache, STALE, writeCache } from "../../api/queryClient";
+
+// Filter options (Lead picklists and owners) rarely change: reused across pages for 30 minutes.
+const FILTER_OPTIONS_KEY = ["lead-filter-options"];
+const EMPTY_OPTIONS = { categories: [], funding: [], technologies: [], owners: [] };
 import { EXIT_ANIMATION_MS } from "../../hooks/useAnimatedClose";
 import UserAvatar from "../UserAvatar";
 
@@ -168,7 +173,7 @@ const HOVER_CLOSE_DELAY_MS = 220;
 // crossing other names on the way to the panel does not swap it.
 const PREVIEW_SWITCH_DELAY_MS = 110;
 
-export default function LeadFilters({ leads, onChange }) {
+export default function LeadFilters({ leads, onChange, initialFilters = null }) {
   // openId is a filter id (its editor is open), "add" (the Add Filter menu) or null.
   const [openId, setOpenId] = useState(null);
   // The popover that is playing its exit animation.
@@ -176,7 +181,8 @@ export default function LeadFilters({ leads, onChange }) {
   // Chips playing their removal animation.
   const [leavingChips, setLeavingChips] = useState([]);
   const [visibleChips, setVisibleChips] = useState(DEFAULT_CHIPS);
-  const [filters, setFilters] = useState(emptyFilters);
+  // The selection the Leads page had before (coming back to it), or none.
+  const [filters, setFilters] = useState(() => initialFilters ?? emptyFilters());
   // The filter whose options show inside the (+) card (hovered, focused or clicked there).
   const [addPreviewId, setAddPreviewId] = useState(null);
   const addMenuRef = useRef(null);
@@ -188,19 +194,19 @@ export default function LeadFilters({ leads, onChange }) {
   const exitTimer = useRef(null);
   // True when the open card was opened by a click, so a second click closes it.
   const pinnedRef = useRef(false);
-  const [options, setOptions] = useState({
-    categories: [],
-    funding: [],
-    technologies: [],
-    owners: [],
-  });
-  const [optionsLoading, setOptionsLoading] = useState(true);
+  const [options, setOptions] = useState(() => readCache(FILTER_OPTIONS_KEY, STALE.reference).data ?? EMPTY_OPTIONS);
+  const [optionsLoading, setOptionsLoading] = useState(() => !readCache(FILTER_OPTIONS_KEY, STALE.reference).data);
   const [loadError, setLoadError] = useState("");
 
   useEffect(() => {
     let active = true;
 
     async function loadOptions() {
+      // Options from an earlier visit are already shown; read them again only once they are old.
+      if (readCache(FILTER_OPTIONS_KEY, STALE.reference).fresh) {
+        setOptionsLoading(false);
+        return;
+      }
       setLoadError("");
       try {
         const objectInfo = await uiApiRequest("ui-api/object-info/Lead", "GET");
@@ -275,12 +281,15 @@ export default function LeadFilters({ leads, onChange }) {
               : "Unable to load lead owners.";
         }
 
+        const nextOptions = Object.fromEntries([...results, ["owners", owners]]);
+        const errors = [
+          ...optionErrors,
+          ...(ownerLoadError ? [`Owner filter: ${ownerLoadError}`] : []),
+        ];
+        // Only complete options are kept, so a partial failure is tried again next time.
+        if (!errors.length) writeCache(FILTER_OPTIONS_KEY, nextOptions);
         if (active) {
-          setOptions(Object.fromEntries([...results, ["owners", owners]]));
-          const errors = [
-            ...optionErrors,
-            ...(ownerLoadError ? [`Owner filter: ${ownerLoadError}`] : []),
-          ];
+          setOptions(nextOptions);
           if (errors.length) setLoadError(`Some filter options are unavailable. ${errors.join(" ")}`);
         }
       } catch (cause) {

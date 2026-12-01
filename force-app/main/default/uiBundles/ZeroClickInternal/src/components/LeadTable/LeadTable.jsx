@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp, CheckCircle2, ChevronsUpDown, Inbox, LoaderCircle, 
 import State from "country-state-city/lib/state";
 import { executeGraphQL } from "../../api/graphqlClient";
 import { readLeadColumns } from "../../api/leadColumns";
+import { invalidateLeadData, readCache, STALE, writeCache } from "../../api/queryClient";
 import LeadFilters, { matchesRegion } from "./LeadFilters";
 import LeadActions from "./LeadActions";
 import CountryFlag from "./CountryFlag";
@@ -185,6 +186,14 @@ function sameColumns(a, b) {
     column.key === b[index].key && column.label === b[index].label);
 }
 
+/** Cache entry for the loaded leads (one per set of shown columns, since those decide the fields). */
+function leadsCacheKey(columns) {
+  return ["leads", columns.map(({ key }) => key).join(",")];
+}
+
+// Search, filters, sort and scroll position when you left the Leads page, restored when you return.
+let savedView = null;
+
 function mapLead(node, columns) {
   return columns.reduce((lead, { key }) => {
     const field = node[key];
@@ -307,13 +316,15 @@ function hasActiveFilters(filters) {
 }
 
 export default function LeadTable() {
+  // The view from the last visit (null the first time).
+  const initialView = useRef(savedView).current;
   const [leads, setLeads] = useState([]);
   const [columns, setColumns] = useState(() => configuredColumns());
-  const [search, setSearch] = useState("");
-  const [filters, setFilters] = useState(null);
-  const [sortKey, setSortKey] = useState("Name");
-  const [sortDirection, setSortDirection] = useState("asc");
-  const [renderCount, setRenderCount] = useState(RENDER_BATCH);
+  const [search, setSearch] = useState(initialView?.search ?? "");
+  const [filters, setFilters] = useState(initialView?.filters ?? null);
+  const [sortKey, setSortKey] = useState(initialView?.sortKey ?? "Name");
+  const [sortDirection, setSortDirection] = useState(initialView?.sortDirection ?? "asc");
+  const [renderCount, setRenderCount] = useState(initialView?.renderCount ?? RENDER_BATCH);
   const [loading, setLoading] = useState(true);
   // True while later Salesforce pages are still arriving after the first one is shown.
   const [loadingMore, setLoadingMore] = useState(false);
@@ -343,14 +354,40 @@ export default function LeadTable() {
     return [...leadsById.values()];
   }
 
+  // Remember the view when leaving the page; the scroll position is tracked as it changes.
+  const viewRef = useRef(null);
+  viewRef.current = { search, filters, sortKey, sortDirection, renderCount };
+  const scrollTopRef = useRef(initialView?.scrollTop ?? 0);
+  const pendingScrollRef = useRef(initialView?.scrollTop ?? 0);
+  useEffect(() => () => {
+    savedView = { ...viewRef.current, scrollTop: scrollTopRef.current };
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
     // A reload after an action (create, edit, delete, convert) keeps the current table on screen
     // while the fresh data loads in the background.
-    const silent = refreshVersion > 0;
+    let silent = refreshVersion > 0;
     // Whether leads are on screen (a later failure then keeps them there).
     let shown = silent;
     let finished = false;
+    const cacheKey = leadsCacheKey(configuredColumns());
+    let useCacheOnly = false;
+
+    // Coming back to the page: show the leads loaded before at once. Salesforce is only asked
+    // again (quietly, in the background) once they are older than STALE.leads or a lead changed
+    // on another page meanwhile.
+    if (!silent) {
+      const cached = readCache(cacheKey, STALE.leads);
+      if (cached.data) {
+        setLeads(cached.data);
+        setLoading(false);
+        setAllLoaded(true);
+        silent = true;
+        shown = true;
+        useCacheOnly = cached.fresh;
+      }
+    }
 
     async function loadLeads() {
       if (!silent) {
@@ -377,11 +414,12 @@ export default function LeadTable() {
 
         while (hasNextPage) {
           if (cancelled) return;
-          // After an action (create, edit, delete, convert) bypass the SDK's query cache.
+          // Always read current data: the SDK would otherwise reuse a copy up to 5 minutes old, hiding
+          // changes made since (in ZeroClick, in Salesforce, or synced in from a CRM).
           const data = await executeGraphQL(
             query,
             { after, first: firstPage ? FIRST_PAGE_SIZE : PAGE_SIZE },
-            refreshVersion > 0 ? { cacheControl: "no-cache" } : undefined
+            { cacheControl: "no-cache" }
           );
           const connection = data?.uiapi?.query?.Lead;
 
@@ -421,6 +459,7 @@ export default function LeadTable() {
         // One update with every Lead; rows that did not change keep their current objects. The
         // "+" on the count goes away in the same update, so no partial total is ever shown.
         const allLeads = withSavedLeads(leadsById);
+        writeCache(cacheKey, allLeads);
         startTransition(() => {
           setLeads((current) => reuseUnchanged(current, allLeads));
           setLoading(false);
@@ -448,12 +487,30 @@ export default function LeadTable() {
       }
     }
 
-    loadLeads();
+    if (!useCacheOnly) loadLeads();
 
     return () => {
       cancelled = true;
     };
   }, [refreshVersion]);
+
+  // Edits, new and removed rows made here go into the cache too, so coming back shows them.
+  useEffect(() => {
+    if (allLoaded && leads.length) writeCache(leadsCacheKey(columns), leads, { keepAge: true });
+  }, [leads, allLoaded, columns]);
+
+  // Back on the page: return to where the list was scrolled to.
+  useEffect(() => {
+    const wrapper = scrollRef.current;
+    if (loading || !wrapper) return undefined;
+    if (pendingScrollRef.current && leads.length) {
+      wrapper.scrollTop = pendingScrollRef.current;
+      pendingScrollRef.current = 0;
+    }
+    const remember = () => { scrollTopRef.current = wrapper.scrollTop; };
+    wrapper.addEventListener("scroll", remember, { passive: true });
+    return () => wrapper.removeEventListener("scroll", remember);
+  }, [loading, leads.length]);
 
   // Global search: until every Lead is loaded, also ask Salesforce for Leads matching the term
   // (debounced, cached per term, and only the answer to the latest term is kept).
@@ -592,6 +649,7 @@ export default function LeadTable() {
 
   function refreshLeads() {
     setRefreshVersion((current) => current + 1);
+    invalidateLeadData("leads");
   }
 
   // A created or edited Lead: fetch only that record (fast) and put it in the table, instead of
@@ -611,6 +669,7 @@ export default function LeadTable() {
         const others = current.filter(({ Id }) => Id !== leadId);
         return lead ? [lead, ...others] : others;
       });
+      invalidateLeadData("leads");
     } catch {
       refreshLeads();
     }
@@ -664,6 +723,7 @@ export default function LeadTable() {
 
         <LeadFilters
           leads={leads}
+          initialFilters={initialView?.filters ?? null}
           onChange={(nextFilters) => {
             setFilters(nextFilters);
             resetScroll();
