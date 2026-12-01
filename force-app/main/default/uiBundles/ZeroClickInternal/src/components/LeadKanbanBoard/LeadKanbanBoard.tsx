@@ -525,7 +525,8 @@ export default function LeadKanbanBoard() {
       });
       console.log(`Lead status update response:`, response);
       console.log(`line 526 ::Successfully updated lead ${leadId} from ${oldStatus} to ${newStatus}`);
-      toast.success('Success', { description: `Lead moved from ${oldStatus} to ${newStatus}` });
+      // The card has already moved, so keep this confirmation brief (sonner's default is 4 s).
+      toast.success('Success', { description: `Lead moved from ${oldStatus} to ${newStatus}`, duration: 1500 });
       invalidateLeadData('kanban');
     } catch (error) {
       console.error('Error updating lead status:', error);
