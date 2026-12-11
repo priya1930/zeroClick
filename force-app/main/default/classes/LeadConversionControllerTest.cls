@@ -1,26 +1,14 @@
-/**
- * ――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
- * Class Name      : LeadConversionControllerTest
- * Author          : <YourName>
- * Created Date    : Aug 27, 2026
- * Last Modified By: <YourName>
- * Last Modified On: Aug 27, 2026
- * Description     : This class implements for......
- *  
- * Change History  :
- *  Date          │   Author     │   Change
- * ――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
- *  Aug 27, 2026  │ <YourName>   │ Initial version
- * ――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
- */
-
 @IsTest
 private class LeadConversionControllerTest {
 
-    /*
-     * Helper: create a Lead that can be converted
-     */
     private static Lead createLead(String suffix) {
+
+        Lead companion = new Lead(
+            FirstName = 'Companion',
+            LastName = 'Lead ' + suffix,
+            Company = 'Companion Company ' + suffix,
+            Status = 'Open - Not Contacted'
+        );
 
         Lead l = new Lead(
             FirstName = 'Test',
@@ -34,16 +22,11 @@ private class LeadConversionControllerTest {
             AnnualRevenue = 100000
         );
 
-        insert l;
+        insert new List<Lead>{ l, companion };
         return l;
     }
 
 
-    /*
-     * ============================================================
-     * GET ORG CURRENCY
-     * ============================================================
-     */
     @IsTest
     static void testGetOrgCurrency() {
 
@@ -67,12 +50,6 @@ private class LeadConversionControllerTest {
         );
     }
 
-
-    /*
-     * ============================================================
-     * GET LEAD SUMMARY
-     * ============================================================
-     */
     @IsTest
     static void testGetLeadSummary() {
 
@@ -125,14 +102,6 @@ private class LeadConversionControllerTest {
             result.AnnualRevenue
         );
     }
-
-
-    /*
-     * ============================================================
-     * CONVERT LEAD - NEW ACCOUNT + NEW CONTACT
-     * NO OPPORTUNITY
-     * ============================================================
-     */
     @IsTest
     static void testConvertLeadNewAccountNoOpportunity() {
 
@@ -194,12 +163,6 @@ private class LeadConversionControllerTest {
         );
     }
 
-
-    /*
-     * ============================================================
-     * CONVERT LEAD - CREATE OPPORTUNITY
-     * ============================================================
-     */
     @IsTest
     static void testConvertLeadWithOpportunity() {
 
@@ -259,12 +222,6 @@ private class LeadConversionControllerTest {
         );
     }
 
-
-    /*
-     * ============================================================
-     * CONVERT INTO EXISTING ACCOUNT
-     * ============================================================
-     */
     @IsTest
     static void testConvertLeadExistingAccount() {
 
@@ -327,12 +284,6 @@ private class LeadConversionControllerTest {
         );
     }
 
-
-    /*
-     * ============================================================
-     * CONVERT INTO EXISTING ACCOUNT + EXISTING CONTACT
-     * ============================================================
-     */
     @IsTest
     static void testConvertLeadExistingAccountAndContact() {
 
@@ -404,15 +355,6 @@ private class LeadConversionControllerTest {
         );
     }
 
-
-    /*
-     * ============================================================
-     * OPPORTUNITY = TRUE BUT NAME BLANK
-     * ============================================================
-     *
-     * Covers:
-     * if (String.isNotBlank(opportunityName))
-     */
     @IsTest
     static void testConvertLeadOpportunityBlankName() {
 
@@ -461,12 +403,6 @@ private class LeadConversionControllerTest {
         );
     }
 
-
-    /*
-     * ============================================================
-     * GET CONTACTS BY ACCOUNT
-     * ============================================================
-     */
     @IsTest
     static void testGetContactsByAccount() {
 
@@ -530,14 +466,48 @@ private class LeadConversionControllerTest {
             true,
             returnedIds.contains(c2.Id)
         );
+
+        System.assertEquals(
+            c1.Id,
+            contacts[0].Id,
+            'Contacts should be sorted by name (Alpha before Beta)'
+        );
     }
 
+    @IsTest
+    static void testConvertLeadFailureReturnsReadableMessage() {
 
-    /*
-     * ============================================================
-     * GET CONTACTS - NULL ACCOUNT
-     * ============================================================
-     */
+        Lead l = createLead('AlreadyConverted');
+        LeadConversionController.convertLead(l.Id, 'new', 'new', null, null, false, null);
+
+        Test.startTest();
+
+        String errorMessage;
+        try {
+            LeadConversionController.convertLead(l.Id, 'new', 'new', null, null, false, null);
+        } catch (AuraHandledException e) {
+            errorMessage = e.getMessage();
+        }
+
+        Test.stopTest();
+
+        System.assertNotEquals(
+            null,
+            errorMessage,
+            'Converting an already converted lead should throw AuraHandledException'
+        );
+        System.assertNotEquals(
+            'Script-thrown exception',
+            errorMessage,
+            'The real Salesforce error message should be returned'
+        );
+        System.assertEquals(
+            1,
+            [SELECT COUNT() FROM Account WHERE Name = 'Test Company AlreadyConverted'],
+            'The failed second conversion should not create another Account'
+        );
+    }
+
     @IsTest
     static void testGetContactsByAccountNull() {
 
