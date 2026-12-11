@@ -332,6 +332,9 @@ function LeadConversionDialog({ leadId, onClose, onConverted, notify }) {
 }
 
 
+const SUCCESS_NOTICE_MS = 2000;
+const ERROR_NOTICE_MS = 6000;
+
 export default function LeadActions({
   columns,
   filteredLeads,
@@ -359,7 +362,8 @@ export default function LeadActions({
   const busyRef = useRef(false);
   const [menuClosing, requestMenuClose] = useAnimatedClose(() => setMenuOpen(false));
   const [dialogClosing, requestDialogClose] = useAnimatedClose(() => setDialog(""));
-
+  const noticeTimer = useRef(null);
+  useEffect(() => () => window.clearTimeout(noticeTimer.current), []);
 
   useEffect(() => {
     let active = true;
@@ -378,9 +382,16 @@ export default function LeadActions({
     };
   }, []);
 
+  // Success messages only confirm what is already on screen, so they go away quickly; errors stay
+  // long enough to read. Each new message restarts the timer, so an older message's timer can no
+  // longer hide a newer message early.
   function notify(message, variant = "error") {
+    window.clearTimeout(noticeTimer.current);
     setNotice({ message, variant });
-    window.setTimeout(() => setNotice(null), 6000);
+    noticeTimer.current = window.setTimeout(
+      () => setNotice(null),
+      variant === "success" ? SUCCESS_NOTICE_MS : ERROR_NOTICE_MS
+    );
   }
 
   // Picking an action closes the menu at once (a dialog usually opens next);

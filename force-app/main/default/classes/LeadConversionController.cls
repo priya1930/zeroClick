@@ -66,10 +66,17 @@ public static Id convertLead(
     }
 
     /* ================= CONVERT ================= */
-    Database.LeadConvertResult result = Database.convertLead(lc);
+    // allOrNone = false: a failed conversion comes back in the result instead of throwing a
+    // DmlException, so the user gets Salesforce's plain error message.
+    Database.LeadConvertResult result = Database.convertLead(lc, false);
 
     if (!result.isSuccess()) {
-        throw new AuraHandledException(result.getErrors()[0].getMessage());
+        String message = result.getErrors()[0].getMessage();
+        AuraHandledException error = new AuraHandledException(message);
+        // Without setMessage, getMessage() returns "Script-thrown exception" outside Lightning
+        // (for example in LeadActionRestController, which serves the React app).
+        error.setMessage(message);
+        throw error;
     }
      return result.getAccountId();
 }

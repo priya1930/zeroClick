@@ -77,19 +77,28 @@ public with sharing class CSVImportController {
             return count > 0 ? count - 1 : 0;
     }
 
+    // Builds an AuraHandledException whose getMessage() returns the message. Without setMessage,
+    // getMessage() returns "Script-thrown exception" outside Lightning, which is what
+    // CSVImportRestController (the React CSV Import page) would otherwise show users.
+    private static AuraHandledException userError(String message) {
+        AuraHandledException error = new AuraHandledException(message);
+        error.setMessage(message);
+        return error;
+    }
+
     // Import CSV and return Batch Job Id
     @AuraEnabled
     public static Id importCSV(String csvBody) {
         if (!userCanImport()) {
-            throw new AuraHandledException('You don\'t have permission to upload lead data. Please contact your manager.');
+            throw userError('You don\'t have permission to upload lead data. Please contact your manager.');
         }
         if(String.isBlank(csvBody)) {
-            throw new AuraHandledException('CSV is empty.');
+            throw userError('CSV is empty.');
         }
         
       Integer totalDataRows = countCsvDataRows(csvBody);
         if (totalDataRows > 50000) {
-            throw new AuraHandledException('You can upload upto 50,000 records.');
+            throw userError('You can upload upto 50,000 records.');
         }
 
         try {
@@ -108,7 +117,7 @@ public with sharing class CSVImportController {
         } catch(Exception ex) {
             GenericErrorLog.logException(GlobalConstants.ClassNameCSVImportController, GlobalConstants.MethodNameImportCSV,
                 GlobalConstants.ErrorHigh,ex,'Error importing CSV');
-            throw new AuraHandledException('Data import failed: ' + ex.getMessage());
+            throw userError('Data import failed: ' + ex.getMessage());
         }
     }
 

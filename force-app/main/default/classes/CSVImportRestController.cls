@@ -13,11 +13,11 @@ global with sharing class CSVImportRestController {
     }
 
     global class PermissionResponse {
-        // public Boolean canImport;   
-        public Boolean userCanImport;
+        // The React CSV Import page reads this key (WorkspacePages.tsx: response.canImport).
+        public Boolean canImport;
 
         global PermissionResponse(Boolean hasPermission) {
-            userCanImport = hasPermission;
+            canImport = hasPermission;
         }
     }
 
